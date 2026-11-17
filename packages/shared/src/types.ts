@@ -14,3 +14,11 @@ export interface MatchResult {
   // ISO 8601 timestamp.
   resolvedAt: string;
 }
+
+// Reply of the backend's GET /me: what the server learned from the verified player token.
+export interface MeResponse {
+  userId: string;
+  namespace: string;
+  // Epoch milliseconds of the token's `exp` claim.
+  tokenExpiresAt: number;
+}

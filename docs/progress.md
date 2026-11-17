@@ -5,7 +5,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 | Phase | Fokus | Status | Bukti checkpoint |
 | --- | --- | --- | --- |
 | 0 | Fondasi repo & environment | DONE | `typecheck` hijau, 6 tes lulus; `:5173` dan `/health` HTTP 200; Chrome 1280/375/320 tanpa error console; `check:env`, `smoke`, `scan:secrets` OK; uji negatif: env dummy `VITE_AB_CLIENT_SECRET` ditolak `check:env` |
-| 1 | IAM & token lifecycle | TODO | |
+| 1 | IAM & token lifecycle | CUT | PKCE terpasang tetapi authorize ditolak IAM (`redirect URI invalid`); cut-line login password dev: `e2e-login.mjs` 12 cek lolos untuk user 1 dan 2 (`/me` cocok dengan `sub`, token palsu 401, refresh 200, revoke 200 dua kali, tanpa JWT di Web Storage); 38 tes hijau |
 | 2 | Lobby, presence, friends | TODO | |
 | 3 | Party, matchmaking, game session | TODO | |
 | 4 | Gameplay otoritatif + telemetry | TODO | |
@@ -24,7 +24,12 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 - Phase 0: `pnpm lint` masih no-op karena belum ada ESLint.
 - Phase 0: `scan:secrets` tidak memindai `dist/` (di-gitignore), jadi secret yang bocor lewat bundle belum terdeteksi otomatis.
 - Phase 0: `packages/shared` diekspor sebagai source TS; server belum punya build produksi.
-- Phase 0: halaman client masih *draft without direction*; `DESIGN.md` (identitas visual, tema, bahasa UI) dikerjakan di awal Phase 1.
+- Phase 0: halaman client masih *draft without direction*; `DESIGN.md` (identitas visual, tema, bahasa UI) dikerjakan di awal Phase 1. Selesai: `docs/DESIGN.md`.
+- Phase 1: redirect URI `rps-web` belum persis `http://localhost:5173/callback`, jadi E2E PKCE (`node scripts/e2e-login.mjs --flow pkce`) belum dijalankan.
+- Phase 1: login password khusus dev (cut-line, ADR 001); grant ini tidak ada di OAuth 2.1 dan tidak ikut build produksi.
+- Phase 1: override expiry token `rps-web` 300 detik belum dipasang, jadi refresh proaktif (48 menit pada token 60 menit) belum teramati; jalurnya sama dengan tombol "Refresh token now" yang sudah teruji. Jalur refresh reaktif (401) belum dipicu.
+- Phase 1: backend memverifikasi JWT secara lokal (JWKS), sehingga token yang di-revoke tetap diterima sampai kedaluwarsa; diuji di Phase 8.
+- Phase 1: SDK menyimpan device ID dan kunci refresh (bukan token) di localStorage.
 
 ## Pertanyaan terbuka
 

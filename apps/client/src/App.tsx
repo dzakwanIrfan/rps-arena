@@ -1,24 +1,57 @@
-import { MOVES } from '@rps-arena/shared/types';
+import { useEffect, useState } from 'react';
+import { completeLogin } from './ags/auth';
+import { AccountPanel } from './panels/AccountPanel';
+import { applyTheme, type Theme } from './theme';
+import { useAuth } from './useAuth';
 
-export function App() {
+export function App({ initialPath }: { initialPath: string }) {
+  const [path, setPath] = useState(initialPath);
+
+  useEffect(() => {
+    if (path !== '/callback') return;
+    void completeLogin(window.location.search).then(() => {
+      // SECURITY: drop ?code=…&state=… from the address bar so the single-use code does not linger in history.
+      window.history.replaceState(null, '', '/');
+      setPath('/');
+    });
+  }, [path]);
+
   return (
     <>
-      <header>
+      <header className="app-header">
         <h1>RPS Arena</h1>
-        <p>One-on-one rock, paper, scissors, built on AccelByte Gaming Services.</p>
+        <div className="header-tools">
+          <AccountBadge />
+          <ThemeToggle />
+        </div>
       </header>
-      <main>
-        <h2>Moves</h2>
-        <p>This list comes from the @rps-arena/shared package.</p>
-        <ul>
-          {MOVES.map((move) => (
-            <li key={move}>{move}</li>
-          ))}
-        </ul>
+      <main className="app-main">
+        <AccountPanel />
       </main>
-      <footer>
-        <p>Phase 0 skeleton: no AGS calls yet. Sign-in comes in Phase 1.</p>
-      </footer>
     </>
+  );
+}
+
+function AccountBadge() {
+  const auth = useAuth();
+  let text = 'Signed out';
+  if (auth.kind === 'signed-in') text = `Signed in as ${auth.session.displayName ?? auth.session.userId}`;
+  if (auth.kind === 'signing-in') text = 'Signing in…';
+  return <p className="status-line">{text}</p>;
+}
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+  );
+  const toggle = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next, { remember: true });
+    setTheme(next);
+  };
+  return (
+    <button type="button" className="btn" aria-pressed={theme === 'dark'} onClick={toggle}>
+      Dark theme: {theme === 'dark' ? 'on' : 'off'}
+    </button>
   );
 }

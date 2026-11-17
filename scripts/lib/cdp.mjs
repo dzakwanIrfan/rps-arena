@@ -1,0 +1,191 @@
+// Minimal Chrome DevTools Protocol driver for local end-to-end checks (headless Google Chrome, no npm dependency).
+// Rule #1 of scripts/: never print tokens, credentials, or URL query strings (OAuth codes live there).
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** origin + path only; query strings and fragments can carry OAuth codes or tokens. */
+export function safeUrl(url) {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return '(invalid url)';
+  }
+}
+
+export async function launchChrome({ port = 9334, width = 1280, height = 800 } = {}) {
+  // A throwaway profile: no cookies or sessions from the user's real browser, deleted on close.
+  const profile = mkdtempSync(join(tmpdir(), 'rps-e2e-'));
+  const proc = spawn(
+    'google-chrome',
+    ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--window-size=${width},${height}`, 'about:blank'],
+    { stdio: 'ignore' },
+  );
+  let target;
+  for (let attempt = 0; attempt < 60 && !target; attempt++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      target = list.find((t) => t.type === 'page');
+    } catch {
+      // DevTools endpoint not up yet
+    }
+    if (!target) await delay(200);
+  }
+  if (!target) {
+    proc.kill();
+    throw new Error('Chrome DevTools endpoint did not come up');
+  }
+  const page = await Page.connect(target.webSocketDebuggerUrl);
+  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  return {
+    page,
+    async close() {
+      page.close();
+      proc.kill();
+      await delay(400);
+      rmSync(profile, { recursive: true, force: true });
+    },
+  };
+}
+
+export class Page {
+  static async connect(wsUrl) {
+    const ws = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+    const page = new Page(ws);
+    for (const domain of ['Runtime', 'Log', 'Page', 'Network']) await page.send(`${domain}.enable`);
+    return page;
+  }
+
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 0;
+    this.pending = new Map();
+    this.requests = new Map();
+    /** Requests as { method, url (origin + path), status }. */
+    this.network = [];
+    /** Console errors/warnings, uncaught exceptions, and failed loads. */
+    this.problems = [];
+    ws.addEventListener('message', (event) => this.#onMessage(JSON.parse(event.data)));
+  }
+
+  #onMessage(msg) {
+    if (msg.id && this.pending.has(msg.id)) {
+      this.pending.get(msg.id)(msg);
+      this.pending.delete(msg.id);
+      return;
+    }
+    const p = msg.params;
+    switch (msg.method) {
+      case 'Network.requestWillBeSent':
+        this.requests.set(p.requestId, { method: p.request.method, url: safeUrl(p.request.url) });
+        break;
+      case 'Network.responseReceived': {
+        const req = this.requests.get(p.requestId) ?? { method: '?', url: safeUrl(p.response.url) };
+        this.network.push({ ...req, status: p.response.status });
+        break;
+      }
+      case 'Network.loadingFailed':
+        if (!p.canceled) this.problems.push(`load failed: ${this.requests.get(p.requestId)?.url ?? '?'} (${p.errorText})`);
+        break;
+      case 'Runtime.exceptionThrown':
+        this.problems.push(`exception: ${p.exceptionDetails?.exception?.description ?? p.exceptionDetails?.text}`);
+        break;
+      case 'Runtime.consoleAPICalled':
+        if (p.type === 'error' || p.type === 'warning') {
+          this.problems.push(`console.${p.type}: ${p.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300)}`);
+        }
+        break;
+      case 'Log.entryAdded':
+        if (p.entry.level === 'error' || p.entry.level === 'warning') {
+          this.problems.push(`log.${p.entry.level}: ${p.entry.text.slice(0, 200)}${p.entry.url ? ` [${safeUrl(p.entry.url)}]` : ''}`);
+        }
+        break;
+      default:
+    }
+  }
+
+  send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++this.nextId;
+      this.pending.set(id, (msg) => (msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result)));
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression) {
+    const res = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (res.exceptionDetails) throw new Error(`evaluate failed: ${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`);
+    return res.result?.value;
+  }
+
+  async waitFor(expression, { timeoutMs = 20_000, label = expression } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const value = await this.evaluate(expression);
+        if (value) return value;
+      } catch {
+        // page navigating: try again
+      }
+      await delay(250);
+    }
+    throw new Error(`timed out waiting for: ${label}`);
+  }
+
+  async goto(url) {
+    await this.send('Page.navigate', { url });
+  }
+
+  location() {
+    return this.evaluate('location.origin + location.pathname');
+  }
+
+  /** Clicks the first element matching `selector` whose text includes `text`, with a real mouse event. */
+  async click(selector, text = '') {
+    const box = await this.waitFor(
+      `(() => {
+        const el = [...document.querySelectorAll(${JSON.stringify(selector)})]
+          .find((e) => e.textContent.includes(${JSON.stringify(text)}) && !e.disabled);
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`,
+      { label: `${selector} "${text}"` },
+    );
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await this.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+    }
+  }
+
+  /** Focuses `selector` and types `text` like a keyboard would. The text is never logged. */
+  async type(selector, text) {
+    await this.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.focus(); return document.activeElement === el; })()`, {
+      label: `focus ${selector}`,
+    });
+    await this.send('Input.insertText', { text });
+  }
+
+  async pressEnter() {
+    for (const type of ['keyDown', 'keyUp']) {
+      await this.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    }
+  }
+
+  async screenshot(path) {
+    const { data } = await this.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(path, Buffer.from(data, 'base64'));
+  }
+
+  close() {
+    this.ws.close();
+  }
+}

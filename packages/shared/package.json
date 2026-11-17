@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./ags-config": "./src/ags-config.ts",
+    "./token-timing": "./src/token-timing.ts",
     "./types": "./src/types.ts"
   },
   "scripts": {

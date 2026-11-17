@@ -3,7 +3,15 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 
 describe('server app', () => {
-  const app = buildApp({ logger: false });
+  const app = buildApp(
+    { logger: false },
+    {
+      getKey: async () => {
+        throw new Error('public routes never look up keys');
+      },
+      namespace: 'test-namespace',
+    },
+  );
   afterAll(() => app.close());
 
   it('GET /health returns 200 with only { status: "ok" }', async () => {
