@@ -1,0 +1,25 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Secrets & personal context (never commit)
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Extend templates keep their own .env
+**/extend-*/.env
+
+# OS / editor noise
+.DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json

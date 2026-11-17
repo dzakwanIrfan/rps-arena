@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // NodeNext is the strictest consumer (the server runs as Node ESM); code passing here also works in Vite.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // Runs in both the browser and Node, so no ambient globals from either runtime.
+    "types": []
+  },
+  "include": ["src"]
+}

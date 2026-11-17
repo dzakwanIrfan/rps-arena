@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    // Types for import.meta.env (only VITE_* keys exist at runtime) and asset imports.
+    "types": ["vite/client"]
+  },
+  "include": ["src", "vite.config.ts"]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "rps-arena",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --if-present run dev",
+    "dev:client": "pnpm --filter ./apps/client run dev",
+    "dev:server": "pnpm --filter ./apps/server run dev",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "lint": "pnpm -r --if-present run lint",
+    "check:env": "node scripts/check-env.mjs",
+    "smoke": "node scripts/ags-smoke.mjs",
+    "scan:secrets": "node scripts/scan-secrets.mjs"
+  }
+}

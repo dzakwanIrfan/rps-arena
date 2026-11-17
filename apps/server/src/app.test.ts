@@ -1,0 +1,25 @@
+import { MOVES } from '@rps-arena/shared/types';
+import { afterAll, describe, expect, it } from 'vitest';
+import { buildApp } from './app.js';
+
+describe('server app', () => {
+  const app = buildApp({ logger: false });
+  afterAll(() => app.close());
+
+  it('GET /health returns 200 with only { status: "ok" }', async () => {
+    const res = await app.inject({ method: 'GET', url: '/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok' });
+  });
+
+  it('rejects an unknown route with 404', async () => {
+    const res = await app.inject({ method: 'GET', url: '/does-not-exist' });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('workspace link', () => {
+  it('resolves @rps-arena/shared from the server', () => {
+    expect(MOVES).toEqual(['rock', 'paper', 'scissors']);
+  });
+});

@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+// Validate .env WITHOUT printing secret values.
+// Usage: pnpm check:env
+import { execFileSync } from 'node:child_process';
+import { ROOT, loadEnv, mask, run } from './lib/ags.mjs';
+
+run(async () => {
+  loadEnv();
+  const v = (k) => (process.env[k] ?? '').trim();
+  const rows = [];
+  const add = (name, status, note = '') => rows.push({ name, status, note });
+
+  const placeholder = (s) => /your-|<[^>]*>|changeme/i.test(s);
+  const isUrl = (s) => {
+    try {
+      return new URL(s);
+    } catch {
+      return null;
+    }
+  };
+
+  // 1. Base URL (non-secret)
+  const base = v('AB_BASE_URL');
+  const baseUrl = isUrl(base);
+  if (!base || placeholder(base)) add('AB_BASE_URL', 'ERROR', 'kosong atau masih placeholder');
+  else if (!baseUrl) add('AB_BASE_URL', 'ERROR', 'bukan URL valid');
+  else if (baseUrl.protocol !== 'https:') add('AB_BASE_URL', 'ERROR', 'harus https');
+  else if (base.endsWith('/')) add('AB_BASE_URL', 'WARN', 'hapus garis miring di akhir');
+  else add('AB_BASE_URL', 'OK', baseUrl.host);
+
+  if (v('VITE_AB_BASE_URL') !== base) add('VITE_AB_BASE_URL', 'WARN', 'berbeda dengan AB_BASE_URL');
+  else add('VITE_AB_BASE_URL', 'OK', 'sama dengan AB_BASE_URL');
+
+  // 2. Namespace (non-secret)
+  const ns = v('AB_NAMESPACE');
+  if (!ns || placeholder(ns)) add('AB_NAMESPACE', 'ERROR', 'kosong atau masih placeholder');
+  else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(ns)) add('AB_NAMESPACE', 'WARN', 'format tidak lazim (huruf kecil, angka, tanda minus)');
+  else add('AB_NAMESPACE', 'OK', ns);
+  if (v('VITE_AB_NAMESPACE') !== ns) add('VITE_AB_NAMESPACE', 'ERROR', 'harus sama dengan AB_NAMESPACE');
+  else add('VITE_AB_NAMESPACE', 'OK', 'sama dengan AB_NAMESPACE');
+
+  // 3. Public client rps-web
+  const publicId = v('VITE_AB_CLIENT_ID');
+  if (!publicId || placeholder(publicId)) add('VITE_AB_CLIENT_ID', 'ERROR', 'kosong atau masih placeholder');
+  else add('VITE_AB_CLIENT_ID', 'OK', `public client ${mask(publicId)}`);
+
+  const redirect = isUrl(v('VITE_AB_REDIRECT_URI'));
+  if (!redirect) add('VITE_AB_REDIRECT_URI', 'ERROR', 'bukan URL valid');
+  else add('VITE_AB_REDIRECT_URI', 'OK', `${redirect.origin}${redirect.pathname} (harus sama persis dengan IAM client)`);
+
+  // 4. Confidential client rps-backend (secret: never printed)
+  const backendId = v('AB_BACKEND_CLIENT_ID');
+  if (!backendId) add('AB_BACKEND_CLIENT_ID', 'ERROR', 'kosong');
+  else if (backendId === publicId) add('AB_BACKEND_CLIENT_ID', 'ERROR', 'sama dengan public client; buat client Confidential terpisah');
+  else add('AB_BACKEND_CLIENT_ID', 'OK', `confidential client ${mask(backendId)}`);
+  add('AB_BACKEND_CLIENT_SECRET', v('AB_BACKEND_CLIENT_SECRET') ? 'OK' : 'ERROR', v('AB_BACKEND_CLIENT_SECRET') ? 'terisi (tidak ditampilkan)' : 'kosong');
+
+  // 5. Secrets must never be exposed to the browser bundle
+  const leaked = Object.keys(process.env).filter((k) => k.startsWith('VITE_') && /SECRET|PASSWORD|TOKEN|PRIVATE/i.test(k));
+  if (leaked.length) add('VITE_*', 'ERROR', `nama berbau secret ber-prefiks VITE_: ${leaked.join(', ')}`);
+  else add('VITE_*', 'OK', 'tidak ada secret dengan prefiks VITE_');
+
+  // 6. Test players (optional, used by --user N)
+  let users = 0;
+  for (const n of [1, 2, 3]) {
+    const u = v(`AB_TEST_USER_${n}_USERNAME`);
+    const p = v(`AB_TEST_USER_${n}_PASSWORD`);
+    if (u && p) users += 1;
+    else if (u || p) add(`AB_TEST_USER_${n}_*`, 'WARN', 'username/password tidak lengkap');
+  }
+  add('AB_TEST_USER_*', users >= 2 ? 'OK' : 'WARN', `${users} akun uji lengkap (butuh minimal 2 untuk uji multiplayer)`);
+
+  // 7. .env must be ignored by git
+  try {
+    execFileSync('git', ['check-ignore', '-q', '.env'], { cwd: ROOT, stdio: 'ignore' });
+    add('.gitignore', 'OK', '.env diabaikan git');
+  } catch (err) {
+    if (err?.status === 1) add('.gitignore', 'ERROR', '.env TIDAK diabaikan git');
+    else add('.gitignore', 'WARN', 'bukan repo git (jalankan git init)');
+  }
+
+  const width = Math.max(...rows.map((r) => r.name.length));
+  console.log('Hasil validasi .env (nilai secret tidak ditampilkan)\n');
+  for (const r of rows) console.log(`[${r.status.padEnd(5)}] ${r.name.padEnd(width)}  ${r.note}`);
+
+  const errors = rows.filter((r) => r.status === 'ERROR').length;
+  const warns = rows.filter((r) => r.status === 'WARN').length;
+  console.log(`\n${errors} error, ${warns} warning`);
+  process.exit(errors ? 1 : 0);
+});

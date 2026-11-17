@@ -1,0 +1,18 @@
+// SECURITY: this module is bundled into the browser too, so it holds names only; secrets and URLs come from env.
+// AGS: each value must match the Admin Portal name exactly; renaming it here does not rename it there.
+export const AGS_CONFIG = {
+  // AGS: party and game session are both sessions; the template sets their rules and cannot be renamed later.
+  sessionTemplates: { party: 'rps-party', duel: 'rps-duel' },
+  // AGS: Matchmaking v2. The client queues into the pool; the pool points to the ruleset and the duel template.
+  matchmaking: { pool: 'rps-quick', ruleset: 'rps-1v1' },
+  // AGS: statistics configured as "Set By Server", so only the backend token can write them.
+  stats: { wins: 'rps-wins', matches: 'rps-matches' },
+  // AGS: Leaderboard v3 fed by rps-wins; nothing writes to it directly.
+  leaderboards: { winsAllTime: 'rps-wins-alltime' },
+  // AGS: incremental achievements on rps-wins (goals 1 and 10); AGS unlocks them, our code never does.
+  achievements: { firstWin: 'first-win', tenWins: 'ten-wins' },
+  // AGS: Platform virtual currency; only the backend credits wallets, players spend it through orders.
+  currencies: { coin: 'RPSC' },
+  // AGS: In-Game Item SKU; ownership is proven by an ACTIVE entitlement, never by the client.
+  itemSkus: { skinRockGold: 'skin-rock-gold' },
+} as const;

@@ -1,0 +1,21 @@
+{
+  // Each package extends this file and adds only its module system, libs, and ambient types.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+
+    "strict": true,
+    // Index access on a Record or array yields T | undefined (e.g. moves[userId] in Phase 4).
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+
+    // tsx and Vite transpile file by file, so type-only imports must use `import type`.
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+
+    // tsc is only the type checker here; tsx (server) and Vite (client) run the code.
+    "noEmit": true
+  }
+}

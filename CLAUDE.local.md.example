@@ -1,0 +1,9 @@
+# Konteks lokal (salin ke CLAUDE.local.md; JANGAN commit; TANPA secret)
+
+- AGS base URL: https://your-env.accelbyte.io
+- Game namespace (sandbox, boleh dimutasi): your-game-namespace
+- Studio/publisher namespace (hanya baca): your-studio-namespace
+- Public client `rps-web` ID (bukan secret): your-public-client-id
+- Akun uji (userId saja): user1 = ..., user2 = ..., user3 = ...
+- Fitur environment: Extend aktif? ya/tidak · AMS? ya/tidak · Chat? ya/tidak
+- Catatan pribadi: mis. "matikan VPN X sebelum pnpm smoke"
