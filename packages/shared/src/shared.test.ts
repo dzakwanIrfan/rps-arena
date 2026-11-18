@@ -13,6 +13,7 @@ describe('AGS_CONFIG', () => {
       achievements: { firstWin: 'first-win', tenWins: 'ten-wins' },
       currencies: { coin: 'RPSC' },
       itemSkus: { skinRockGold: 'skin-rock-gold' },
+      records: { history: 'rps-history', settings: 'rps-settings', integrity: 'rps-integrity' },
       lobbyTopics: { matchResolved: 'rps_match_resolved' },
     });
   });

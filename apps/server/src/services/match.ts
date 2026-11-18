@@ -26,19 +26,26 @@ export interface MatchServiceOptions {
   onResolved: (result: MatchResult, durationMs: number) => void;
   // Phase 6: rejects a skin the player does not own.
   verifyEquippedSkin?: (userId: string, sku: string) => Promise<void>;
+  // Phase 5: every refused move (outsider, repeat, late) is reported for the rps-integrity record; must not throw.
+  onRejected?: (userId: string, code: string) => void;
   now?: () => number;
 }
 
-export function createMatchService({ ags, onResolved, verifyEquippedSkin, now = Date.now }: MatchServiceOptions): MatchService {
+export function createMatchService({ ags, onResolved, verifyEquippedSkin, onRejected, now = Date.now }: MatchServiceOptions): MatchService {
   const matches = new Map<string, MatchEntry>();
+
+  function refuse(userId: string, statusCode: number, code: string, message: string): never {
+    onRejected?.(userId, code);
+    throw new HttpError(statusCode, code, message);
+  }
 
   // SECURITY: the token says who the caller is; this check, made against AGS with the server token, says whether
   // that player may act in this session at all.
   async function assertMember(sessionId: string, userId: string): Promise<void> {
     const session = await ags.getGameSession(sessionId);
-    if (session.template !== AGS_CONFIG.sessionTemplates.duel) throw new HttpError(403, 'not_a_duel', 'This game session is not an RPS duel.');
+    if (session.template !== AGS_CONFIG.sessionTemplates.duel) refuse(userId, 403, 'not_a_duel', 'This game session is not an RPS duel.');
     if (!session.members.some((m) => m.userId === userId && ACTIVE_STATUSES.has(m.status))) {
-      throw new HttpError(403, 'not_a_member', 'You are not a member of this game session.');
+      refuse(userId, 403, 'not_a_member', 'You are not a member of this game session.');
     }
   }
 
@@ -76,8 +83,8 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, now = 
         entry = { moves: new Map(), firstMoveAt: now(), result: null };
         matches.set(sessionId, entry);
       }
-      if (entry.result) throw new HttpError(409, 'match_resolved', 'This match is already resolved.');
-      if (entry.moves.has(userId)) throw new HttpError(409, 'move_already_submitted', 'You already chose a move for this match.');
+      if (entry.result) refuse(userId, 409, 'match_resolved', 'This match is already resolved.');
+      if (entry.moves.has(userId)) refuse(userId, 409, 'move_already_submitted', 'You already chose a move for this match.');
       entry.moves.set(userId, move);
       if (entry.moves.size === 2) resolve(sessionId, entry);
       return view(sessionId, userId, entry);

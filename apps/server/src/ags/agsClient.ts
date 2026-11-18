@@ -11,11 +11,24 @@ export interface TelemetryEvent {
   payload: Record<string, unknown>;
 }
 
+export interface StatIncrement {
+  userId: string;
+  statCode: string;
+  inc: number;
+}
+
+export type JsonRecord = Record<string, unknown>;
+
 // The AGS calls the backend makes as rps-backend. Permissions each one needs: docs/admin-portal-checklist.md.
 export interface AgsClient {
   getGameSession(sessionId: string): Promise<SessionMembers>;
   notifyUser(userId: string, topic: string, message: string): Promise<void>;
   sendTelemetry(events: TelemetryEvent[]): Promise<void>;
+  incrementStats(updates: StatIncrement[]): Promise<void>;
+  getPlayerRecord(userId: string, key: string): Promise<JsonRecord | null>;
+  putServerPlayerRecord(userId: string, key: string, value: JsonRecord): Promise<void>;
+  getAdminRecord(userId: string, key: string): Promise<JsonRecord | null>;
+  putAdminRecord(userId: string, key: string, value: JsonRecord): Promise<void>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,8 +48,49 @@ export function parseSessionMembers(body: unknown, endpoint: string): SessionMem
   return { template: body.configuration.name, members };
 }
 
+// A missing record is an empty start, not an error.
+async function readOrNull(read: () => Promise<unknown>): Promise<unknown> {
+  try {
+    return await read();
+  } catch (err) {
+    if (err instanceof AgsError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+function recordValue(body: unknown, endpoint: string): JsonRecord | null {
+  if (body === null) return null;
+  if (!isRecord(body) || !isRecord(body.value)) throw shapeError(endpoint);
+  return body.value;
+}
+
 export function createAgsClient(agsFetch: AgsFetch, namespace: string): AgsClient {
+  const playerRecord = '/cloudsave/v1/admin/namespaces/{namespace}/users/{userId}/records/{key}';
+  const adminRecord = '/cloudsave/v1/admin/namespaces/{namespace}/users/{userId}/adminrecords/{key}';
   return {
+    async incrementStats(updates) {
+      // AGS: needs ADMIN:NAMESPACE:{namespace}:STATITEM [UPDATE]. One bulk call for every player of the match; the reply
+      // is 200 even when single items fail, so each item's `success` is checked.
+      const path = '/social/v1/admin/namespaces/{namespace}/statitems/value/bulk';
+      const reply = await agsFetch(path, { method: 'PUT', body: updates });
+      if (!Array.isArray(reply)) throw shapeError(`PUT ${path}`);
+      const failed = reply.filter((item) => !isRecord(item) || item.success !== true);
+      if (failed.length) throw new AgsError(200, null, `${failed.length} stat update(s) failed`, `PUT ${path}`);
+    },
+    async getPlayerRecord(userId, key) {
+      return recordValue(await readOrNull(() => agsFetch(playerRecord, { params: { userId, key } })), `GET ${playerRecord}`);
+    },
+    async putServerPlayerRecord(userId, key, value) {
+      // AGS: __META.set_by SERVER means the player can read this record but only a server can change it.
+      await agsFetch(playerRecord, { method: 'PUT', params: { userId, key }, body: { ...value, __META: { set_by: 'SERVER', is_public: false } } });
+    },
+    async getAdminRecord(userId, key) {
+      return recordValue(await readOrNull(() => agsFetch(adminRecord, { params: { userId, key } })), `GET ${adminRecord}`);
+    },
+    async putAdminRecord(userId, key, value) {
+      // AGS: admin records belong to a player but are never visible to that player.
+      await agsFetch(adminRecord, { method: 'PUT', params: { userId, key }, body: value });
+    },
     async getGameSession(sessionId) {
       // AGS: needs NAMESPACE:{namespace}:SESSION:GAME [READ] on rps-backend. VERIFY: a client token may read any
       // session through this public endpoint (the pattern dedicated servers use).

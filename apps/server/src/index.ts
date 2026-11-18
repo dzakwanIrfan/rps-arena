@@ -8,10 +8,12 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { remoteJwks } from './plugins/auth.js';
 import { createMatchService } from './services/match.js';
+import { createProgression } from './services/progression.js';
 
 const config = loadConfig();
 const serverToken = createServerTokenSource(config);
 const ags = createAgsClient(createAgsFetch(config, serverToken), config.namespace);
+const progression = createProgression(ags);
 
 // Side effects after the referee decides. Each one is best-effort: a failed notification never undoes a result.
 function afterMatch(result: MatchResult, durationMs: number): void {
@@ -25,6 +27,8 @@ function afterMatch(result: MatchResult, durationMs: number): void {
     // AGS: tells both players over Lobby; clients then fetch the result from this backend (polling is the fallback).
     ...Object.keys(result.moves).map((userId) => ags.notifyUser(userId, AGS_CONFIG.lobbyTopics.matchResolved, JSON.stringify({ sessionId: result.sessionId }))),
     ags.sendTelemetry([{ name: TELEMETRY_EVENTS.matchResolved, payload: { ...telemetry } }]),
+    // AGS: stats are the event source; the leaderboard and achievements react to them without our code.
+    progression.apply(result),
   ];
   void Promise.allSettled(effects).then((outcomes) => {
     for (const outcome of outcomes) if (outcome.status === 'rejected') app.log.warn({ err: outcome.reason }, 'post-match side effect failed');
@@ -33,7 +37,15 @@ function afterMatch(result: MatchResult, durationMs: number): void {
 
 const app = buildApp(
   { logger: true },
-  { getKey: remoteJwks(config.baseUrl), namespace: config.namespace, matches: createMatchService({ ags, onResolved: afterMatch }) },
+  {
+    getKey: remoteJwks(config.baseUrl),
+    namespace: config.namespace,
+    matches: createMatchService({
+      ags,
+      onResolved: afterMatch,
+      onRejected: (userId, code) => void progression.recordRejection(userId, code).catch((err: unknown) => app.log.warn({ err }, 'integrity record failed')),
+    }),
+  },
 );
 
 // AB_NAMESPACE is not a secret; logging it proves `--env-file` loaded the repo-root env file.

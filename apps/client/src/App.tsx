@@ -3,6 +3,7 @@ import { completeLogin } from './ags/auth';
 import { AccountPanel } from './panels/AccountPanel';
 import { LogPanel } from './panels/LogPanel';
 import { MatchPanel } from './panels/MatchPanel';
+import { ProgressPanel } from './panels/ProgressPanel';
 import { SocialPanel } from './panels/SocialPanel';
 import { applyTheme, type Theme } from './theme';
 import { useAuth } from './useAuth';
@@ -35,6 +36,7 @@ export function App({ initialPath }: { initialPath: string }) {
         </div>
         <div className="column">
           <AccountPanel />
+          <ProgressPanel />
         </div>
         <LogPanel />
       </main>

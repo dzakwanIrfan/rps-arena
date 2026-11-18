@@ -15,6 +15,9 @@ export const AGS_CONFIG = {
   currencies: { coin: 'RPSC' },
   // AGS: In-Game Item SKU; ownership is proven by an ACTIVE entitlement, never by the client.
   itemSkus: { skinRockGold: 'skin-rock-gold' },
+  // AGS: Cloud Save keys. history = player record set_by SERVER; settings = player record set_by CLIENT;
+  // integrity = admin record the player can never read.
+  records: { history: 'rps-history', settings: 'rps-settings', integrity: 'rps-integrity' },
   // AGS: freeform Lobby notification topic the backend sends when it resolves a match (no Admin Portal setup needed).
   lobbyTopics: { matchResolved: 'rps_match_resolved' },
 } as const;

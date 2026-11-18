@@ -193,3 +193,52 @@ Tulis ulang `resolveMatch` di `packages/shared/src/rules.ts` sampai sembilan kas
 1. Kenapa pilihan suit tidak boleh disimpan di session attributes?
 2. Apa bedanya 401, 403, dan 409 di route moves, dan siapa yang memutuskan masing-masing?
 3. Apa yang hilang kalau backend di-restart di tengah match, dan bagaimana dedicated server di AMS mengubah itu?
+
+## Phase 5: Progression
+
+```text
+Layanan AGS : Statistics, Leaderboard v3, Achievement, Cloud Save
+Alur        : backend (setelah resolve) -> bulk increment rps-matches (kedua pemain) + rps-wins (pemenang)
+              -> AGS sendiri memperbarui leaderboard rps-wins-alltime dan membuka first-win / ten-wins
+              -> backend menulis rps-history (player record, set_by SERVER)
+              client -> baca stat, top 10, peringkat sendiri, achievement; tulis rps-settings (set_by CLIENT)
+Zona & token: backend = token server (menulis) | client = token pemain (membaca, plus rps-settings)
+Jebakan     : 1) jangan "menulis" leaderboard atau membuka achievement dari kode  2) bulk stat menjawab 200 walau item gagal
+```
+
+**Peta file**
+
+1. `apps/server/src/services/progression.ts` dan tesnya: `statUpdatesFor`, `apply` yang idempotent, `recordRejection`.
+2. `apps/server/src/ags/agsClient.ts`: bulk stat (cek `success` per item), player record dengan `__META.set_by`, admin record.
+3. `apps/client/src/ags/progression.ts` dan `panels/ProgressPanel.tsx`.
+
+**Keputusan penting**
+
+- Stat adalah sumber event. Leaderboard dan achievement bereaksi sendiri, jadi kodenya hanya menaikkan stat.
+- Idempotensi dua lapis: set di memori, lalu `rps-history` di AGS dicek sebelum increment. Lapis kedua bertahan walau backend restart.
+- Tiga jenis data, tiga pemilik: `rps-history` (pemain bisa membaca, hanya server yang menulis), `rps-settings` (pemain menulis sendiri), `rps-integrity` (admin record, tidak terlihat oleh pemain).
+
+**Jebakan yang benar-benar terjadi**
+
+- Bulk update stat menjawab HTTP 200 dengan `success: false` di dalamnya. Kode yang hanya mengecek status HTTP akan mengira berhasil.
+
+**Giliranmu (latihan)**
+
+Tulis ulang `statUpdatesFor` sampai dua tesnya (menang dan seri) hijau.
+
+**Cek sendiri**
+
+Setelah checklist Phase 5, coba curang: naikkan `rps-wins` dengan token pemain.
+
+```bash
+node scripts/ags-call.mjs PUT "/social/v2/public/namespaces/{namespace}/users/{userId}/statitems/value/bulk" --as user:1 \
+  --data '[{"statCode":"rps-wins","updateStrategy":"INCREMENT","value":100}]' --confirm
+```
+
+Hasil yang benar: item `success: false` karena stat bertanda "Set By Server" (bukan karena stat tidak ada).
+
+**Teach-back**
+
+1. Kenapa backend tidak pernah memanggil API leaderboard atau achievement untuk "menulis"?
+2. Di mana kamu menyimpan: setting audio, riwayat match, jumlah percobaan curang? Kenapa?
+3. Apa yang membuat increment stat aman diulang, dan di titik mana jaminan itu masih bocor?

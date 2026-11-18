@@ -9,11 +9,15 @@
   },
   "dependencies": {
     "@accelbyte/sdk": "4.3.4",
+    "@accelbyte/sdk-achievement": "5.3.7",
     "@accelbyte/sdk-basic": "6.2.9",
+    "@accelbyte/sdk-cloudsave": "6.3.7",
     "@accelbyte/sdk-iam": "6.3.7",
+    "@accelbyte/sdk-leaderboard": "5.3.7",
     "@accelbyte/sdk-lobby": "5.2.9",
     "@accelbyte/sdk-matchmaking": "5.3.7",
     "@accelbyte/sdk-session": "5.3.7",
+    "@accelbyte/sdk-social": "6.3.7",
     "@rps-arena/shared": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
