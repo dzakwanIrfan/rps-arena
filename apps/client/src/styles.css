@@ -1,77 +1,32 @@
-/* Panel styles on the UI v2 tokens (styles/tokens.css, styles/base.css). Primitives in components/ui replace these
-   class by class in later phases; the class names stay because the E2E scripts select them. */
+/* Screen styles on the UI v2 tokens. Class names read by the E2E scripts stay: .score-row, .status-line, .error,
+   .move-button, .verdict, .presence, .row-actions, .segmented, .log (UX_AUDIT.md section 9). */
 
-.app-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding: 12px 24px;
-  background: var(--surface);
-  border-bottom: 3px solid var(--edge);
-}
-
-.app-header h1 {
+/* ---- Shared text ---- */
+.status-line {
   margin: 0;
-  font-size: 1rem;
+  color: var(--ink-muted);
 }
 
-.header-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+.error {
+  margin: 0;
+  font-weight: 700;
 }
 
-.app-main {
-  display: grid;
-  gap: 24px;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 24px;
+.mono {
+  font-family: var(--font-text);
 }
 
-.layout-two {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  align-items: start;
+.row-note {
+  font-weight: 400;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
 }
 
-.column {
-  display: grid;
-  gap: 24px;
-  align-content: start;
-  min-width: 0;
+.px-card > * + * {
+  margin-top: 12px;
 }
 
-.span-all {
-  grid-column: 1 / -1;
-}
-
-/* Every card carries the notched --edge frame, because the surface layers themselves differ only slightly. */
-.panel {
-  min-width: 0;
-  padding: 16px 20px 20px;
-  background: var(--surface);
-  border-radius: var(--radius);
-  box-shadow: var(--frame-ring);
-}
-
-@media (forced-colors: active) {
-  .panel {
-    border: var(--frame) solid CanvasText;
-    box-shadow: none;
-  }
-}
-
-.panel h2 {
-  margin: 0 0 12px;
-  padding-bottom: 8px;
-  font-size: 1rem;
-  border-bottom: 2px solid var(--line);
-}
-
-/* Identity motif: score-card rows, label then a leader of square pixel dots then the value. */
+/* ---- Score rows: label, a leader of square pixel dots, value ---- */
 .score {
   display: grid;
   gap: 6px;
@@ -113,79 +68,7 @@
   overflow-wrap: anywhere;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.btn {
-  min-height: 44px;
-  padding: 8px 16px;
-  font-family: var(--font-ui);
-  font-size: 1rem;
-  color: var(--ink);
-  background: var(--surface);
-  border: 2px solid var(--edge);
-  border-radius: var(--radius);
-}
-
-.btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(2px);
-}
-
-.btn:disabled {
-  opacity: 0.55;
-}
-
-.btn-primary {
-  color: var(--on-terracotta);
-  background: var(--terracotta);
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--terracotta-hover);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .btn {
-    transition: background-color 120ms ease;
-  }
-}
-
-.status-line {
-  margin: 0;
-  color: var(--ink-muted);
-}
-
-/* Errors are text first (never colour only); the label carries the meaning. */
-.error {
-  margin: 12px 0 0;
-  font-weight: 700;
-}
-
-.mono {
-  font-family: var(--font-text);
-}
-
-.dev-login {
-  display: grid;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 2px solid var(--line);
-}
-
-.dev-login h3 {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
+/* ---- Fields and inline forms ---- */
 .field {
   display: grid;
   gap: 4px;
@@ -211,108 +94,300 @@
   opacity: 1;
 }
 
-.panel h3 {
-  margin: 20px 0 8px;
-  font-size: 0.875rem;
-}
-
-/* The Match panel is the one focal point: more room and a larger title than the support panels. */
-.panel-focus {
-  padding: 20px 24px 24px;
-}
-
-.panel-focus h2 {
-  font-size: 1.5rem;
-}
-
-.move-button {
-  min-width: 112px;
-  text-transform: capitalize;
-}
-
-.verdict-block {
-  margin-top: 20px;
-}
-
-/* The referee's stamp. Not rotated: a rotated pixel font loses its crisp edges. */
-.verdict {
-  display: inline-block;
-  margin: 0 0 16px;
-  padding: 8px 16px;
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  line-height: 1.25;
-  color: var(--terracotta-ink);
-  border: 3px solid var(--terracotta-ink);
-  border-radius: var(--radius);
-}
-
-.segmented {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-/* Pressed toggles invert (ink background) so the state never relies on hue alone. */
-.btn[aria-pressed='true'],
-.btn[aria-pressed='true']:hover:not(:disabled) {
-  color: var(--surface);
-  background: var(--ink);
-  border-color: var(--ink);
+.field input[aria-invalid='true'] {
+  border-color: var(--terracotta-ink);
 }
 
 .inline-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 8px 12px;
-  margin-top: 20px;
+  gap: 16px 12px;
 }
 
 .inline-form .field {
-  flex: 1 1 260px;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
-.people {
+/* The submit button sits on the field's baseline, clear of the hint text below it. */
+.inline-form > .px-btn {
+  margin-bottom: 6px;
+}
+
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 12px;
+}
+
+/* ---- Arena ---- */
+.arena {
   display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 24px;
 }
 
-.people li {
+.arena__headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.arena__timer {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ochre-ink);
+}
+
+.arena__actions {
+  margin-top: 20px;
+}
+
+.moves__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* The decision of the game is the largest control on the screen during a duel (UX-14). */
+.move-button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-height: 112px;
+  padding: 12px 4px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 0;
+  box-shadow: var(--frame-ring), 0 calc(var(--frame) * 2) 0 0 var(--edge);
+}
+
+.move-button__label {
+  text-transform: capitalize;
+}
+
+.move-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
+}
+
+.move-button:active:not(:disabled) {
+  transform: translateY(var(--frame));
+  box-shadow: var(--frame-ring);
+}
+
+.move-button:focus-visible {
+  outline-offset: 8px;
+}
+
+.move-button:disabled:not(.is-selected) {
+  opacity: 0.55;
+}
+
+/* The chosen move: the deliberate accent moment, a terracotta frame plus the pressed state. */
+.move-button.is-selected {
+  background: var(--raised);
+  box-shadow:
+    0 -3px 0 0 var(--terracotta-ink),
+    0 3px 0 0 var(--terracotta-ink),
+    -3px 0 0 0 var(--terracotta-ink),
+    3px 0 0 0 var(--terracotta-ink);
+}
+
+.verdict-card {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 20px 12px;
+  text-align: center;
+  background: var(--surface);
+  box-shadow: var(--frame-ring);
+}
+
+.verdict-card--win {
+  box-shadow: 0 -3px 0 0 var(--sage-ink), 0 3px 0 0 var(--sage-ink), -3px 0 0 0 var(--sage-ink), 3px 0 0 0 var(--sage-ink);
+}
+
+.verdict-card--draw {
+  box-shadow: 0 -3px 0 0 var(--ochre-ink), 0 3px 0 0 var(--ochre-ink), -3px 0 0 0 var(--ochre-ink), 3px 0 0 0 var(--ochre-ink);
+}
+
+/* The referee's stamp. Not rotated: a rotated pixel font loses its crisp edges. */
+.verdict {
+  margin: 0;
+  padding: 8px 16px;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.25;
+  color: var(--ink);
+  border: 3px solid currentColor;
+}
+
+.verdict-card--win .verdict {
+  color: var(--sage-ink);
+}
+
+.verdict-card--lose .verdict {
+  color: var(--ash-ink);
+}
+
+.verdict-card--draw .verdict {
+  color: var(--ochre-ink);
+}
+
+.verdict__moves {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  padding: 8px 0;
-  border-bottom: 2px solid var(--line);
+  justify-content: center;
+  gap: 16px 24px;
 }
 
-.people li:last-child {
-  border-bottom: 0;
+.verdict__move {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
 }
 
-.person-name {
-  font-weight: 700;
-  overflow-wrap: anywhere;
+.verdict__move figcaption {
+  font-size: 0.875rem;
 }
 
-.presence {
+.verdict__vs {
+  font-family: var(--font-display);
+  color: var(--ink-muted);
+}
+
+.verdict__earned {
+  margin: 0;
+}
+
+/* ---- Progress ---- */
+.progress {
+  display: grid;
+  gap: 24px;
+}
+
+.scoreboard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.scoreboard__cell {
+  display: grid;
+  gap: 8px;
+  padding: 12px 8px;
+  text-align: center;
+  background: var(--sunken);
+  box-shadow: 0 0 0 2px var(--line);
+}
+
+.scoreboard__cell dt {
   font-size: 0.875rem;
   color: var(--ink-muted);
 }
 
-.row-actions {
-  display: flex;
+.scoreboard__cell dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Words, not numbers: the text font, so "not ranked" fits a narrow cell. */
+.scoreboard__cell dd.scoreboard__none {
+  align-self: center;
+  font-family: var(--font-text);
+  font-size: 1rem;
+  color: var(--ink-muted);
+}
+
+.pxbar-wrap {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
 }
 
+.pxbar {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pxbar__seg {
+  width: 6px;
+  height: 12px;
+  background: var(--sunken);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+.pxbar__seg.is-filled {
+  background: var(--sage-ink);
+}
+
+/* ---- Store ---- */
+.wallet {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.wallet__balance {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+}
+
+.wallet__unit {
+  font-size: 1rem;
+  color: var(--ochre-ink);
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  padding: 16px;
+  background: var(--raised);
+}
+
+.item__preview {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  background: var(--sunken);
+}
+
+.item__body {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.item__name {
+  margin: 0;
+  font-family: var(--font-ui);
+}
+
+.item__price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+/* ---- Lobby frames ---- */
 .log {
-  max-height: 320px;
-  margin: 8px 0 0;
+  max-height: 360px;
+  margin: 0;
   padding: 0;
   overflow-y: auto;
   font-size: 0.875rem;
@@ -328,30 +403,32 @@
   border-bottom: 2px solid var(--line);
 }
 
+/* The frame where an earlier sign-in ended: a heavier rule marks the boundary between sessions. */
+.log li.log__divider {
+  border-bottom: 3px solid var(--edge);
+}
+
 .log-summary {
   color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 760px) {
-  .app-header {
-    padding: 12px 16px;
-  }
-
-  .app-main {
-    gap: 16px;
-    padding: 16px;
-  }
-
-  .layout-two {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+@media (max-width: 599px) {
   .log li {
     grid-template-columns: max-content 3ch minmax(0, 1fr);
   }
 
   .log-summary {
     grid-column: 1 / -1;
+  }
+
+  .move-button {
+    min-height: 96px;
+  }
+}
+
+@media (min-width: 600px) {
+  .arena__headline {
+    font-size: 1.5rem;
   }
 }

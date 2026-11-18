@@ -1,52 +1,33 @@
-import { useCallback, useEffect, useState } from 'react';
-import { buySkin, coinBalance, ownedSkus, rememberEquippedSkin, skinOffer, type SkinOffer } from '../ags/commerce';
+import { useState } from 'react';
+import { RPS_WIN_REWARD } from '@rps-arena/shared/rules';
+import type { SkinOffer } from '../ags/commerce';
 import { describeError } from '../ags/errors';
-import { loadSettings, saveSettings } from '../ags/progression';
-import { useAuth } from '../useAuth';
-import { useMatch } from '../useMatch';
+import { CoinIcon, MoveIcon, ScreenIcon } from '../components/pixel-art/icons';
+import { Notice } from '../components/ui/Notice';
+import { PixelBadge } from '../components/ui/PixelBadge';
+import { PixelButton } from '../components/ui/PixelButton';
+import { PixelCard } from '../components/ui/PixelCard';
+import { PixelModal } from '../components/ui/PixelModal';
 import { ScoreRow } from '../components/ui/ScoreRow';
+import { valueOf } from '../state/load';
+import { player, usePlayer } from '../state/player';
 
-interface StoreView {
-  balance: number;
-  offer: SkinOffer | null;
-  owned: string[];
-  equipped: string | null;
-}
-
-type Load = { kind: 'loading' } | { kind: 'ready'; value: StoreView } | { kind: 'error'; message: string };
-
+// Coins and the one skin. It says how coins are earned and how many are missing (UX-27), confirms a purchase, and
+// draws the skin, which now also shows in the Arena. Equip is a toggle with one label (UX-28).
 export function StorePanel() {
-  const auth = useAuth();
-  const { match } = useMatch();
-  const userId = auth.kind === 'signed-in' ? auth.session.userId : null;
-  const resolvedSession = match.phase === 'resolved' ? match.sessionId : null;
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const { wallet, inventory } = usePlayer();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    if (!userId) return;
-    try {
-      const [balance, offer, owned, settings] = await Promise.all([coinBalance(), skinOffer(), ownedSkus(userId), loadSettings(userId)]);
-      rememberEquippedSkin(settings.equippedSkin);
-      setLoad({ kind: 'ready', value: { balance, offer, owned, equipped: settings.equippedSkin } });
-    } catch (err) {
-      setLoad({ kind: 'error', message: describeError(err, 'Loading the store') });
-    }
-  }, [userId]);
-
-  // Reload after each match: a win credits coins a moment later.
-  useEffect(() => {
-    const timer = setTimeout(() => void refresh(), resolvedSession ? 3_000 : 0);
-    return () => clearTimeout(timer);
-  }, [refresh, resolvedSession]);
+  const [confirming, setConfirming] = useState<SkinOffer | null>(null);
+  const balance = valueOf(wallet);
+  const inv = valueOf(inventory);
+  const state = wallet.kind === 'error' || inventory.kind === 'error' ? 'error' : wallet.kind === 'ready' && inventory.kind === 'ready' ? 'ready' : 'loading';
 
   async function act(action: string, work: () => Promise<void>) {
     setBusy(true);
     setActionError(null);
     try {
       await work();
-      await refresh();
     } catch (err) {
       setActionError(describeError(err, action));
     } finally {
@@ -54,86 +35,130 @@ export function StorePanel() {
     }
   }
 
-  if (!userId) {
-    return (
-      <section className="panel" aria-labelledby="store-title">
-        <h2 id="store-title">Store</h2>
-        <p className="status-line">Sign in to see your coins and skins.</p>
-      </section>
-    );
-  }
+  const equippedName = inv?.equipped ? (inv.offer?.sku === inv.equipped ? inv.offer.name : inv.equipped) : 'none';
 
   return (
-    <section className="panel" aria-labelledby="store-title" data-store-state={load.kind}>
-      <h2 id="store-title">Store</h2>
-      {load.kind === 'loading' ? (
+    <PixelCard titleId="store-title" title="Store" icon={<ScreenIcon screen="store" />} data-store-state={state} data-equipped-sku={inv?.equipped ?? ''}>
+      {state === 'loading' ? (
         <p className="status-line" role="status">
-          Loading your wallet and the store…
+          Loading your coins and the store…
         </p>
       ) : null}
-      {load.kind === 'error' ? (
-        <p className="error" role="alert">
-          {load.message} The coins and the skin come from the Phase 6 Admin Portal setup.
-        </p>
+      {wallet.kind === 'error' ? <Notice tone="error" live={false}>{wallet.message}</Notice> : null}
+      {inventory.kind === 'error' ? <Notice tone="error" live={false}>{inventory.message}</Notice> : null}
+
+      {balance !== null ? (
+        <div className="wallet" data-balance={balance}>
+          <CoinIcon scale={4} />
+          <div>
+            <p className="wallet__balance">
+              {balance} <span className="wallet__unit">RPSC</span>
+            </p>
+            <p className="status-line">
+              Win a match: +{RPS_WIN_REWARD} RPSC. Only the server credits coins.
+            </p>
+          </div>
+        </div>
       ) : null}
-      {load.kind === 'ready' ? (
+
+      {inv ? (
         <>
           <dl className="score">
-            <ScoreRow label="Coins (RPSC)" value={String(load.value.balance)} />
-            <ScoreRow label="Equipped skin" value={load.value.equipped ?? 'none'} />
+            <ScoreRow label="Equipped skin" value={equippedName} />
           </dl>
           {actionError ? (
-            <p className="error" role="alert">
+            <Notice tone="error" onDismiss={() => setActionError(null)}>
               {actionError}
-            </p>
+            </Notice>
           ) : null}
-          <h3>Skins</h3>
-          {!load.value.offer ? (
+          {!inv.offer ? (
             <p className="status-line">No skin is on sale yet. It appears once the store with skin-rock-gold is published.</p>
           ) : (
-            <SkinRow
-              offer={load.value.offer}
-              owned={load.value.owned.includes(load.value.offer.sku)}
-              equipped={load.value.equipped === load.value.offer.sku}
-              affordable={load.value.balance >= load.value.offer.discountedPrice}
+            <SkinItem
+              offer={inv.offer}
+              owned={inv.owned.includes(inv.offer.sku)}
+              equipped={inv.equipped === inv.offer.sku}
+              balance={balance ?? 0}
               busy={busy}
-              onBuy={(offer) => void act('Buying the skin', () => buySkin(userId, offer))}
-              onEquip={(sku) => void act('Equipping the skin', () => saveSettings(userId, { equippedSkin: sku }))}
+              onBuy={() => setConfirming(inv.offer)}
+              onEquip={(sku) => void act('Equipping the skin', () => player.equip(sku))}
             />
           )}
         </>
       ) : null}
-    </section>
+
+      <PixelModal
+        open={confirming !== null}
+        title={confirming ? `Buy ${confirming.name}?` : 'Buy'}
+        onClose={() => setConfirming(null)}
+        actions={
+          confirming ? (
+            <>
+              <PixelButton onClick={() => setConfirming(null)}>Keep my coins</PixelButton>
+              <PixelButton
+                variant="primary"
+                disabled={busy}
+                onClick={() => {
+                  const offer = confirming;
+                  setConfirming(null);
+                  void act('Buying the skin', () => player.buy(offer));
+                }}
+              >
+                Buy · {confirming.discountedPrice} {confirming.currencyCode}
+              </PixelButton>
+            </>
+          ) : null
+        }
+      >
+        {confirming ? (
+          <p>
+            It costs {confirming.discountedPrice} {confirming.currencyCode}. You have {balance ?? 0}. A skin is cosmetic: the referee checks you own it, and it never changes a result.
+          </p>
+        ) : null}
+      </PixelModal>
+    </PixelCard>
   );
 }
 
-function SkinRow(props: {
-  offer: SkinOffer;
-  owned: boolean;
-  equipped: boolean;
-  affordable: boolean;
-  busy: boolean;
-  onBuy: (offer: SkinOffer) => void;
-  onEquip: (sku: string | null) => void;
-}) {
-  const { offer, owned, equipped, affordable, busy } = props;
+function SkinItem(props: { offer: SkinOffer; owned: boolean; equipped: boolean; balance: number; busy: boolean; onBuy: () => void; onEquip: (sku: string | null) => void }) {
+  const { offer, owned, equipped, balance, busy } = props;
+  const missing = offer.discountedPrice - balance;
+  const winsNeeded = Math.ceil(missing / RPS_WIN_REWARD);
   return (
-    <ul className="people">
-      <li data-sku={offer.sku}>
-        <span className="person-name">{offer.name}</span>
-        <span className="row-actions">
-          <span className="presence">{owned ? 'owned' : `${offer.discountedPrice} ${offer.currencyCode}`}</span>
-          {!owned ? (
-            <button type="button" className="btn" disabled={busy || !affordable} onClick={() => props.onBuy(offer)}>
-              {affordable ? 'Buy' : 'Not enough coins'}
-            </button>
+    <div className="item px-frame" data-sku={offer.sku}>
+      <div className="item__preview" aria-hidden="true">
+        <MoveIcon move="rock" skin={offer.sku} scale={4} />
+      </div>
+      <div className="item__body">
+        <p className="item__name">{offer.name}</p>
+        <p className="status-line">Repaints your rock in gold, in the Arena and on the result card.</p>
+        <p className="item__price">
+          {owned ? (
+            <PixelBadge tone="win">owned</PixelBadge>
           ) : (
-            <button type="button" className="btn" disabled={busy} aria-pressed={equipped} onClick={() => props.onEquip(equipped ? null : offer.sku)}>
-              {equipped ? 'Equipped' : 'Equip'}
-            </button>
+            <PixelBadge tone="coin" icon={<CoinIcon scale={1} />}>
+              {offer.discountedPrice} {offer.currencyCode}
+            </PixelBadge>
           )}
-        </span>
-      </li>
-    </ul>
+          {equipped ? <PixelBadge tone="info">equipped</PixelBadge> : null}
+        </p>
+        <div className="px-actions">
+          {!owned ? (
+            <PixelButton variant="primary" disabled={busy || missing > 0} aria-describedby={missing > 0 ? 'skin-missing' : undefined} onClick={props.onBuy}>
+              Buy · {offer.discountedPrice} {offer.currencyCode}
+            </PixelButton>
+          ) : (
+            <PixelButton disabled={busy} pressed={equipped} onClick={() => props.onEquip(equipped ? null : offer.sku)}>
+              Equip
+            </PixelButton>
+          )}
+        </div>
+        {!owned && missing > 0 ? (
+          <p id="skin-missing" className="status-line">
+            Need {missing} more RPSC: about {winsNeeded} {winsNeeded === 1 ? 'win' : 'wins'}.
+          </p>
+        ) : null}
+      </div>
+    </div>
   );
 }

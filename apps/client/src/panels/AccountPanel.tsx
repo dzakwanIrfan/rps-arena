@@ -1,117 +1,58 @@
-import type { MeResponse } from '@rps-arena/shared/types';
-import { useEffect, useState } from 'react';
-import { refreshNow, type Session } from '../ags/auth';
-import { describeError } from '../ags/errors';
-import { loadOrCreateProfile, type ProfileSummary } from '../ags/profile';
-import { fetchMe } from '../api';
-import { useAuth } from '../useAuth';
-import { ScoreRow as Row } from '../components/ui/ScoreRow';
+import { useState } from 'react';
+import { ScreenIcon } from '../components/pixel-art/icons';
+import { Notice } from '../components/ui/Notice';
+import { PixelButton } from '../components/ui/PixelButton';
+import { PixelCard } from '../components/ui/PixelCard';
+import { ScoreRow } from '../components/ui/ScoreRow';
 import { SignOutButton } from '../shell/SignOutButton';
 import { ThemeToggle } from '../shell/ThemeToggle';
+import { useAuth } from '../useAuth';
 
-type Load<T> = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; value: T } | { kind: 'error'; message: string };
-
+// The player's own card: who they are, the ID a friend needs (with a copy button, UX-17), the theme, and sign out
+// on its own (UX-21). Token and backend diagnostics live on the Log screen (UX-22).
 export function AccountPanel() {
   const auth = useAuth();
-  return (
-    <section className="panel" aria-labelledby="account-title">
-      <h2 id="account-title">Account</h2>
-      {auth.kind === 'signed-in' ? <SignedIn session={auth.session} /> : null}
-    </section>
-  );
-}
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
+  if (auth.kind !== 'signed-in') return null;
+  const { userId, displayName } = auth.session;
 
-function SignedIn({ session }: { session: Session }) {
-  const now = useNow(1_000);
-  const [profile, setProfile] = useState<Load<ProfileSummary>>({ kind: 'loading' });
-  const [me, setMe] = useState<Load<MeResponse>>({ kind: 'idle' });
-  const [refreshing, setRefreshing] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadOrCreateProfile(session.userId).then(
-      (value) => !cancelled && setProfile({ kind: 'ready', value }),
-      (err: unknown) => !cancelled && setProfile({ kind: 'error', message: describeError(err, 'Loading the Basic profile') }),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [session.userId]);
-
-  async function askBackend() {
-    setMe({ kind: 'loading' });
+  const copyId = async () => {
     try {
-      setMe({ kind: 'ready', value: await fetchMe() });
-    } catch (err) {
-      setMe({ kind: 'error', message: describeError(err, 'The backend check') });
+      await navigator.clipboard.writeText(userId);
+      setCopy('copied');
+    } catch {
+      setCopy('failed');
     }
-  }
-
-  async function refresh() {
-    setRefreshing(true);
-    await refreshNow();
-    setRefreshing(false);
-  }
+  };
 
   return (
     <>
-      <dl className="score">
-        <Row label="Display name" value={session.displayName ?? 'not loaded'} />
-        <Row label="User ID" value={session.userId} />
-        <Row label="Token expires in" value={formatDuration(Math.max(0, Math.round((session.expiresAtMs - now) / 1000)))} />
-        <Row label="Token refreshes" value={String(session.refreshCount)} />
-        <Row label="Basic profile" value={profileText(profile)} />
-        <Row label="Backend /me" value={meText(me, session.userId)} />
-      </dl>
-      {profile.kind === 'error' ? (
-        <p className="error" role="alert">
-          {profile.message}
-        </p>
-      ) : null}
-      {me.kind === 'error' ? (
-        <p className="error" role="alert">
-          {me.message}
-        </p>
-      ) : null}
-      <div className="actions">
-        <button type="button" className="btn" disabled={refreshing} onClick={() => void refresh()}>
-          {refreshing ? 'Refreshing…' : 'Refresh token now'}
-        </button>
-        <button type="button" className="btn" disabled={me.kind === 'loading'} onClick={() => void askBackend()}>
-          Ask the backend who I am
-        </button>
-        <ThemeToggle />
-        <SignOutButton />
-      </div>
+      <PixelCard titleId="account-title" title="Account" icon={<ScreenIcon screen="account" />}>
+        <dl className="score">
+          <ScoreRow label="Display name" value={displayName ?? 'not loaded'} />
+          <ScoreRow label="User ID" value={userId} />
+        </dl>
+        <div className="px-actions">
+          <PixelButton onClick={() => void copyId()}>Copy user ID</PixelButton>
+        </div>
+        {copy === 'copied' ? <Notice>User ID copied. A friend pastes it on their Friends screen.</Notice> : null}
+        {copy === 'failed' ? <Notice tone="error">The browser blocked the clipboard. Select the ID above and copy it by hand.</Notice> : null}
+        {copy === 'idle' ? <p className="status-line">Friends add you with this ID on their Friends screen.</p> : null}
+      </PixelCard>
+
+      <PixelCard titleId="settings-title" title="Settings" level={3}>
+        <p className="status-line">Parchment is the light theme, Slate the dark one. Without a choice, your system setting decides.</p>
+        <div className="px-actions">
+          <ThemeToggle />
+        </div>
+      </PixelCard>
+
+      <PixelCard titleId="session-title" title="Session" level={3}>
+        <p className="status-line">Signing out leaves any queue or duel first, then revokes your tokens. Reloading the page also signs you out.</p>
+        <div className="px-actions">
+          <SignOutButton />
+        </div>
+      </PixelCard>
     </>
   );
-}
-
-function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
-  return now;
-}
-
-function formatDuration(totalSeconds: number): string {
-  const minutes = Math.floor(totalSeconds / 60);
-  return `${minutes}:${String(totalSeconds % 60).padStart(2, '0')}`;
-}
-
-function profileText(profile: Load<ProfileSummary>): string {
-  if (profile.kind === 'ready') {
-    const language = profile.value.language ?? 'no language';
-    return profile.value.created ? `created now (${language})` : `loaded (${language})`;
-  }
-  return profile.kind === 'error' ? 'failed, see below' : 'loading…';
-}
-
-function meText(me: Load<MeResponse>, tokenUserId: string): string {
-  if (me.kind === 'idle') return 'not checked yet';
-  if (me.kind === 'loading') return 'checking…';
-  if (me.kind === 'error') return 'failed, see below';
-  return me.value.userId === tokenUserId ? 'verified, same userId as the token' : `verified, but userId ${me.value.userId} differs`;
 }

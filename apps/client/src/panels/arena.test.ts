@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import type { SessionView } from '../ags/session';
+import { headline, nextStepFor, opponentStatus, verdictOf } from './arena';
+
+const duel = (members: Array<[string, string]>): SessionView => ({
+  id: 's1',
+  template: 'rps-duel',
+  leaderId: 'a',
+  inviteTimeout: 60,
+  members: members.map(([userId, status]) => ({ userId, status, updatedAt: '2026-11-18T00:00:00Z' })),
+});
+
+describe('headline', () => {
+  it('tells the player whose turn it is, without naming a move', () => {
+    const live = { phase: 'in_session', sessionId: 's1' } as const;
+    expect(headline(live, null, false)).toBe('Choose your move');
+    expect(headline(live, null, true)).toBe('Your opponent has chosen. Your turn.');
+    expect(headline(live, 'rock', false)).toBe('Waiting for your opponent');
+    expect(headline(live, 'rock', true)).toBe('The referee is deciding');
+  });
+
+  it('keeps the queue timer out of the live text', () => {
+    expect(headline({ phase: 'queueing', ticketId: 't', since: 0 }, null, false)).toBe('Looking for an opponent');
+  });
+});
+
+describe('opponentStatus (UX-10)', () => {
+  it('names a joined opponent', () => {
+    expect(opponentStatus(duel([['a', 'JOINED'], ['b', 'JOINED']]), 'a')).toEqual({ kind: 'present', userId: 'b' });
+  });
+
+  it('tells an invited opponent apart from one who left', () => {
+    expect(opponentStatus(duel([['a', 'JOINED'], ['b', 'INVITED']]), 'a').kind).toBe('invited');
+    expect(opponentStatus(duel([['a', 'JOINED'], ['b', 'LEFT']]), 'a').kind).toBe('left');
+  });
+
+  it('waits when nobody else is listed yet', () => {
+    expect(opponentStatus(duel([['a', 'JOINED']]), 'a')).toEqual({ kind: 'waiting' });
+  });
+});
+
+describe('verdictOf and nextStepFor', () => {
+  it('reads the referee result from this player’s side', () => {
+    const result = { sessionId: 's1', moves: {}, winnerUserId: 'a', resolvedAt: '' };
+    expect(verdictOf(result, 'a')).toBe('win');
+    expect(verdictOf(result, 'b')).toBe('lose');
+    expect(verdictOf({ ...result, winnerUserId: null }, 'a')).toBe('draw');
+  });
+
+  it('turns a refused skin into a way out', () => {
+    expect(nextStepFor('skin_not_owned')).toEqual({ text: 'Unequip the skin in the Store', href: '#store' });
+    expect(nextStepFor(null)).toBeNull();
+  });
+});

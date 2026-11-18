@@ -486,3 +486,48 @@ Dijawab pada 18 November 2026:
 2. **Mobile wajib responsif di semua perangkat.** Akibatnya UX-02 naik ke Tinggi dan UX-23 naik ke Sedang. Setiap batch diverifikasi di 1280, 768, 375, dan 320 px.
 3. **DESIGN.md yang diikuti.** Social pindah ke kolom kanan setelah Account (UX-04, batch 1). Perubahan struktur di batch 3 dimulai dengan memperbarui DESIGN.md.
 4. **Private Duel boleh dimulai langsung dari baris teman, tanpa party.** Teknisnya bisa: `ags/session.ts:69-74` sudah membuat game session lalu mengundang pemain secara langsung. Alur party tetap ada. ADR baru ditulis saat batch 4 dikerjakan.
+
+## 12. Status setelah UI v2 (19 November 2026)
+
+Perombakan ke UI v2 (8-bit retro muted, `.claude/rules/ui-design.md`) menyelesaikan sebagian besar temuan. Rujukan baris di bagian 5 sampai 7 menunjuk ke kode sebelum perombakan.
+
+| Temuan | Status | Bukti di UI v2 |
+| --- | --- | --- |
+| UX-01 | selesai | layar pemain dan layar Log dipisah lewat navigasi; Log berupa layar tersendiri, bukan panel lipat |
+| UX-02 | selesai | layar judul; tombol sign-in di y=340-404 pada 320×568 |
+| UX-03 | selesai | "Uses your AccelByte account."; akun uji lewat form "Test account (dev only)" |
+| UX-04 | diganti | tata letak dua kolom v1 diganti shell v2 (DESIGN.md v2) |
+| UX-05 | selesai | kalimat soal reload di layar judul dan di Account |
+| UX-06 | sebagian | `/callback` memakai layar judul; hash tak dikenal kembali ke Arena; path lain tetap merender app |
+| UX-07 | selesai | tray undangan global dengan hitung mundur `member.updatedAt + inviteTimeout` |
+| UX-08 | sebagian | tombol duel nonaktif dengan alasan dan langkah per peran; tantang dari baris teman (keputusan 4) belum dibuat |
+| UX-09 | selesai | `api.ts` membaca `{ error, message }`; `skin_not_owned` menawarkan tautan ke Store |
+| UX-10 | selesai | "invited, not joined yet" dibedakan dari "left the match" (status keluar ditandai `VERIFY`) |
+| UX-11 | selesai | error polling hilang saat polling berhasil; notice bisa ditutup; validasi ID di bawah field |
+| UX-12 | selesai | headline fase dengan `role="status"`; hitung mundur antrean di luar live region |
+| UX-13 | sebagian | hadiah dan statistik di kartu verdict, hadiah dikonfirmasi dari saldo; rematch Private Duel belum ada |
+| UX-14 | selesai | tiga kartu move dengan sprite 48 px |
+| UX-15 | selesai | jargon dan petunjuk developer pindah ke layar Log |
+| UX-16 | selesai | simulator presence berlabel di Log; baris "My activity" dihapus |
+| UX-17 | selesai | tombol "Copy user ID" |
+| UX-18 | selesai | daftar permintaan hanya tampil bila ada; undangan hanya di tray |
+| UX-19 | selesai | badge Lobby di status bar |
+| UX-20 | selesai | "Online, in the queue" |
+| UX-21 | selesai | Sign out terpisah; antrean atau duel ditinggalkan dulu, dengan konfirmasi |
+| UX-22 | selesai | diagnostik token pindah ke Log |
+| UX-23 | selesai | status bar 56 px di semua lebar dan kedua tema |
+| UX-24 | selesai | badge "Updating", tombol Refresh, refresh ulang sampai AGS menunjukkan match baru |
+| UX-25 | selesai | store pemain di-reset saat akun berganti (diuji di `state/playerStore.test.ts`) |
+| UX-26 | selesai | nama dan target dari API publik Achievement ("8 of 10") |
+| UX-27 | selesai | "Win a match: +10 RPSC", kekurangan koin, skin emas tergambar di Arena dan verdict |
+| UX-28 | selesai | toggle berlabel tetap; nama item, bukan SKU |
+| UX-29 | selesai | tombol Pause dan pemisah antar-sesi di Lobby frames |
+| UX-30 | selesai | satu slot aksi yang stabil; fokus pindah ke judul layar setelah navigasi |
+
+Duplikasi D-01 sampai D-10 dan D-13 hilang lewat primitif `components/ui/`, `lib/time.ts`, `state/load.ts`, dan `state/player.ts`. D-11 (pembungkus aksi) dan D-12 (boilerplate store) tetap, karena prioritasnya rendah dan sebagian ada di `ags/`.
+
+Temuan baru selama perombakan:
+
+- `ags/progression.ts` menganggap `achievedAt` "0001-01-01T00:00:00Z" (waktu nol Go) sebagai tercapai, sehingga "Ten wins" tampil terbuka di 8 dari 10. UI v2 memakai `progress >= goal`; perbaikan di `ags/` menunggu keputusan.
+- Di `ags/lobby.ts`, `refreshTokenRequest` bisa terkirim ke socket yang sedang ditutup server. Ini memunculkan error console "WebSocket is already in CLOSING or CLOSED state".
+- Lobby AGS menendang koneksi lama dengan kode 4041 kalau akun yang sama login di tempat lain. Klien lain yang login sebagai akun uji 1 membuat E2E gagal secara acak pada 18 November.

@@ -14,6 +14,10 @@ const arg = (name) => {
 };
 const storeState = `document.querySelector('[data-store-state]')?.dataset.storeState`;
 const storeText = `(document.querySelector('[data-store-state]')?.innerText ?? '')`;
+// UI v2 shows the skin's name; the SKU stays machine-readable on the Store card.
+// UI v2 shows the balance once, as a large number; the value is machine-readable on the wallet.
+const balanceExpr = `Number(document.querySelector('[data-balance]')?.dataset.balance)`;
+const equippedSku = `(document.querySelector('[data-store-state]')?.dataset.equippedSku ?? '')`;
 
 run(async () => {
   loadEnv();
@@ -33,8 +37,9 @@ run(async () => {
       return;
     }
     const rows = await page.evaluate(rowsExpr);
-    report('wallet balance is a number', /^\d+$/.test(String(rows['Coins (RPSC)'])), `RPSC=${rows['Coins (RPSC)']}`);
-    report('equipped skin comes from rps-settings', typeof rows['Equipped skin'] === 'string', String(rows['Equipped skin']));
+    const balance = await page.evaluate(balanceExpr);
+    report('wallet balance is a number', Number.isInteger(balance) && balance >= 0, `RPSC=${balance}`);
+    report('equipped skin comes from rps-settings', typeof rows['Equipped skin'] === 'string', `${rows['Equipped skin']} (${await page.evaluate(equippedSku) || 'none'})`);
     const offer = await page.evaluate(`document.querySelector('[data-sku]')?.dataset.sku ?? null`);
     if (!offer) {
       console.log('[BLOCKED] skin-rock-gold is not in the published store yet');
@@ -46,7 +51,7 @@ run(async () => {
     // Buy once (Platform charges the catalog price and grants the entitlement), then equip it in rps-settings.
     const row = `document.querySelector('[data-sku="skin-rock-gold"]')`;
     const rowText = `(${row}?.innerText ?? '')`;
-    const coins = () => page.evaluate(`Number(${rowsExpr}['Coins (RPSC)'])`);
+    const coins = () => page.evaluate(balanceExpr);
     if (!(await page.evaluate(`${rowText}.includes('owned')`))) {
       const before = await coins();
       if (before < 50) {
@@ -55,6 +60,8 @@ run(async () => {
         return;
       }
       await page.click('[data-sku="skin-rock-gold"] button', 'Buy');
+      // UI v2 asks before spending coins.
+      await page.click('dialog[open] button', 'Buy');
       await page.waitFor(`${rowText}.includes('owned')`, { label: 'skin owned', timeoutMs: 20_000 });
       const after = await coins();
       report('buying charges the catalog price', before - after === 50, `${before} -> ${after} RPSC`);
@@ -63,13 +70,13 @@ run(async () => {
     }
     report('the skin can be bought only once', !(await page.evaluate(`[...${row}.querySelectorAll('button')].some((b) => b.textContent.includes('Buy'))`)));
 
-    if ((await page.evaluate(rowsExpr))['Equipped skin'] !== 'skin-rock-gold') {
+    if ((await page.evaluate(equippedSku)) !== 'skin-rock-gold') {
       await page.click('[data-sku="skin-rock-gold"] button', 'Equip');
-      await page.waitFor(`${rowsExpr}['Equipped skin'] === 'skin-rock-gold'`, { label: 'skin equipped', timeoutMs: 20_000 });
+      await page.waitFor(`${equippedSku} === 'skin-rock-gold'`, { label: 'skin equipped', timeoutMs: 20_000 });
     }
     // Reload (signInDev navigates again): the equipped skin must come back from Cloud Save, not from page memory.
     await signInDev(page, 1);
-    const equipped = await page.waitFor(`${storeState} === 'ready' ? ${rowsExpr}['Equipped skin'] : null`, { label: 'store after reload' });
+    const equipped = await page.waitFor(`${storeState} === 'ready' ? ${equippedSku} : null`, { label: 'store after reload' });
     report('equipped skin survives a reload (rps-settings)', equipped === 'skin-rock-gold', equipped);
     if (shots) await page.screenshot(join(shots, 'store-owned-1280.png'));
     if (results.failures > 0) throw new ScriptError(`${results.failures} check(s) failed`);

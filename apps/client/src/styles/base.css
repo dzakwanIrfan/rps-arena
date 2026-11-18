@@ -67,9 +67,14 @@ button:disabled,
 }
 
 /* Forced colors drop box-shadows, which would erase every pixel frame; a real border takes over. */
+/* The doubled class outranks single-class rules such as .px-btn { border: 0 }, whatever the stylesheet order. */
 @media (forced-colors: active) {
-  .px-frame {
+  .px-frame.px-frame {
     border: var(--frame) solid CanvasText;
     box-shadow: none;
+  }
+
+  .move-button.is-selected.is-selected {
+    border-color: Highlight;
   }
 }

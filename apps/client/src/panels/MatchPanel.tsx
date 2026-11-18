@@ -1,175 +1,298 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { displayNameOf } from '../ags/users';
-import { isActiveStatus, type SessionView } from '../ags/session';
+import { useState } from 'react';
+import { RPS_WIN_REWARD } from '@rps-arena/shared/rules';
 import { MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
-import type { MatchState } from '../match/matchMachine';
+import { isActiveStatus, type SessionView } from '../ags/session';
+import { displayNameOf } from '../ags/users';
+import { MoveIcon, ScreenIcon } from '../components/pixel-art/icons';
+import { cx } from '../components/ui/cx';
+import { Field } from '../components/ui/Field';
+import { Notice } from '../components/ui/Notice';
+import { PixelBadge } from '../components/ui/PixelBadge';
+import { PixelButton } from '../components/ui/PixelButton';
+import { PixelCard } from '../components/ui/PixelCard';
+import { PixelModal } from '../components/ui/PixelModal';
+import { RowList } from '../components/ui/RowList';
+import { ScoreRow } from '../components/ui/ScoreRow';
+import { formatDuration, useNow } from '../lib/time';
 import {
-  playMove,
   cancelQuickMatch,
+  clearError,
   createMyParty,
   inviteToMyParty,
   leaveDuel,
   leaveMyParty,
+  playMove,
   quickMatch,
   removeFromMyParty,
   startPrivateDuel,
 } from '../match/matchStore';
+import { valueOf } from '../state/load';
+import { usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
-import { ScoreRow } from '../components/ui/ScoreRow';
+import { headline, nextStepFor, opponentStatus, VERDICT_TEXT, verdictOf } from './arena';
 
-const nameOf = (userId: string): string => displayNameOf(userId) ?? userId;
+const nameOf = (userId: string): string => displayNameOf(userId) ?? `player ${userId.slice(0, 6)}`;
 const shortId = (id: string): string => (id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
 
-export function MatchPanel({ children }: { children?: ReactNode }) {
+// The Arena: the focal screen. One headline says what is happening (UX-12), one action slot holds the next step,
+// the moves are the largest controls during a duel (UX-14), and the result shows what it earned (UX-13).
+export function MatchPanel() {
   const auth = useAuth();
-  const lobby = useLobby();
+  const { connection } = useLobby();
   const store = useMatch();
-  const now = useNow(store.match.phase === 'queueing' ? 1_000 : null);
+  const me = auth.kind === 'signed-in' ? auth.session.userId : '';
+  const { match, duel, busy, myMove, opponentMoved } = store;
+  const now = useNow(match.phase === 'queueing' ? 1_000 : null);
+  const connected = connection.kind === 'connected';
+  const opponent = opponentStatus(duel, me);
 
-  if (auth.kind !== 'signed-in') {
-    return (
-      <section className="panel panel-focus" aria-labelledby="match-title">
-        <h2 id="match-title">Match</h2>
-        <p className="status-line">Sign in, then find a Quick Match or challenge a friend from your party.</p>
-      </section>
+  return (
+    <div className="arena" data-match-phase={match.phase}>
+      <PixelCard titleId="arena-title" title="Arena" icon={<ScreenIcon screen="arena" />} variant="raised" className="arena__card">
+        <p className="arena__headline" data-role="match-status" role="status">
+          {headline(match, myMove, opponentMoved)}
+        </p>
+        {match.phase === 'queueing' ? (
+          <p className="arena__timer">
+            <span className="sr-only">Time in the queue: </span>
+            {formatDuration((now - match.since) / 1000)}
+          </p>
+        ) : null}
+        <p className="status-line">{subline(match.phase)}</p>
+
+        {match.phase === 'idle' && match.notice ? <Notice live={false}>{match.notice}</Notice> : null}
+        {store.error ? (
+          <Notice tone="error" onDismiss={clearError} action={nextStep(store.errorCode)}>
+            {store.error}
+          </Notice>
+        ) : null}
+        {!connected ? <Notice live={false}>Waiting for the Lobby connection; match updates arrive through it.</Notice> : null}
+        {opponent.kind === 'left' && match.phase === 'in_session' ? (
+          <Notice>{nameOf(opponent.userId)} left the match. Leave it to play again.</Notice>
+        ) : null}
+
+        {duel ? (
+          <dl className="score arena__info">
+            <ScoreRow label="Opponent" value={opponentText(opponent)} />
+            <ScoreRow label="Game session" value={shortId(duel.id)} />
+          </dl>
+        ) : null}
+
+        {match.phase === 'in_session' ? <MovePicker myMove={myMove} busy={busy} /> : null}
+        {match.phase === 'resolved' ? <VerdictCard me={me} result={match.result} /> : null}
+
+        <ActionSlot connected={connected} />
+      </PixelCard>
+
+      <PartyCard me={me} party={store.party} busy={busy} inMatch={match.phase !== 'idle'} />
+    </div>
+  );
+}
+
+function subline(phase: string): string {
+  switch (phase) {
+    case 'idle':
+      return 'Quick Match pairs you with the next player who is looking.';
+    case 'queueing':
+      return 'Cancel any time; your ticket leaves the queue with you.';
+    case 'matched':
+      return 'Joining the game session…';
+    case 'in_session':
+      return 'Pick once. The referee keeps both moves hidden until the round is decided.';
+    default:
+      return 'Play again, or leave the match to free your seat.';
+  }
+}
+
+function opponentText(o: ReturnType<typeof opponentStatus>): string {
+  if (o.kind === 'present') return nameOf(o.userId);
+  if (o.kind === 'invited') return `${nameOf(o.userId)} (invited, not joined yet)`;
+  if (o.kind === 'left') return `${nameOf(o.userId)} (left the match)`;
+  return 'waiting for the other player';
+}
+
+function nextStep(code: string | null) {
+  const step = nextStepFor(code);
+  return step ? <a href={step.href}>{step.text}</a> : undefined;
+}
+
+// One slot whose first button keeps its place across phases, so keyboard focus survives a phase change (UX-30).
+function ActionSlot({ connected }: { connected: boolean }) {
+  const { match, busy } = useMatch();
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const live = match.phase === 'matched' || match.phase === 'in_session';
+
+  let main;
+  if (match.phase === 'idle' || match.phase === 'resolved') {
+    main = (
+      <PixelButton key="main" variant="primary" size="lg" disabled={!connected || busy} onClick={() => void quickMatch()}>
+        Find a Quick Match
+      </PixelButton>
+    );
+  } else if (match.phase === 'queueing') {
+    main = (
+      <PixelButton key="main" size="lg" disabled={busy} onClick={() => void cancelQuickMatch()}>
+        Cancel matchmaking
+      </PixelButton>
+    );
+  } else {
+    main = (
+      <PixelButton key="main" disabled={busy} onClick={() => setConfirmLeave(true)}>
+        Leave the match
+      </PixelButton>
     );
   }
 
-  const me = auth.session.userId;
-  const connected = lobby.connection.kind === 'connected';
-  const { match, duel, busy } = store;
-  const opponent = duel?.members.find((m) => m.userId !== me && isActiveStatus(m.status));
-
   return (
-    <section className="panel panel-focus" aria-labelledby="match-title" data-match-phase={match.phase}>
-      <h2 id="match-title">Match</h2>
-      <dl className="score">
-        <ScoreRow label="Status" value={phaseText(match, now)} />
-        {duel ? <ScoreRow label="Game session" value={shortId(duel.id)} /> : null}
-        {duel ? <ScoreRow label="Opponent" value={opponent ? nameOf(opponent.userId) : 'waiting for the other player'} /> : null}
-      </dl>
-      {match.phase === 'idle' && match.notice ? <p className="status-line">{match.notice}</p> : null}
-      {store.error ? (
-        <p className="error" role="alert">
-          {store.error}
-        </p>
+    <div className="px-actions arena__actions">
+      {main}
+      {match.phase === 'resolved' ? (
+        <PixelButton disabled={busy} onClick={() => void leaveDuel()}>
+          Leave the match
+        </PixelButton>
       ) : null}
-      {!connected ? <p className="status-line">Waiting for the Lobby connection; match updates arrive through it.</p> : null}
+      <PixelModal
+        open={confirmLeave && live}
+        title="Leave this duel?"
+        onClose={() => setConfirmLeave(false)}
+        actions={
+          <>
+            <PixelButton onClick={() => setConfirmLeave(false)}>Keep playing</PixelButton>
+            <PixelButton
+              variant="primary"
+              onClick={() => {
+                setConfirmLeave(false);
+                void leaveDuel();
+              }}
+            >
+              Leave the duel
+            </PixelButton>
+          </>
+        }
+      >
+        <p>The round is not decided yet, so it counts for nobody. Your opponent sees that you left.</p>
+      </PixelModal>
+    </div>
+  );
+}
 
-      <div className="actions">
-        {match.phase === 'idle' || match.phase === 'resolved' ? (
-          <button type="button" className="btn btn-primary" disabled={!connected || busy} onClick={() => void quickMatch()}>
-            Find a Quick Match
+function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
+  const { inventory } = usePlayer();
+  const skin = valueOf(inventory)?.equipped ?? null;
+  return (
+    <div className="moves">
+      <div className="moves__grid" role="group" aria-label="Choose your move">
+        {MOVES.map((move) => (
+          <button
+            key={move}
+            type="button"
+            className={cx('move-button', 'px-frame', myMove === move && 'is-selected')}
+            disabled={busy || Boolean(myMove)}
+            aria-pressed={myMove === move}
+            onClick={() => void playMove(move)}
+          >
+            <MoveIcon move={move} skin={skin} scale={3} />
+            <span className="move-button__label">{move}</span>
           </button>
-        ) : null}
-        {match.phase === 'queueing' ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => void cancelQuickMatch()}>
-            Cancel matchmaking
-          </button>
-        ) : null}
-        {match.phase === 'matched' || match.phase === 'in_session' || match.phase === 'resolved' ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => void leaveDuel()}>
-            Leave the match
-          </button>
-        ) : null}
+        ))}
       </div>
-
-      {match.phase === 'in_session' ? <MovePicker myMove={store.myMove} opponentMoved={store.opponentMoved} busy={busy} /> : null}
-      {match.phase === 'resolved' ? <Verdict me={me} result={match.result} /> : null}
-
-      {children}
-
-      <PartySection me={me} party={store.party} busy={busy} friends={lobby.friends.map((f) => f.userId)} inMatch={match.phase !== 'idle'} />
-    </section>
-  );
-}
-
-function MovePicker({ myMove, opponentMoved, busy }: { myMove: Move | null; opponentMoved: boolean; busy: boolean }) {
-  return (
-    <div className="move-picker">
-      <h3>Your move</h3>
-      {myMove ? (
-        <p className="status-line" role="status">
-          You chose {myMove}. {opponentMoved ? 'Your opponent has chosen too; the referee is deciding.' : 'Waiting for your opponent to choose.'}
-        </p>
-      ) : (
-        <>
-          <p className="status-line">
-            {opponentMoved ? 'Your opponent has chosen. ' : ''}Pick once; the referee keeps both choices hidden until the round is decided.
-          </p>
-          <div className="segmented" role="group" aria-label="Choose your move">
-            {MOVES.map((move) => (
-              <button key={move} type="button" className="btn move-button" disabled={busy} onClick={() => void playMove(move)}>
-                {move}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      {myMove ? <p className="status-line">You chose {myMove}. It stays hidden from your opponent until the referee decides.</p> : null}
     </div>
   );
 }
 
-// The one deliberate accent moment (docs/DESIGN.md): a referee's stamp on the result.
-function Verdict({ me, result }: { me: string; result: MatchResult }) {
-  const verdict = result.winnerUserId === null ? 'Draw' : result.winnerUserId === me ? 'You win' : 'You lose';
+// The referee's stamp, both moves drawn, and what the match earned: the reward shows as received only after the
+// wallet really grew (state/player.ts), never assumed (R-38).
+function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
+  const { reward, updating, progress, inventory } = usePlayer();
+  const verdict = verdictOf(result, me);
   const opponentId = Object.keys(result.moves).find((id) => id !== me);
+  const mine = result.moves[me];
+  const theirs = opponentId ? result.moves[opponentId] : undefined;
+  const skin = valueOf(inventory)?.equipped ?? null;
+  const stats = valueOf(progress)?.stats;
+
+  let earned = stats ? `Wins ${stats.wins} · matches ${stats.matches}` : '';
+  if (verdict === 'win') {
+    if (reward?.status === 'received') earned = `+${RPS_WIN_REWARD} RPSC received.${stats ? ` Wins ${stats.wins}.` : ''}`;
+    else if (reward?.status === 'unconfirmed') earned = `The +${RPS_WIN_REWARD} RPSC reward has not shown up yet. Check the Store in a moment.`;
+    else earned = `+${RPS_WIN_REWARD} RPSC on its way…`;
+  }
+
   return (
-    <div className="verdict-block" data-verdict={verdict}>
+    <div className={cx('verdict-card', `verdict-card--${verdict}`)} data-verdict={verdict}>
       <p className="verdict" role="status">
-        {verdict}
+        {VERDICT_TEXT[verdict]}
       </p>
-      <dl className="score">
-        <ScoreRow label="Your move" value={result.moves[me] ?? 'none'} />
-        <ScoreRow label={`${opponentId ? nameOf(opponentId) : 'Opponent'}'s move`} value={opponentId ? (result.moves[opponentId] ?? 'none') : 'none'} />
-      </dl>
+      <div className="verdict__moves">
+        <figure className="verdict__move">
+          {mine ? <MoveIcon move={mine} skin={skin} lose={verdict === 'lose'} scale={3} /> : null}
+          <figcaption>You: {mine ?? 'none'}</figcaption>
+        </figure>
+        <span className="verdict__vs" aria-hidden="true">
+          VS
+        </span>
+        <figure className="verdict__move" data-role="opponent-move">
+          {theirs ? <MoveIcon move={theirs} lose={verdict === 'win'} scale={3} /> : null}
+          <figcaption>
+            {opponentId ? nameOf(opponentId) : 'Opponent'}: {theirs ?? 'none'}
+          </figcaption>
+        </figure>
+      </div>
+      <p className="verdict__earned">
+        {updating ? <PixelBadge tone="info">Updating</PixelBadge> : null} {earned}
+      </p>
     </div>
   );
 }
 
-function PartySection({ me, party, busy, friends, inMatch }: { me: string; party: SessionView | null; busy: boolean; friends: string[]; inMatch: boolean }) {
+function PartyCard({ me, party, busy, inMatch }: { me: string; party: SessionView | null; busy: boolean; inMatch: boolean }) {
+  const { friends } = useLobby();
   const [invitee, setInvitee] = useState('');
+
   if (!party) {
     return (
-      <>
-        <h3>Party</h3>
-        <p className="status-line">
-          No party yet. A party groups friends before a Private Duel; Quick Match queues you alone because the 1v1 ruleset has one seat per team.
-        </p>
-        <div className="actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => void createMyParty()}>
+      <PixelCard titleId="party-title" title="Play with a friend" icon={<ScreenIcon screen="friends" />}>
+        <p className="status-line">Create a party, invite a friend, then start a Private Duel. Friends are added on the Friends screen.</p>
+        <div className="px-actions">
+          <PixelButton disabled={busy} onClick={() => void createMyParty()}>
             Create a party
-          </button>
+          </PixelButton>
         </div>
-      </>
+      </PixelCard>
     );
   }
+
   const isLeader = party.leaderId === me;
   const memberIds = new Set(party.members.map((m) => m.userId));
-  const invitable = friends.filter((id) => !memberIds.has(id));
+  const invitable = friends.map((f) => f.userId).filter((id) => !memberIds.has(id));
+  const joinedOthers = party.members.filter((m) => m.userId !== me && isActiveStatus(m.status)).length;
+  // UX-08: the duel needs exactly one other joined member; the button says so instead of failing after a click.
+  let duelBlocker: string | null = null;
+  if (inMatch) duelBlocker = 'Finish or leave the current match first.';
+  else if (joinedOthers === 0) duelBlocker = 'Needs one friend who has joined the party.';
+  else if (joinedOthers > 1) duelBlocker = 'A duel is 1v1: keep exactly one friend in the party.';
+
   return (
-    <>
-      <h3>Party</h3>
-      <ul className="people">
-        {party.members.map((m) => (
-          <li key={m.userId} data-user-id={m.userId}>
-            <span className="person-name">
-              {nameOf(m.userId)}
-              {m.userId === party.leaderId ? ' (leader)' : ''}
-            </span>
-            <span className="row-actions">
-              <span className="presence">{m.status.toLowerCase()}</span>
-              {isLeader && m.userId !== me ? (
-                <button type="button" className="btn" disabled={busy} aria-label={`Remove ${nameOf(m.userId)} from the party`} onClick={() => void removeFromMyParty(m.userId)}>
-                  Remove
-                </button>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <PixelCard titleId="party-title" title="Party" icon={<ScreenIcon screen="friends" />}>
+      <RowList
+        empty="Nobody in the party."
+        rows={party.members.map((m) => ({
+          key: m.userId,
+          name: `${nameOf(m.userId)}${m.userId === party.leaderId ? ' (leader)' : ''}${m.userId === me ? ' (you)' : ''}`,
+          meta: m.status.toLowerCase(),
+          data: { 'data-user-id': m.userId },
+          actions:
+            isLeader && m.userId !== me ? (
+              <PixelButton disabled={busy} aria-label={`Remove ${nameOf(m.userId)} from the party`} onClick={() => void removeFromMyParty(m.userId)}>
+                Remove
+              </PixelButton>
+            ) : undefined,
+        }))}
+      />
+
       {isLeader ? (
         <form
           className="inline-form"
@@ -178,59 +301,39 @@ function PartySection({ me, party, busy, friends, inMatch }: { me: string; party
             if (invitee) void inviteToMyParty(invitee).then(() => setInvitee(''));
           }}
         >
-          <div className="field">
-            <label htmlFor="party-invitee">Invite a friend to the party</label>
-            <select id="party-invitee" value={invitee} onChange={(e) => setInvitee(e.target.value)} disabled={invitable.length === 0}>
-              <option value="">{invitable.length ? 'Choose a friend' : 'All your friends are already in the party'}</option>
+          <Field id="party-invitee" label="Invite a friend" hint={invitable.length ? undefined : 'All your friends are in the party, or you have none yet.'}>
+            <select value={invitee} onChange={(e) => setInvitee(e.target.value)} disabled={invitable.length === 0}>
+              <option value="">{invitable.length ? 'Choose a friend' : 'No friend to invite'}</option>
               {invitable.map((id) => (
                 <option key={id} value={id}>
                   {nameOf(id)}
                 </option>
               ))}
             </select>
-          </div>
-          <button type="submit" className="btn" disabled={busy || !invitee}>
+          </Field>
+          <PixelButton type="submit" disabled={busy || !invitee}>
             Send party invite
-          </button>
+          </PixelButton>
         </form>
-      ) : null}
-      <div className="actions">
+      ) : (
+        <p className="status-line">{nameOf(party.leaderId)} leads this party and starts the duel. Accept the duel invite when it appears at the top.</p>
+      )}
+
+      <div className="px-actions">
         {isLeader ? (
-          <button type="button" className="btn" disabled={busy || inMatch} onClick={() => void startPrivateDuel()}>
+          <PixelButton disabled={busy || duelBlocker !== null} aria-describedby={duelBlocker ? 'duel-blocker' : undefined} onClick={() => void startPrivateDuel()}>
             Start a Private Duel
-          </button>
+          </PixelButton>
         ) : null}
-        <button type="button" className="btn" disabled={busy} onClick={() => void leaveMyParty()}>
+        <PixelButton disabled={busy} onClick={() => void leaveMyParty()}>
           Leave the party
-        </button>
+        </PixelButton>
       </div>
-    </>
+      {isLeader && duelBlocker ? (
+        <p id="duel-blocker" className="status-line">
+          {duelBlocker}
+        </p>
+      ) : null}
+    </PixelCard>
   );
-}
-
-function phaseText(match: MatchState, now: number): string {
-  switch (match.phase) {
-    case 'idle':
-      return 'not in a match';
-    case 'queueing': {
-      const seconds = Math.max(0, Math.floor((now - match.since) / 1000));
-      return `looking for an opponent (${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')})`;
-    }
-    case 'matched':
-      return 'opponent found, joining the session…';
-    case 'in_session':
-      return 'in a duel';
-    case 'resolved':
-      return 'match finished';
-  }
-}
-
-function useNow(intervalMs: number | null): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (intervalMs === null) return;
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
-  return now;
 }

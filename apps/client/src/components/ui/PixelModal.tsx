@@ -16,7 +16,11 @@ export function PixelModal({ open, title, onClose, children, actions }: PixelMod
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Start on the first action, which every caller makes the safe one ("Keep my coins", "Stay signed in").
+      dialog.querySelector<HTMLElement>('.px-modal__actions button')?.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 

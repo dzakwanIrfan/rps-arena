@@ -55,6 +55,8 @@ run(async () => {
     await a.page.waitFor(`!!${friendRow(idB)}`, { label: 'B in A friends' });
     report('A and B are friends on both screens', true);
 
+    // UI v2: the presence simulator lives on the Log screen (the match flow sets activity by itself).
+    await openScreen(a.page, 'log');
     for (const activity of ['queue', 'menu']) {
       await a.page.click('.segmented button', activity);
       const seen = await b.page
@@ -69,7 +71,7 @@ run(async () => {
     }
     if (shots) await b.page.screenshot(join(shots, 'player-b-1280.png'));
 
-    await openScreen(a.page, 'account');
+    await openScreen(a.page, 'log');
     await a.page.click('button', 'Refresh token now');
     const refreshed = await a.page
       .waitFor(`${logText}.some((l) => l.includes('refreshTokenResponse') && l.includes('code=0'))`, { label: 'Lobby refreshTokenResponse' })
@@ -81,7 +83,7 @@ run(async () => {
     // offline mode (reconnects fail) plus the dev-only drop button (the open socket dies).
     const problemsBeforeDrop = a.page.problems.length;
     await a.page.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-    await openScreen(a.page, 'friends');
+    await openScreen(a.page, 'log');
     await a.page.click('button', 'Simulate connection drop (dev only)');
     const dropped = await a.page.waitFor(lobbyIs('reconnecting'), { label: 'A notices the drop', timeoutMs: 20_000 }).then(() => true, () => false);
     report('A notices the drop and backs off', dropped, (await a.page.evaluate(rowsExpr))['Lobby']);

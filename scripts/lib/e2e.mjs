@@ -104,7 +104,7 @@ export async function dumpState(sides) {
   for (const [name, page] of sides) {
     const state = await page
       .evaluate(
-        `JSON.stringify({ phase: document.querySelector('[data-match-phase]')?.dataset.matchPhase, status: ${rowsExpr}['Status'] ?? null, error: document.querySelector('[data-match-phase] .error')?.textContent ?? null, notices: [...document.querySelectorAll('[data-match-phase] .notice, [data-match-phase] [role=status]')].map((n) => n.textContent).join(' | ') || null })`,
+        `JSON.stringify({ phase: document.querySelector('[data-match-phase]')?.dataset.matchPhase, status: document.querySelector('[data-role="match-status"]')?.textContent ?? null, error: document.querySelector('[data-match-phase] .error')?.textContent ?? null, notices: [...document.querySelectorAll('[data-match-phase] .status-line, [data-match-phase] [role=status]')].map((n) => n.textContent).join(' | ') || null })`,
       )
       .catch(() => '?');
     console.log(`[STATE] ${name}: ${state}`);
@@ -136,7 +136,11 @@ export async function playDuel({ report }, a, b, { moveA, moveB }) {
   await a.waitFor(enabledMove(moveA), { label: `A can play ${moveA}`, timeoutMs: 30_000 });
   await a.click('.move-button', moveA);
   await b.waitFor(`document.body.innerText.includes('Your opponent has chosen')`, { label: 'B sees that A chose' });
-  const leak = await b.evaluate(`[...document.querySelectorAll('[data-match-phase] .status-line')].some((p) => p.textContent.includes(${JSON.stringify(moveA)}))`);
+  // Everything on B's screen that could reveal A's move before the referee resolves: the status texts, and the opponent's
+  // move, which UI v2 renders only after resolution. B's own move buttons are excluded (they always name all three).
+  const leak = await b.evaluate(
+    `[...document.querySelectorAll('[data-match-phase] .status-line, [data-role="match-status"], [data-role="opponent-move"]')].some((p) => p.textContent.includes(${JSON.stringify(moveA)}))`,
+  );
   report('B is told A has chosen, but not what A chose', !leak);
   await b.waitFor(enabledMove(moveB), { label: `B can play ${moveB}`, timeoutMs: 30_000 });
   await b.click('.move-button', moveB);

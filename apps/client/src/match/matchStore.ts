@@ -39,6 +39,8 @@ export interface MatchStoreState {
   opponentMoved: boolean;
   busy: boolean;
   error: string | null;
+  // The backend's refusal code behind the error (skin_not_owned, ...), so the screen can offer the next step.
+  errorCode: string | null;
 }
 
 const INITIAL: MatchStoreState = {
@@ -51,6 +53,7 @@ const INITIAL: MatchStoreState = {
   opponentMoved: false,
   busy: false,
   error: null,
+  errorCode: null,
 };
 const POLL_MS = 3_000;
 
@@ -60,6 +63,8 @@ let pollTimer: ReturnType<typeof setInterval> | undefined;
 const MISSING_TICKET_POLLS = 3;
 let missingTicket = { ticketId: '', polls: 0 };
 let signedInAs: string | null = null;
+// True while the visible error came from a background poll; the next successful poll clears it (UX-11).
+let errorFromPoll = false;
 const listeners = new Set<() => void>();
 
 export const getMatchStore = (): MatchStoreState => state;
@@ -91,12 +96,31 @@ export function dispatchMatch(event: MatchEvent): void {
   if (next.phase === 'queueing' || next.phase === 'matched' || next.phase === 'in_session') pollTimer = setInterval(() => void checkProgress(), POLL_MS);
 }
 
+const codeOf = (err: unknown): string | null => (err instanceof BackendError ? err.code : null);
+
+function pollFailed(message: string, code: string | null = null): void {
+  errorFromPoll = true;
+  set({ error: message, errorCode: code });
+}
+
+function pollSucceeded(): void {
+  if (!errorFromPoll) return;
+  errorFromPoll = false;
+  set({ error: null, errorCode: null });
+}
+
+export function clearError(): void {
+  errorFromPoll = false;
+  set({ error: null, errorCode: null });
+}
+
 async function run(action: string, work: () => Promise<void>): Promise<void> {
-  set({ busy: true, error: null });
+  errorFromPoll = false;
+  set({ busy: true, error: null, errorCode: null });
   try {
     await work();
   } catch (err) {
-    set({ error: describeError(err, action) });
+    set({ error: describeError(err, action), errorCode: codeOf(err) });
   } finally {
     set({ busy: false });
   }
@@ -147,6 +171,7 @@ function applyStatus(status: MatchStatusResponse): void {
 async function checkResult(sessionId: string): Promise<void> {
   try {
     applyStatus(await fetchMatchStatus(sessionId));
+    pollSucceeded();
   } catch (err) {
     // 403 from the referee: AGS no longer lists this player in the session (kicked, timed out, or left elsewhere).
     if (err instanceof BackendError && err.status === 403) {
@@ -154,7 +179,7 @@ async function checkResult(sessionId: string): Promise<void> {
       dispatchMatch({ type: 'LEFT_SESSION', notice: 'You are no longer in that game session.' });
       return;
     }
-    set({ error: err instanceof BackendError ? `The referee answered HTTP ${err.status}.` : describeError(err, 'Checking the match result') });
+    pollFailed(describeError(err, 'Checking the match result'), codeOf(err));
   }
 }
 
@@ -169,6 +194,7 @@ async function checkProgress(): Promise<void> {
     const now = state.match;
     if (now.phase === 'matched') await enterDuel(now.sessionId);
     else if (now.phase === 'queueing') await adoptActiveDuel();
+    pollSucceeded();
   } catch (err) {
     // AGS: a ticket that matched or expired can disappear (404); the player's own sessions then say which it was.
     const queued = state.match;
@@ -181,7 +207,7 @@ async function checkProgress(): Promise<void> {
       if (polls >= MISSING_TICKET_POLLS) dispatchMatch({ type: 'TICKET_EXPIRED' });
       return;
     }
-    set({ error: describeError(err, 'Checking matchmaking progress') });
+    pollFailed(describeError(err, 'Checking matchmaking progress'));
   }
 }
 

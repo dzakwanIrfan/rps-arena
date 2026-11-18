@@ -1,109 +1,119 @@
-import { useEffect, useState } from 'react';
-import { describeError } from '../ags/errors';
-import { myAchievements, myRank, myStats, topWinners, type AchievementView, type RankRow, type StatValues } from '../ags/progression';
-import { displayNameOf, resolveDisplayNames } from '../ags/users';
+import { displayNameOf } from '../ags/users';
+import type { AchievementDefinition, AchievementView } from '../ags/progression';
+import { ScreenIcon, TrophyIcon } from '../components/pixel-art/icons';
+import { Notice } from '../components/ui/Notice';
+import { PixelBadge } from '../components/ui/PixelBadge';
+import { PixelButton } from '../components/ui/PixelButton';
+import { PixelCard } from '../components/ui/PixelCard';
+import { RowList } from '../components/ui/RowList';
+import { player, usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
-import { useMatch } from '../useMatch';
-import { ScoreRow } from '../components/ui/ScoreRow';
 
-interface Progress {
-  stats: StatValues;
-  top: RankRow[];
-  rank: { rank: number; point: number } | null;
-  achievements: AchievementView[];
-}
-
-type Load = { kind: 'loading' } | { kind: 'ready'; value: Progress } | { kind: 'error'; message: string };
-
-// Stats, leaderboard, and achievements update in AGS a moment after the backend increments the stat.
-const REFRESH_AFTER_MATCH_MS = 3_000;
-
+// Wins, rank, the top 10, and achievements, from the one player store. After a match it shows "Updating" while it
+// waits for AGS, and Refresh re-reads on demand (UX-24); a new account never sees the previous one's numbers (UX-25).
 export function ProgressPanel() {
   const auth = useAuth();
-  const { match } = useMatch();
-  const userId = auth.kind === 'signed-in' ? auth.session.userId : null;
-  const resolvedSession = match.phase === 'resolved' ? match.sessionId : null;
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
-
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    const fetchAll = async () => {
-      try {
-        const [stats, top, rank, achievements] = await Promise.all([myStats(), topWinners(), myRank(userId), myAchievements(userId)]);
-        await resolveDisplayNames(top.map((r) => r.userId)).catch(() => undefined);
-        if (!cancelled) setLoad({ kind: 'ready', value: { stats, top, rank, achievements } });
-      } catch (err) {
-        if (!cancelled) setLoad({ kind: 'error', message: describeError(err, 'Loading your progress') });
-      }
-    };
-    const timer = setTimeout(() => void fetchAll(), resolvedSession ? REFRESH_AFTER_MATCH_MS : 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [userId, resolvedSession]);
+  const { progress, updating } = usePlayer();
+  const me = auth.kind === 'signed-in' ? auth.session.userId : '';
 
   return (
-    <section className="panel" aria-labelledby="progress-title" data-progress-state={userId ? load.kind : 'signed-out'}>
-      <h2 id="progress-title">Progress</h2>
-      {!userId ? <p className="status-line">Sign in to see your wins, rank, and achievements.</p> : <ProgressBody load={load} me={userId} />}
-    </section>
+    <PixelCard
+      titleId="progress-title"
+      title="Progress"
+      icon={<ScreenIcon screen="progress" />}
+      data-progress-state={progress.kind}
+      aside={
+        <>
+          {updating ? <PixelBadge tone="info">Updating</PixelBadge> : null}
+          <PixelButton disabled={updating || progress.kind === 'loading'} onClick={() => void player.refreshProgress()}>
+            Refresh
+          </PixelButton>
+        </>
+      }
+    >
+      {progress.kind === 'loading' ? (
+        <p className="status-line" role="status">
+          Loading your wins, rank, and achievements…
+        </p>
+      ) : null}
+      {progress.kind === 'error' ? (
+        <Notice tone="error" live={false} action={<span className="status-line">Try Refresh. If it keeps failing, the Log screen shows the Lobby state.</span>}>
+          {progress.message}
+        </Notice>
+      ) : null}
+      {progress.kind === 'ready' ? (
+        <div className="progress">
+          <dl className="scoreboard">
+            <div className="scoreboard__cell">
+              <dt>Wins</dt>
+              <dd>{progress.value.stats.wins}</dd>
+            </div>
+            <div className="scoreboard__cell">
+              <dt>Matches</dt>
+              <dd>{progress.value.stats.matches}</dd>
+            </div>
+            <div className="scoreboard__cell">
+              <dt>All-time rank</dt>
+              <dd className={progress.value.rank ? undefined : 'scoreboard__none'}>{progress.value.rank ? `#${progress.value.rank.rank}` : 'not ranked'}</dd>
+            </div>
+          </dl>
+          {!progress.value.rank ? <p className="status-line">Win one match to enter the all-time leaderboard.</p> : null}
+
+          <RowList
+            title="Top winners"
+            ordered
+            empty="Nobody has won yet. The first win puts its player at the top."
+            rows={progress.value.top.map((row, i) => ({
+              key: row.userId,
+              icon: i === 0 ? <TrophyIcon scale={1} /> : undefined,
+              name: `${i + 1}. ${displayNameOf(row.userId) ?? `player ${row.userId.slice(0, 6)}`}${row.userId === me ? ' (you)' : ''}`,
+              meta: `${row.point} ${row.point === 1 ? 'win' : 'wins'}`,
+              current: row.userId === me,
+            }))}
+          />
+
+          <RowList
+            title="Achievements"
+            empty="No achievement progress yet. Win a match to start the first one."
+            rows={progress.value.achievements.map((a) => achievementRow(a, progress.value.definitions))}
+          />
+        </div>
+      ) : null}
+    </PixelCard>
   );
 }
 
-function ProgressBody({ load, me }: { load: Load; me: string }) {
-  if (load.kind === 'loading') {
-    return (
-      <p className="status-line" role="status">
-        Loading stats, leaderboard, and achievements…
-      </p>
-    );
-  }
-  if (load.kind === 'error') {
-    return (
-      <p className="error" role="alert">
-        {load.message} The stats, leaderboard, and achievements come from the Phase 5 Admin Portal setup.
-      </p>
-    );
-  }
-  const { stats, top, rank, achievements } = load.value;
+function achievementRow(a: AchievementView, definitions: AchievementDefinition[]) {
+  const def = definitions.find((d) => d.code === a.code);
+  const goal = def?.goal ?? null;
+  // With a known goal, progress decides. AGS sends achievedAt "0001-01-01T00:00:00Z" (Go's zero time) for an
+  // achievement not reached yet, which ags/progression.ts reads as unlocked (found live: ten-wins at 8 of 10).
+  const done = goal !== null ? a.progress >= goal : a.unlocked;
+  return {
+    key: a.code,
+    name: def?.name ?? a.code,
+    meta: done ? (
+      <PixelBadge tone="win">Unlocked</PixelBadge>
+    ) : goal ? (
+      <span className="pxbar-wrap">
+        <PixelBar value={a.progress} max={goal} />
+        {a.progress} of {goal}
+      </span>
+    ) : (
+      `In progress (${a.progress})`
+    ),
+  };
+}
+
+// A segmented pixel bar. Decorative: the "1 of 10" text next to it carries the value.
+function PixelBar({ value, max }: { value: number; max: number }) {
+  const segments = Math.min(max, 10);
+  const filled = Math.round((Math.min(value, max) / max) * segments);
   return (
-    <>
-      <dl className="score">
-        <ScoreRow label="Wins" value={String(stats.wins)} />
-        <ScoreRow label="Matches" value={String(stats.matches)} />
-        <ScoreRow label="All-time rank" value={rank ? `#${rank.rank} (${rank.point} wins)` : 'not ranked yet'} />
-      </dl>
-      <h3>Top winners</h3>
-      {top.length === 0 ? (
-        <p className="status-line">Nobody has won yet. The first win puts its player at the top.</p>
-      ) : (
-        <ol className="people ranking">
-          {top.map((row, i) => (
-            <li key={row.userId}>
-              <span className="person-name">
-                {i + 1}. {displayNameOf(row.userId) ?? row.userId}
-                {row.userId === me ? ' (you)' : ''}
-              </span>
-              <span className="presence">{row.point} wins</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <h3>Achievements</h3>
-      {achievements.length === 0 ? (
-        <p className="status-line">No achievement progress yet. Win a match to unlock the first one.</p>
-      ) : (
-        <ul className="people">
-          {achievements.map((a) => (
-            <li key={a.code}>
-              <span className="person-name">{a.code}</span>
-              <span className="presence">{a.unlocked ? 'unlocked' : `in progress (${a.progress})`}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    <span className="pxbar" aria-hidden="true">
+      {Array.from({ length: segments }, (_, i) => (
+        <span key={i} className={i < filled ? 'pxbar__seg is-filled' : 'pxbar__seg'} />
+      ))}
+    </span>
   );
 }

@@ -231,11 +231,13 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - `.presence` yang tetap memuat kata "queue" dan "menu";
   - `.segmented button` dan `.log li`;
   - `#friend-id`, `#dev-username`, `#dev-password`.
-- **Direncanakan berubah** (bersama skripnya):
-  - "Dark theme: off/on" menjadi "Dark theme" + `aria-pressed`;
-  - "Buy" diikuti konfirmasi modal;
+- **Sudah berubah di UI v2** (skripnya ikut diperbarui):
+  - "Dark theme: off/on" menjadi "Dark theme" + `aria-pressed`, di layar Account;
+  - "Buy" membuka konfirmasi modal, lalu tombol "Buy · …" di dalam `dialog[open]`;
   - baris "Status" diganti headline `[data-role="match-status"]`;
-  - klik di layar yang tidak aktif didahului helper `openScreen`.
+  - saldo dibaca dari `[data-balance]` pada wallet, dan SKU skin terpasang dari `data-equipped-sku` pada kartu Store (baris skor menampilkan nama item);
+  - "Refresh token now", "Ask the backend who I am", tombol activity, dan "Simulate connection drop (dev only)" ada di layar Log;
+  - klik di layar yang tidak aktif didahului helper `openScreen`; sign out lewat `clickSignOut`, yang menerima konfirmasi bila pemain masih antre atau dalam duel.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI

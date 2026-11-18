@@ -80,7 +80,8 @@ run(async () => {
     const storage = await page.evaluate(`JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })`);
     report('no JWT stored in localStorage or sessionStorage', !storage.includes('eyJ'));
 
-    await openScreen(page, 'account');
+    // UI v2: token and backend diagnostics live on the Log screen.
+    await openScreen(page, 'log');
     await page.click('button', 'Ask the backend who I am');
     await page.waitFor(`String(${rowsExpr}['Backend /me']).startsWith('verified') || String(${rowsExpr}['Backend /me']).startsWith('failed')`, { label: 'backend /me' });
     const me = (await page.evaluate(rowsExpr))['Backend /me'];
@@ -98,6 +99,7 @@ run(async () => {
     if (shots) await page.screenshot(join(shots, 'signed-in-light-1280.png'));
 
     // UI v2: one stable label; the pressed state lives in aria-pressed (WAI-ARIA APG toggle button).
+    await openScreen(page, 'account');
     const themeButton = `[...document.querySelectorAll('[data-screen="account"] button')].find((b) => b.textContent.includes('Dark theme'))`;
     if ((await page.evaluate(`${themeButton}?.getAttribute('aria-pressed')`)) === 'true') await page.click('[data-screen="account"] button', 'Dark theme');
     await page.click('[data-screen="account"] button', 'Dark theme');
