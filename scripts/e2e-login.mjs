@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { env, loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
-import { APP, rowsExpr, textIncludes, unexpectedProblems } from './lib/e2e.mjs';
+import { APP, clickSignOut, openScreen, rowsExpr, textIncludes, unexpectedProblems } from './lib/e2e.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -80,6 +80,7 @@ run(async () => {
     const storage = await page.evaluate(`JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })`);
     report('no JWT stored in localStorage or sessionStorage', !storage.includes('eyJ'));
 
+    await openScreen(page, 'account');
     await page.click('button', 'Ask the backend who I am');
     await page.waitFor(`String(${rowsExpr}['Backend /me']).startsWith('verified') || String(${rowsExpr}['Backend /me']).startsWith('failed')`, { label: 'backend /me' });
     const me = (await page.evaluate(rowsExpr))['Backend /me'];
@@ -96,8 +97,11 @@ run(async () => {
     report('manual refresh issues a new token', refreshCall?.status === 200, refreshCall ? `POST ${refreshCall.url} ${refreshCall.status}` : 'no token request seen');
     if (shots) await page.screenshot(join(shots, 'signed-in-light-1280.png'));
 
-    await page.click('button', 'Dark theme: off');
-    const dark = await page.waitFor(`document.documentElement.dataset.theme === 'dark' && document.body.innerText.includes('Dark theme: on')`, { label: 'dark theme' });
+    // UI v2: one stable label; the pressed state lives in aria-pressed (WAI-ARIA APG toggle button).
+    const themeButton = `[...document.querySelectorAll('[data-screen="account"] button')].find((b) => b.textContent.includes('Dark theme'))`;
+    if ((await page.evaluate(`${themeButton}?.getAttribute('aria-pressed')`)) === 'true') await page.click('[data-screen="account"] button', 'Dark theme');
+    await page.click('[data-screen="account"] button', 'Dark theme');
+    const dark = await page.waitFor(`document.documentElement.dataset.theme === 'dark' && ${themeButton}?.getAttribute('aria-pressed') === 'true'`, { label: 'dark theme' });
     report('theme toggle switches to dark', Boolean(dark));
     if (shots) await page.screenshot(join(shots, 'signed-in-dark-1280.png'));
 
@@ -110,7 +114,7 @@ run(async () => {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 
     const revokesBefore = tokenPosts(page, '/iam/v3/oauth/revoke').length;
-    await page.click('button', 'Sign out');
+    await clickSignOut(page);
     await page.waitFor(textIncludes('Signed out'), { label: 'signed out' });
     const revokes = tokenPosts(page, '/iam/v3/oauth/revoke').slice(revokesBefore);
     report('sign out revokes refresh and access tokens', revokes.length === 2 && revokes.every((r) => r.status === 200), revokes.map((r) => r.status).join(', '));

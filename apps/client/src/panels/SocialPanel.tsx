@@ -51,11 +51,6 @@ export function SocialPanel() {
           </button>
         ) : null}
       </div>
-      {lobby.error ? (
-        <p className="error" role="alert">
-          {lobby.error}
-        </p>
-      ) : null}
 
       <form
         className="inline-form"

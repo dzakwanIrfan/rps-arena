@@ -14,7 +14,10 @@ export interface SessionView {
   id: string;
   template: string;
   leaderId: string;
-  members: { userId: string; status: string }[];
+  // updatedAt: when this member's status last changed (ISO 8601). For an INVITED member that is the invitation.
+  members: { userId: string; status: string; updatedAt: string }[];
+  // AGS: seconds an invite stays open, from the session template (rps-party and rps-duel use 60).
+  inviteTimeout: number;
 }
 
 // AGS: members stay in the list after they leave; only these statuses mean "in the session now". JOINED verified live;
@@ -30,8 +33,17 @@ const view = (s: GameSessionResponse | PartySessionResponse): SessionView => ({
   id: s.id,
   template: s.configuration.name,
   leaderId: s.leaderID,
-  members: s.members.map((m) => ({ userId: m.id, status: m.status })),
+  members: s.members.map((m) => ({ userId: m.id, status: m.status, updatedAt: m.updatedAt })),
+  inviteTimeout: s.configuration.inviteTimeout,
 });
+
+// When this player's invite to a session stops being valid, in epoch ms; null when they hold no open invite.
+// VERIFY: that AGS stamps member.updatedAt when the INVITED status is set (the template's timeout counts from there).
+export function inviteExpiresAt(session: SessionView, userId: string): number | null {
+  const me = session.members.find((m) => m.userId === userId && m.status === 'INVITED');
+  const since = me ? Date.parse(me.updatedAt) : Number.NaN;
+  return Number.isFinite(since) && session.inviteTimeout > 0 ? since + session.inviteTimeout * 1000 : null;
+}
 
 // AGS: the session template fills every field we omit. The SDK type marks those fields required, the API does not,
 // and the SDK validates only responses, so the minimal body is sent as-is.

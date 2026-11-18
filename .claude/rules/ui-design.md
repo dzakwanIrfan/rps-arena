@@ -178,7 +178,7 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 - **Rail** (960 px ke atas): grup Play (Arena, Friends, Progress, Store), lalu Account, lalu pemisah, lalu Log.
 - **Tray undangan** global di bawah status bar:
   - diumumkan lewat `role="status"`;
-  - hitung mundur dari `createdAt + inviteTimeout`;
+  - hitung mundur dari `member.updatedAt + inviteTimeout` (waktu status INVITED pemain itu; `createdAt` session salah untuk undangan party yang dikirim belakangan);
   - satu elemen `[data-session-id]` per undangan;
   - undangan dihapus saat kedaluwarsa.
 - **Wilayah notice** memakai `aria-live="polite"`. Setiap notice bisa ditutup dan menyebut langkah berikutnya.

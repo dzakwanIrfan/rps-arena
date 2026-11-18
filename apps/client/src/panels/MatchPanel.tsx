@@ -4,13 +4,9 @@ import { isActiveStatus, type SessionView } from '../ags/session';
 import { MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
 import type { MatchState } from '../match/matchMachine';
 import {
-  acceptDuelInvite,
   playMove,
-  acceptPartyInvite,
   cancelQuickMatch,
   createMyParty,
-  declineDuelInvite,
-  declinePartyInvite,
   inviteToMyParty,
   leaveDuel,
   leaveMyParty,
@@ -86,8 +82,6 @@ export function MatchPanel({ children }: { children?: ReactNode }) {
       {children}
 
       <PartySection me={me} party={store.party} busy={busy} friends={lobby.friends.map((f) => f.userId)} inMatch={match.phase !== 'idle'} />
-      <InviteList title="Party invites" empty="No party invites." sessions={store.partyInvites} onAccept={acceptPartyInvite} onDecline={declinePartyInvite} busy={busy} />
-      <InviteList title="Duel invites" empty="No duel invites." sessions={store.duelInvites} onAccept={acceptDuelInvite} onDecline={declineDuelInvite} busy={busy} />
     </section>
   );
 }
@@ -210,47 +204,6 @@ function PartySection({ me, party, busy, friends, inMatch }: { me: string; party
           Leave the party
         </button>
       </div>
-    </>
-  );
-}
-
-function InviteList({
-  title,
-  empty,
-  sessions,
-  onAccept,
-  onDecline,
-  busy,
-}: {
-  title: string;
-  empty: string;
-  sessions: SessionView[];
-  onAccept: (id: string) => Promise<void>;
-  onDecline: (id: string) => Promise<void>;
-  busy: boolean;
-}) {
-  return (
-    <>
-      <h3>{title}</h3>
-      {sessions.length === 0 ? (
-        <p className="status-line">{empty}</p>
-      ) : (
-        <ul className="people">
-          {sessions.map((s) => (
-            <li key={s.id} data-session-id={s.id}>
-              <span className="person-name">From {nameOf(s.leaderId)}</span>
-              <span className="row-actions">
-                <button type="button" className="btn" disabled={busy} aria-label={`Accept the invite from ${nameOf(s.leaderId)}`} onClick={() => void onAccept(s.id)}>
-                  Accept
-                </button>
-                <button type="button" className="btn" disabled={busy} aria-label={`Decline the invite from ${nameOf(s.leaderId)}`} onClick={() => void onDecline(s.id)}>
-                  Decline
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }

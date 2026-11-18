@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
-import { reporter, rowsExpr, signInDev } from './lib/e2e.mjs';
+import { openScreen, reporter, rowsExpr, signInDev } from './lib/e2e.mjs';
 
 const arg = (name) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -24,6 +24,7 @@ run(async () => {
   const { page, close } = await launchChrome({ port: 9361 });
   try {
     await signInDev(page, 1);
+    await openScreen(page, 'store');
     const state = await page.waitFor(`${storeState} === 'ready' || ${storeState} === 'error' ? ${storeState} : null`, { label: 'store loaded' });
     if (shots) await page.screenshot(join(shots, 'store-1280.png'));
     if (state === 'error') {

@@ -1,11 +1,13 @@
 import type { MeResponse } from '@rps-arena/shared/types';
 import { useEffect, useState } from 'react';
-import { devPasswordLogin, logout, refreshNow, startLogin, type AuthState, type Session } from '../ags/auth';
+import { refreshNow, type Session } from '../ags/auth';
 import { describeError } from '../ags/errors';
 import { loadOrCreateProfile, type ProfileSummary } from '../ags/profile';
 import { fetchMe } from '../api';
 import { useAuth } from '../useAuth';
 import { ScoreRow as Row } from '../components/ui/ScoreRow';
+import { SignOutButton } from '../shell/SignOutButton';
+import { ThemeToggle } from '../shell/ThemeToggle';
 
 type Load<T> = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; value: T } | { kind: 'error'; message: string };
 
@@ -14,81 +16,8 @@ export function AccountPanel() {
   return (
     <section className="panel" aria-labelledby="account-title">
       <h2 id="account-title">Account</h2>
-      {auth.kind === 'signed-in' ? <SignedIn session={auth.session} /> : <SignedOut auth={auth} />}
+      {auth.kind === 'signed-in' ? <SignedIn session={auth.session} /> : null}
     </section>
-  );
-}
-
-function SignedOut({ auth }: { auth: Exclude<AuthState, { kind: 'signed-in' }> }) {
-  const [redirecting, setRedirecting] = useState(false);
-  if (auth.kind === 'signing-in') {
-    return (
-      <p className="status-line" role="status">
-        Signing in with AccelByte…
-      </p>
-    );
-  }
-  return (
-    <>
-      {auth.kind === 'error' ? (
-        <p className="error" role="alert">
-          {auth.message}
-        </p>
-      ) : (
-        <p className="status-line">Sign in with one of the test accounts to get a player token.</p>
-      )}
-      <div className="actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={redirecting}
-          onClick={() => {
-            setRedirecting(true);
-            void startLogin();
-          }}
-        >
-          {auth.kind === 'error' ? 'Sign in again' : 'Sign in with AccelByte'}
-        </button>
-      </div>
-      {import.meta.env.DEV ? <DevLoginForm disabled={redirecting} /> : null}
-    </>
-  );
-}
-
-function DevLoginForm({ disabled }: { disabled: boolean }) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  return (
-    <form
-      className="dev-login"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void devPasswordLogin(username, password);
-      }}
-    >
-      <h3>Dev only: test account sign-in</h3>
-      <p className="status-line">A Phase 1 cut-line for local testing. Production builds keep only the button above.</p>
-      <div className="field">
-        <label htmlFor="dev-username">Email or username</label>
-        <input id="dev-username" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
-      </div>
-      <div className="field">
-        <label htmlFor="dev-password">Password</label>
-        <input
-          id="dev-password"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </div>
-      <div>
-        <button type="submit" className="btn" disabled={disabled}>
-          Sign in (dev only)
-        </button>
-      </div>
-    </form>
   );
 }
 
@@ -151,9 +80,8 @@ function SignedIn({ session }: { session: Session }) {
         <button type="button" className="btn" disabled={me.kind === 'loading'} onClick={() => void askBackend()}>
           Ask the backend who I am
         </button>
-        <button type="button" className="btn" onClick={() => void logout()}>
-          Sign out
-        </button>
+        <ThemeToggle />
+        <SignOutButton />
       </div>
     </>
   );

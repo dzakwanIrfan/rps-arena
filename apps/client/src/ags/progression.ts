@@ -1,4 +1,4 @@
-import { UserAchievementsApi } from '@accelbyte/sdk-achievement';
+import { AchievementsApi, UserAchievementsApi } from '@accelbyte/sdk-achievement';
 import { PublicPlayerRecordApi } from '@accelbyte/sdk-cloudsave';
 import { LeaderboardDataV3Api } from '@accelbyte/sdk-leaderboard';
 import { UserStatisticApi } from '@accelbyte/sdk-social';
@@ -55,6 +55,20 @@ export async function myRank(userId: string): Promise<{ rank: number; point: num
 export async function myAchievements(userId: string): Promise<AchievementView[]> {
   const { data } = await UserAchievementsApi(sdk).getAchievements_ByUserId(userId, { limit: 20 });
   return data.data.map((a) => ({ code: a.achievementCode, unlocked: a.status === 2 || Boolean(a.achievedAt), progress: a.latestValue }));
+}
+
+export interface AchievementDefinition {
+  code: string;
+  name: string;
+  // The rps-wins value that unlocks it; null for a non-incremental achievement.
+  goal: number | null;
+}
+
+// AGS: the public (player) list of achievement definitions, with the name in the requested language and the goal.
+// VERIFY: that the player role holds NAMESPACE:{namespace}:ACHIEVEMENT [READ] in this namespace (checked live).
+export async function achievementDefinitions(): Promise<AchievementDefinition[]> {
+  const { data } = await AchievementsApi(sdk).getAchievements({ language: 'en', limit: 20 });
+  return data.data.map((a) => ({ code: a.achievementCode, name: a.name || a.achievementCode, goal: a.goalValue ?? null }));
 }
 
 // AGS: rps-settings is a player record with the default set_by CLIENT, so the player may change it.

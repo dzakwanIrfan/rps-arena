@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
-import { reporter, rowsExpr, signInDev, signOut, unexpectedProblems, watchLobbySockets } from './lib/e2e.mjs';
+import { openScreen, reporter, rowsExpr, signInDev, signOut, unexpectedProblems, watchLobbySockets } from './lib/e2e.mjs';
 
 const shotsIndex = process.argv.indexOf('--shots');
 const shots = shotsIndex > -1 ? process.argv[shotsIndex + 1] : null;
@@ -37,6 +37,8 @@ run(async () => {
     );
 
     // Friendship is idempotent across runs: only ask when the two are not friends or already pending.
+    await openScreen(a.page, 'friends');
+    await openScreen(b.page, 'friends');
     const friendsReady = `!!document.querySelector('[data-friends-state="ready"]')`;
     await a.page.waitFor(friendsReady, { label: 'A friend list synced' });
     await b.page.waitFor(friendsReady, { label: 'B friend list synced' });
@@ -67,6 +69,7 @@ run(async () => {
     }
     if (shots) await b.page.screenshot(join(shots, 'player-b-1280.png'));
 
+    await openScreen(a.page, 'account');
     await a.page.click('button', 'Refresh token now');
     const refreshed = await a.page
       .waitFor(`${logText}.some((l) => l.includes('refreshTokenResponse') && l.includes('code=0'))`, { label: 'Lobby refreshTokenResponse' })
@@ -78,6 +81,7 @@ run(async () => {
     // offline mode (reconnects fail) plus the dev-only drop button (the open socket dies).
     const problemsBeforeDrop = a.page.problems.length;
     await a.page.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await openScreen(a.page, 'friends');
     await a.page.click('button', 'Simulate connection drop (dev only)');
     const dropped = await a.page.waitFor(lobbyIs('reconnecting'), { label: 'A notices the drop', timeoutMs: 20_000 }).then(() => true, () => false);
     report('A notices the drop and backs off', dropped, (await a.page.evaluate(rowsExpr))['Lobby']);

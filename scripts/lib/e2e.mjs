@@ -31,9 +31,32 @@ export async function signInDev(page, n) {
   return page.waitFor(`${rowsExpr}['User ID']`, { label: `user ${n} id` });
 }
 
+/**
+ * Shows one screen of the signed-in client (UI v2: arena, friends, progress, store, account, log). Inactive screens
+ * are hidden, so a click there needs this first; reading score rows does not (textContent ignores hiding).
+ * A hash change is a same-document navigation: tokens in memory survive it.
+ */
+export async function openScreen(page, screen) {
+  await page.evaluate(`location.hash = ${JSON.stringify(`#${screen}`)}`);
+  await page.waitFor(`document.querySelector('[data-screen="${screen}"]')?.hidden === false`, { label: `${screen} screen` });
+}
+
+/**
+ * Clicks Sign out on the Account screen. A player still queueing or in a duel (for example one adopted at sign-in)
+ * gets a confirmation first, because signing out leaves the queue or the game session; the scripts accept it.
+ */
+export async function clickSignOut(page) {
+  await openScreen(page, 'account');
+  await page.click('[data-screen="account"] button', 'Sign out');
+  const asked = await page
+    .waitFor(`!!document.querySelector('dialog[open]') || ${textIncludes('Signed out')}`, { label: 'sign-out answer', timeoutMs: 10_000 })
+    .then(() => page.evaluate(`!!document.querySelector('dialog[open]')`));
+  if (asked) await page.click('dialog[open] button', 'Leave and sign out');
+}
+
 export async function signOut(page) {
-  await page.click('button', 'Sign out');
-  await page.waitFor(textIncludes('Signed out'), { label: 'signed out' });
+  await clickSignOut(page);
+  await page.waitFor(textIncludes('Signed out'), { label: 'signed out', timeoutMs: 30_000 });
 }
 
 /** Records Lobby WebSocket handshakes: how many sockets opened, and whether a subprotocol carried the token. */

@@ -1,0 +1,330 @@
+/* App shell: title screen, status bar, navigation, screens. Breakpoints 600 and 960 are where the content breaks:
+   the bottom-bar labels gain room at 600, and the arena card plus a 200 px rail fit side by side at 960. */
+
+:root {
+  --nav-h: 64px;
+  --statusbar-h: 56px;
+}
+
+/* An inactive screen must stay hidden even when a class gives the element a display value. */
+[hidden] {
+  display: none !important;
+}
+
+/* ---- Title screen ---- */
+.title {
+  display: grid;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: 24px 16px 48px;
+}
+
+.title__card {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 520px);
+  align-content: start;
+}
+
+.title__logo {
+  margin: 0;
+}
+
+.title__tagline,
+.title__hint {
+  margin: 0;
+}
+
+.title__hint {
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.title__actions {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  padding-bottom: 6px;
+}
+
+.title__dev {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 2px solid var(--line);
+}
+
+.title__dev-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+}
+
+/* ---- Skip link: a button, because a hash link would change the screen ---- */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 8px;
+  z-index: 30;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--raised);
+  border: 3px solid var(--edge);
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+/* ---- Status bar ---- */
+.statusbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  /* border-box: the 56 px include the 3 px bottom border and the 44 px touch targets. */
+  min-height: var(--statusbar-h);
+  padding: 3px 16px;
+  background: var(--surface);
+  border-bottom: 3px solid var(--edge);
+}
+
+.statusbar__brand {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.statusbar__logo-mark {
+  display: none;
+}
+
+.statusbar__group {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.statusbar__end {
+  margin-left: auto;
+}
+
+/* Status links keep a 44 px touch target around a smaller badge. */
+.statusbar__link {
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.statusbar a.px-badge {
+  min-height: 44px;
+}
+
+.statusbar__player {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  font-weight: 700;
+}
+
+.statusbar__player:hover {
+  text-decoration: underline;
+}
+
+.statusbar__log {
+  min-height: 40px;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+
+/* ---- Navigation: bottom bar below 960 px ---- */
+.nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 3px solid var(--edge);
+}
+
+.nav__list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav__item--inspector {
+  display: none;
+}
+
+.nav__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--nav-h);
+  padding: 4px 2px;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+
+.nav__link:hover {
+  color: var(--ink);
+}
+
+/* The current screen: a top bar (shape), a sunken background, and ink text, not colour alone. */
+.nav__link[aria-current='page'] {
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--sunken);
+  box-shadow: inset 0 4px 0 var(--terracotta-ink);
+}
+
+/* ---- Main area ---- */
+.shell__main {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 16px 16px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom));
+}
+
+.screen {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* ---- Invite tray ---- */
+.tray {
+  padding: 12px 16px;
+  background: var(--raised);
+}
+
+.tray__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+}
+
+/* Phones: icons and numbers; the words stay for screen readers. */
+@media (max-width: 599px) {
+  .statusbar {
+    gap: 8px;
+    padding: 3px 12px;
+  }
+
+  .statusbar__logo-bar {
+    display: none;
+  }
+
+  .statusbar__logo-mark {
+    display: block;
+  }
+
+  .statusbar__narrow-hide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .statusbar__group {
+    gap: 8px;
+  }
+}
+
+@media (min-width: 600px) {
+  .shell__main {
+    padding-inline: 24px;
+  }
+}
+
+/* ---- Left rail from 960 px ---- */
+@media (min-width: 960px) {
+  .shell__body {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .nav {
+    position: sticky;
+    top: var(--statusbar-h);
+    align-self: start;
+    height: calc(100dvh - var(--statusbar-h));
+    padding: 16px 0;
+    border-top: 0;
+    border-right: 3px solid var(--edge);
+  }
+
+  .nav__list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    height: 100%;
+  }
+
+  .nav__item--inspector {
+    display: block;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 2px solid var(--line);
+  }
+
+  .nav__item--you {
+    margin-top: 16px;
+  }
+
+  .nav__link {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 16px;
+    font-family: var(--font-ui);
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  .nav__link[aria-current='page'] {
+    font-weight: 400;
+    box-shadow: inset 4px 0 0 var(--terracotta-ink);
+  }
+
+  .statusbar__log {
+    display: none;
+  }
+
+  .shell__main {
+    max-width: 760px;
+    margin: 0;
+    padding: 24px 32px 48px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .shell__main {
+    max-width: 960px;
+  }
+}
