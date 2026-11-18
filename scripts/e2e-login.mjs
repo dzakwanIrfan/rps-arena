@@ -1,28 +1,33 @@
 #!/usr/bin/env node
-// Phase 1 end-to-end check in headless Chrome: sign in, Basic profile, backend /me, refresh, theme, sign out.
-// Usage: node scripts/e2e-login.mjs [--user 1] [--flow password|pkce] [--shots <dir>]
+// Phase 1 end-to-end check in Chrome: sign in, Basic profile, backend /me, refresh, theme, sign out.
+// Usage: node scripts/e2e-login.mjs [--user 1] [--flow password|pkce|pkce-manual] [--shots <dir>]
+//   password     dev-only password grant with test user N (headless)
+//   pkce         Authorization Code + PKCE, typing test user N into the IAM login page (headless)
+//   pkce-manual  Authorization Code + PKCE in a visible window: YOU sign in with your own AccelByte account; the
+//                script only watches location.host until IAM redirects back, then runs every check automatically.
 // Needs `pnpm dev`. Credentials come from .env via loadEnv(); credentials, tokens, and URL queries are never printed.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { env, loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
+import { APP, rowsExpr, textIncludes } from './lib/e2e.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-
-const APP = 'http://localhost:5173/';
-const rowsExpr = `Object.fromEntries([...document.querySelectorAll('.score-row')].map((r) => [r.querySelector('dt').textContent, r.querySelector('dd').textContent]))`;
-const textIncludes = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
+const FLOWS = ['password', 'pkce', 'pkce-manual'];
 
 run(async () => {
   loadEnv();
   const n = arg('user', '1');
   const flow = arg('flow', 'password');
-  const shots = arg('shots', null);
-  const username = env(`AB_TEST_USER_${n}_USERNAME`);
-  const password = env(`AB_TEST_USER_${n}_PASSWORD`);
+  if (!FLOWS.includes(flow)) throw new ScriptError(`--flow must be one of ${FLOWS.join(', ')}`);
+  const manual = flow === 'pkce-manual';
+  // SECURITY: no screenshots in manual mode, so nothing of the person's own account is ever captured.
+  const shots = manual ? null : arg('shots', null);
+  // Test-user credentials are read only by the flows that type them.
+  const credentials = () => ({ username: env(`AB_TEST_USER_${n}_USERNAME`), password: env(`AB_TEST_USER_${n}_PASSWORD`) });
   if (shots) mkdirSync(shots, { recursive: true });
 
   let failures = 0;
@@ -32,28 +37,38 @@ run(async () => {
   };
   const tokenPosts = (page, path) => page.network.filter((r) => r.method === 'POST' && r.url.endsWith(path));
 
-  const { page, close } = await launchChrome({ port: 9340 });
+  const { page, close } = await launchChrome({ port: 9340, headless: !manual });
   try {
     await page.goto(APP);
     await page.waitFor(textIncludes('Sign in with AccelByte'), { label: 'app loaded' });
     if (shots) await page.screenshot(join(shots, 'signed-out-1280.png'));
 
-    if (flow === 'pkce') {
+    if (flow === 'pkce' || manual) {
       await page.click('button', 'Sign in with AccelByte');
       await page.waitFor(`location.host !== 'localhost:5173'`, { label: 'IAM login page' });
       const loginPage = await page.location();
       if (loginPage.includes('/auth/error')) throw new ScriptError(`IAM refused the authorize request (${loginPage}); check the rps-web redirect URI`);
-      await page.type('#user_name', username);
-      await page.type('#password', password);
-      await page.click('button', 'Sign in');
-      await page.waitFor(`location.host === 'localhost:5173'`, { label: 'redirect back to the app', timeoutMs: 45_000 });
+      if (manual) {
+        // SECURITY: from here until the redirect, the script only reads location.host; it never reads fields or sends input.
+        console.log('[ACTION] Sign in with your AccelByte account in the Chrome window that just opened (5 minutes).');
+        await page.waitFor(`location.host === 'localhost:5173'`, { label: 'redirect back to the app', timeoutMs: 300_000 });
+      } else {
+        const { username, password } = credentials();
+        await page.type('#user_name', username);
+        await page.type('#password', password);
+        await page.click('button', 'Sign in');
+        await page.waitFor(`location.host === 'localhost:5173'`, { label: 'redirect back to the app', timeoutMs: 45_000 });
+      }
     } else {
+      const { username, password } = credentials();
       await page.type('#dev-username', username);
       await page.type('#dev-password', password);
       await page.click('button', 'Sign in (dev only)');
     }
     await page.waitFor(textIncludes('Signed in as'), { label: 'signed in', timeoutMs: 45_000 });
     report(`sign in (${flow})`, true, `landed on ${await page.location()}`);
+    // SECURITY: the single-use code and state must not stay in the address bar or history.
+    report('authorization code and state removed from the URL', (await page.evaluate('location.search')) === '');
 
     await page.waitFor(`(() => { const r = ${rowsExpr}; return r['Display name'] !== 'not loaded' && !String(r['Basic profile']).startsWith('loading'); })()`, {
       label: 'account and profile loaded',

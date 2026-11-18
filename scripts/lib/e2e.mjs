@@ -69,3 +69,70 @@ const EXPECTED_NOT_FOUND = [
 
 export const unexpectedProblems = (problems) =>
   problems.filter((p) => !(p.includes('status of 404') && EXPECTED_NOT_FOUND.some((e) => e.path.test(p))));
+
+// ---- Match helpers shared by e2e-match.mjs (Quick Match) and e2e-duel.mjs (Private Duel) ----
+
+export const phaseIs = (phase) => `document.querySelector('[data-match-phase]')?.dataset.matchPhase === ${JSON.stringify(phase)}`;
+export const matchError = `(document.querySelector('[data-match-phase] .error')?.textContent ?? '')`;
+export const lobbyConnected = `String(${rowsExpr}['Lobby']).startsWith('connected')`;
+
+/** Prints each player's match phase and on-screen error: evidence for a failed run (page text only, no tokens). */
+export async function dumpState(sides) {
+  for (const [name, page] of sides) {
+    const state = await page
+      .evaluate(
+        `JSON.stringify({ phase: document.querySelector('[data-match-phase]')?.dataset.matchPhase, status: ${rowsExpr}['Status'] ?? null, error: document.querySelector('[data-match-phase] .error')?.textContent ?? null, notices: [...document.querySelectorAll('[data-match-phase] .notice, [data-match-phase] [role=status]')].map((n) => n.textContent).join(' | ') || null })`,
+      )
+      .catch(() => '?');
+    console.log(`[STATE] ${name}: ${state}`);
+  }
+}
+
+/** Waits until both players are in the same game session; throws (no point clicking moves) if not. */
+export async function bothInSession({ report }, a, b, { timeoutMs = 90_000 } = {}) {
+  const [inA, inB] = await Promise.all(
+    [a, b].map((page, i) => page.waitFor(phaseIs('in_session'), { label: `${'AB'[i]} in session`, timeoutMs }).then(() => true, () => false)),
+  );
+  const rowsA = await a.evaluate(rowsExpr);
+  const rowsB = await b.evaluate(rowsExpr);
+  report('both players reach the same game session', inA && inB && rowsA['Game session'] === rowsB['Game session'], `${rowsA['Game session']} / ${rowsB['Game session']}`);
+  if (!inA || !inB) throw new Error(`not both in session (A ${inA}, B ${inB})`);
+  // The player who was already in the session learns about the newcomer from a Lobby notification a moment later.
+  const seesOpponent = (page, other) => page.waitFor(`${rowsExpr}['Opponent'] === ${JSON.stringify(other['Display name'])}`, { label: 'opponent shown', timeoutMs: 15_000 }).then(() => true, () => false);
+  const [okA, okB] = await Promise.all([seesOpponent(a, rowsB), seesOpponent(b, rowsA)]);
+  const [nowA, nowB] = [await a.evaluate(rowsExpr), await b.evaluate(rowsExpr)];
+  report('each sees the other as opponent', okA && okB, `${nowA['Opponent']} / ${nowB['Opponent']}`);
+}
+
+const VERDICT = { rock: { scissors: 'win', paper: 'lose', rock: 'draw' }, paper: { rock: 'win', scissors: 'lose', paper: 'draw' }, scissors: { paper: 'win', rock: 'lose', scissors: 'draw' } };
+const verdictText = { win: 'You win', lose: 'You lose', draw: 'Draw' };
+
+/** Plays one round: A then B. Checks the referee hides A's move from B, then both verdicts. */
+export async function playDuel({ report }, a, b, { moveA, moveB }) {
+  const enabledMove = (move) => `[...document.querySelectorAll('.move-button')].some((el) => el.textContent.includes(${JSON.stringify(move)}) && !el.disabled)`;
+  await a.waitFor(enabledMove(moveA), { label: `A can play ${moveA}`, timeoutMs: 30_000 });
+  await a.click('.move-button', moveA);
+  await b.waitFor(`document.body.innerText.includes('Your opponent has chosen')`, { label: 'B sees that A chose' });
+  const leak = await b.evaluate(`[...document.querySelectorAll('[data-match-phase] .status-line')].some((p) => p.textContent.includes(${JSON.stringify(moveA)}))`);
+  report('B is told A has chosen, but not what A chose', !leak);
+  await b.waitFor(enabledMove(moveB), { label: `B can play ${moveB}`, timeoutMs: 30_000 });
+  await b.click('.move-button', moveB);
+  const verdictOf = (page, name) => page.waitFor(`document.querySelector('.verdict')?.textContent`, { label: `${name} verdict`, timeoutMs: 30_000 }).catch(() => null);
+  const [vA, vB] = await Promise.all([verdictOf(a, 'A'), verdictOf(b, 'B')]);
+  const wantA = verdictText[VERDICT[moveA][moveB]];
+  const wantB = verdictText[VERDICT[moveB][moveA]];
+  report(`the referee decides ${moveA} vs ${moveB} on both screens`, vA === wantA && vB === wantB, `${vA} / ${vB}`);
+}
+
+/** Reports console errors that are not on the expected-404 list. */
+export function reportConsole({ report }, sides) {
+  for (const [name, page] of sides) {
+    const problems = unexpectedProblems(page.problems);
+    report(`no console errors on ${name}`, problems.length === 0, problems.join(' | '));
+  }
+}
+
+/** Leaves a finished duel if the UI offers it. */
+export async function leaveDuelIfAny(page) {
+  if (await page.evaluate(`document.body.innerText.includes('Leave the match')`)) await page.click('button', 'Leave the match');
+}

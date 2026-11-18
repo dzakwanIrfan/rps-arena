@@ -72,6 +72,7 @@ run(async () => {
     report('equipped skin survives a reload (rps-settings)', equipped === 'skin-rock-gold', equipped);
     if (shots) await page.screenshot(join(shots, 'store-owned-1280.png'));
     if (results.failures > 0) throw new ScriptError(`${results.failures} check(s) failed`);
+    console.log('\nAll store checks passed.');
   } finally {
     await close();
   }

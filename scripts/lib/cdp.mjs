@@ -17,12 +17,21 @@ export function safeUrl(url) {
   }
 }
 
-export async function launchChrome({ port = 9334, width = 1280, height = 800 } = {}) {
+export async function launchChrome({ port = 9334, width = 1280, height = 800, headless = true } = {}) {
   // A throwaway profile: no cookies or sessions from the user's real browser, deleted on close.
+  // headless: false opens a visible window, for steps only a person may do (typing their own password).
   const profile = mkdtempSync(join(tmpdir(), 'rps-e2e-'));
   const proc = spawn(
     'google-chrome',
-    ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--window-size=${width},${height}`, 'about:blank'],
+    [
+      ...(headless ? ['--headless=new'] : []),
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      `--window-size=${width},${height}`,
+      'about:blank',
+    ],
     { stdio: 'ignore' },
   );
   let target;
@@ -172,6 +181,25 @@ export class Page {
       label: `focus ${selector}`,
     });
     await this.send('Input.insertText', { text });
+  }
+
+  /** Picks `value` in a <select> the way a user would, so React's onChange fires. Returns false if no such option. */
+  async select(selector, value) {
+    return this.waitFor(
+      `(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el || el.disabled || ![...el.options].some((o) => o.value === ${JSON.stringify(value)})) return null;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`,
+      { label: `select ${selector}` },
+    ).catch(() => false);
+  }
+
+  /** Closes the tab like a user would: runs beforeunload/unload handlers, unlike killing the browser. */
+  async closeTab() {
+    await this.send('Page.close').catch(() => undefined);
   }
 
   async pressEnter() {

@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+// Runs every end-to-end check in dependency order and summarizes. Needs `pnpm dev` and `pnpm ags:setup`.
+// Usage: pnpm e2e
+// Exit codes follow the single scripts: 0 all passed, 1 a check failed (stops there), 2 something was BLOCKED.
+// Manual PKCE (`node scripts/e2e-login.mjs --flow pkce-manual`) is not included: it needs a person at the keyboard.
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+
+const STEPS = [
+  ['login (dev password grant)', 'e2e-login.mjs'],
+  ['Lobby, presence, friends', 'e2e-social.mjs'], // also makes players 1 and 2 friends, which e2e-duel needs
+  ['Quick Match, referee, abandoned queue', 'e2e-match.mjs'],
+  ['Private Duel through a party', 'e2e-duel.mjs'],
+  ['store, purchase, equip', 'e2e-store.mjs'],
+  ['cheat attempts', 'cheat-tests.mjs'],
+];
+
+const results = [];
+for (const [label, file] of STEPS) {
+  console.log(`\n=== ${label} (${file})`);
+  const started = Date.now();
+  const { status } = spawnSync(process.execPath, [join(import.meta.dirname, file)], { stdio: 'inherit' });
+  const outcome = status === 0 ? 'passed' : status === 2 ? 'BLOCKED' : 'FAILED';
+  results.push({ label, outcome, seconds: Math.round((Date.now() - started) / 1000) });
+  if (outcome === 'FAILED') break;
+}
+
+console.log('\n=== Summary');
+for (const r of results) console.log(`${r.outcome.padEnd(8)} ${r.label} (${r.seconds} s)`);
+const skipped = STEPS.length - results.length;
+if (skipped) console.log(`skipped  ${skipped} step(s) after the first failure`);
+process.exitCode = results.some((r) => r.outcome === 'FAILED') ? 1 : results.some((r) => r.outcome === 'BLOCKED') ? 2 : 0;
