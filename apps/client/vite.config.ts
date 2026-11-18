@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { Agent } from 'node:https';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
@@ -25,6 +26,10 @@ export default defineConfig(({ mode }) => {
   // SECURITY: load only VITE_* keys here; an empty prefix would pull server secrets into the config process.
   const env = loadEnv(mode, '../..', 'VITE_');
   const agsTarget = env.VITE_AB_BASE_URL ?? '';
+  // Dev proxy only. Node tries each of AGS's addresses for just 250 ms ("happy eyeballs"); from this network a TCP
+  // handshake to AGS sometimes takes longer, every attempt times out (AggregateError ETIMEDOUT) and Vite answers 502.
+  // Reproduced 2026-11-18 (2 in 120 proxied requests). Reusing connections and allowing 2 s per attempt removes it.
+  const agsAgent = new Agent({ keepAlive: true, autoSelectFamilyAttemptTimeout: 2_000 });
 
   return {
     plugins: [react()],
@@ -38,7 +43,7 @@ export default defineConfig(({ mode }) => {
         // Our backend: the browser calls /api on its own origin, so dev needs no CORS rules.
         '/api': { target: 'http://localhost:3001', rewrite: (path) => path.replace(/^\/api/, '') },
         // AGS: some services (Basic) refuse CORS preflights from localhost, so dev REST calls go same-origin through here.
-        ...Object.fromEntries(AGS_PATHS.map((path) => [path, { target: agsTarget, changeOrigin: true, ws: true }])),
+        ...Object.fromEntries(AGS_PATHS.map((path) => [path, { target: agsTarget, changeOrigin: true, ws: true, agent: agsAgent }])),
       },
     },
     test: {

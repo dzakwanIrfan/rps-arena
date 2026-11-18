@@ -1,3 +1,4 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { TELEMETRY_EVENTS, TELEMETRY_SCHEMA_VERSION, type MatchResolvedPayload } from '@rps-arena/shared/telemetry-events';
 import type { MatchResult } from '@rps-arena/shared/types';
@@ -11,6 +12,10 @@ import { remoteJwks } from './plugins/auth.js';
 import { createMatchService } from './services/match.js';
 import { createEconomy } from './services/economy.js';
 import { createProgression } from './services/progression.js';
+
+// Node gives each of AGS's addresses only 250 ms to connect; slower handshakes then fail with ETIMEDOUT
+// (reproduced through the dev proxy, 2026-11-18). Applies to fetch, JWKS, and every AGS call from this process.
+setDefaultAutoSelectFamilyAttemptTimeout(2_000);
 
 const config = loadConfig();
 const serverToken = createServerTokenSource(config);
