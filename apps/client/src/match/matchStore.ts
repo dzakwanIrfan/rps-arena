@@ -56,6 +56,9 @@ const POLL_MS = 3_000;
 
 let state = INITIAL;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
+// Consecutive polls (at POLL_MS) that found neither the ticket nor a session; see checkProgress.
+const MISSING_TICKET_POLLS = 3;
+let missingTicket = { ticketId: '', polls: 0 };
 let signedInAs: string | null = null;
 const listeners = new Set<() => void>();
 
@@ -168,8 +171,14 @@ async function checkProgress(): Promise<void> {
     else if (now.phase === 'queueing') await adoptActiveDuel();
   } catch (err) {
     // AGS: a ticket that matched or expired can disappear (404); the player's own sessions then say which it was.
-    if (httpStatusOf(err) === 404 && state.match.phase === 'queueing') {
-      if (!(await adoptActiveDuel().catch(() => false))) dispatchMatch({ type: 'TICKET_EXPIRED' });
+    const queued = state.match;
+    if (httpStatusOf(err) === 404 && queued.phase === 'queueing') {
+      if (await adoptActiveDuel().catch(() => false)) return;
+      // A just-matched ticket can 404 before the session lists this player as JOINED, so one 404 is not proof of
+      // expiry. Keep queueing until several polls in a row find neither the ticket nor a session.
+      const polls = missingTicket.ticketId === queued.ticketId ? missingTicket.polls + 1 : 1;
+      missingTicket = { ticketId: queued.ticketId, polls };
+      if (polls >= MISSING_TICKET_POLLS) dispatchMatch({ type: 'TICKET_EXPIRED' });
       return;
     }
     set({ error: describeError(err, 'Checking matchmaking progress') });
@@ -193,7 +202,8 @@ export async function refreshFromAgs(): Promise<void> {
 }
 
 // AGS: notifications only say "something changed"; re-reading AGS makes their order and duplicates irrelevant.
-// VERIFY: topic names (only a live messageNotif shows them); matching on keywords keeps this working either way.
+// AGS: Session v2 topics seen live: OnPartyInvited, OnPartyMembersChanged. Matching on keywords also covers the game
+// session and matchmaking topics without listing each one.
 onNotification((topic) => {
   // Our own backend's signal: the referee resolved the match, so fetch the result now instead of at the next poll.
   if (topic === AGS_CONFIG.lobbyTopics.matchResolved) {

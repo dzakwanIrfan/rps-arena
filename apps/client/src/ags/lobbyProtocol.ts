@@ -101,7 +101,7 @@ export function presenceFromStatus(message: LobbyMessage): Map<string, PresenceF
   );
 }
 
-// AGS: Session and Matchmaking notifications arrive as messageNotif with a base64 JSON payload; decode it here only.
+// AGS: notification frames (messageNotif, messageSessionNotif) carry a base64 JSON payload; decode it here only.
 export function decodeNotificationPayload(payload: string): unknown {
   const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes));

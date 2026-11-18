@@ -270,14 +270,18 @@ onLobbyMessage('unfriendNotif', (m) => update({ friends: without(state.friends, 
 type NotificationHandler = (topic: string, payload: unknown) => void;
 const notificationHandlers = new Set<NotificationHandler>();
 
-// AGS: Session and Matchmaking deliver their events through Lobby as messageNotif frames (a topic plus a base64 JSON
-// payload). The payload is decoded here, once, and every subscriber receives the decoded value.
+// AGS: two Lobby frame types carry notifications, each with a topic plus a base64 JSON payload:
+// - messageNotif: freeform notifications, e.g. our backend's rps_match_resolved;
+// - messageSessionNotif: Session v2 events (OnPartyInvited, OnPartyMembersChanged, ...), seen live 2026-11-18.
+// The payload is decoded here, once, and every subscriber receives the decoded value.
+export const NOTIFICATION_FRAME_TYPES = ['messageNotif', 'messageSessionNotif'] as const;
+
 export function onNotification(handler: NotificationHandler): () => void {
   notificationHandlers.add(handler);
   return () => notificationHandlers.delete(handler);
 }
 
-onLobbyMessage('messageNotif', (m) => {
+function dispatchNotification(m: LobbyMessage): void {
   const topic = text(m, 'topic');
   let payload: unknown = text(m, 'payload');
   try {
@@ -287,7 +291,9 @@ onLobbyMessage('messageNotif', (m) => {
   }
   log('in', `notification ${topic}`, payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>) : { payload });
   for (const handler of notificationHandlers) handler(topic, payload);
-});
+}
+
+for (const type of NOTIFICATION_FRAME_TYPES) onLobbyMessage(type, dispatchNotification);
 
 onLobbyMessage('errorNotif', (m) => update({ error: `Lobby error: ${text(m, 'message')}` }));
 onLobbyMessage('shutdownNotif', (m) => update({ error: `Lobby is shutting down: ${text(m, 'message')}` }));
