@@ -35,6 +35,8 @@ Jebakan     : 1) redirect URI harus sama persis  2) StrictMode menjalankan effec
 - IAM membalas `redirect URI invalid`: konfigurasi `rps-web` belum persis. Halaman error AGS muncul alih-alih form login.
 - Basic menolak preflight CORS dari localhost (405), sedangkan IAM menerimanya. Solusinya proxy dev Vite.
 - `StrictMode` membuat dua permintaan "buat profil" bersamaan, sehingga satu kena 409. Solusinya single-flight per user ditambah "409 berarti sudah ada, baca ulang".
+- Redirect URI `rps-web` (client "Default Game Client") ternyata `http://127.0.0.1`. Setelah diperbaiki, authorize diterima tetapi diarahkan ke login akun AccelByte (`foundations`): akun uji namespace game tidak bisa masuk di sana. `node scripts/e2e-login.mjs --flow pkce-manual` membuka jendela Chrome; kamu login dengan akun AccelByte-mu, dan skrip memverifikasi sisanya tanpa membaca isi form.
+- Validasi JWT lokal (JWKS) tidak tahu tentang logout. Backend sekarang memuat revocation list IAM setiap 30 detik (ADR 005). Skema bloom filter-nya tidak didokumentasikan secara lengkap, jadi diukur dari list live: token dicabut, lalu posisi bit baru dicocokkan dengan beberapa skema hashing. Hanya satu yang cocok 13/13.
 
 **Giliranmu (latihan)**
 
@@ -132,6 +134,9 @@ Jebakan     : 1) party 2 orang tidak muat di ruleset 1v1  2) urutan "match found
 
 - Halaman dokumentasi "Notification Events" berisi nama event backend (`MatchFoundEvent`, `GameSessionInvitedEvent`), bukan string topik Lobby. Topik aslinya akan terlihat di panel Lobby log sebagai `notification <topic>`.
 - AGS menjawab dengan pesan yang jelas (`errorCode 520003 ... match pool with name rps-quick`), dan pesan itu sekarang ditampilkan di UI.
+- Notifikasi Session v2 datang sebagai frame **`messageSessionNotif`** (topik `OnPartyInvited`, `OnPartyMembersChanged`), bukan `messageNotif`. Quick Match tetap jalan karena ada polling, sedangkan undangan party tidak pernah muncul sampai kedua tipe frame lewat dispatcher yang sama. Hanya E2E Private Duel yang menangkapnya.
+- Deretan 502 dari proxy dev Vite. Dugaan pertama (socket keep-alive basi) salah: mematikan keep-alive malah menambah kegagalan. Instance Vite kedua dengan log sendiri memperlihatkan `AggregateError [ETIMEDOUT]` di `internalConnectMultiple`. Node hanya memberi 250 ms per alamat IP saat connect ("happy eyeballs"), dan handshake ke AGS dari jaringan ini kadang lebih lama. Solusinya: keep-alive dinyalakan dan `autoSelectFamilyAttemptTimeout` 2 detik, di agent proxy Vite dan sebagai default proses backend. Pelajarannya: baca pesan error aslinya sebelum memperbaiki.
+- Tes E2E yang mengambil snapshot terlalu cepat: lawan dan status JOINED datang lewat notifikasi sesaat kemudian. Tes menunggu kondisi, bukan waktu tertentu.
 
 **Giliranmu (latihan)**
 
@@ -299,8 +304,8 @@ Jalankan `node scripts/cheat-tests.mjs` (butuh `pnpm dev`). Pemain 1 dan 2 dipas
 | 3 | Naikkan `rps-wins` dengan token pemain | Item `success: false`, `12221` "expect [CLIENT] but actual [SERVER]" | Stat bertanda Set By Server |
 | 4 | Pakai skin yang tidak dimiliki | 403 `skin_not_owned`, tercatat di admin record `rps-integrity` (server bisa membaca, pemain 404) | Backend membaca entitlement dengan token server |
 | 5 | Order skin dengan harga 1 RPSC | 400 `32121` | Platform mencocokkan harga dengan katalog |
-| 6 | Token yang sudah di-revoke | AGS menolak (401) setelah 0,3 sampai 1,7 detik. Backend tetap menerima (200) sampai `exp` | AGS: revocation list. Backend: hanya signature JWKS lokal |
-| 7 | Tutup tab saat antre | Belum diuji live | Client membatalkan ticket di `beforeunload`; `VERIFY`: apa yang dilakukan Matchmaking kalau itu gagal |
+| 6 | Token yang sudah di-revoke | AGS menolak (401) setelah 0,3 sampai 1,7 detik; backend menolak 401 `token_revoked` setelah ±12 detik; token baru tetap 200 | AGS: revocation list. Backend: revocation list IAM yang di-refresh setiap 30 detik (ADR 005) |
+| 7 | Tutup tab saat antre | B yang mengantre sendirian 20 detik tidak dipasangkan dengan ticket "hantu" A (`e2e-match.mjs`) | Client membatalkan ticket di `beforeunload` dengan `fetch` keepalive |
 | + | Kredit wallet sendiri lewat endpoint admin | 403 `20013` | Token pemain tidak punya permission admin |
 
 **Yang benar-benar terjadi saat diuji**
