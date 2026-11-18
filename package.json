@@ -14,6 +14,7 @@
     "lint": "pnpm -r --if-present run lint",
     "check:env": "node scripts/check-env.mjs",
     "smoke": "node scripts/ags-smoke.mjs",
+    "ags:setup": "apps/server/node_modules/.bin/tsx scripts/ags-setup.mjs",
     "scan:secrets": "node scripts/scan-secrets.mjs"
   }
 }

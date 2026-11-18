@@ -1,0 +1,245 @@
+#!/usr/bin/env node
+// Sandbox configuration for RPS Arena as code: everything in docs/admin-portal-checklist.md, through the `ags` CLI.
+// Usage (runs through tsx because it imports the names from packages/shared/src/ags-config.ts):
+//   pnpm ags:setup                                  dry-run: reads current state, prints the requests it would send
+//   pnpm ags:setup --apply --namespace <sandbox>    creates what is missing (the namespace must match AB_NAMESPACE)
+// Idempotent: every object is read first and only created when AGS answers "not found". Never passes --yes.
+// The `ags` CLI uses its own login (`ags auth login`); no token or secret is read or printed here.
+import { spawnSync } from 'node:child_process';
+import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
+import { env, loadEnv, run, ScriptError } from './lib/ags.mjs';
+
+const NOT_FOUND = 3; // `ags` exit code for a missing resource
+
+const apply = process.argv.includes('--apply');
+const nsArg = (() => {
+  const i = process.argv.indexOf('--namespace');
+  return i > -1 ? process.argv[i + 1] : undefined;
+})();
+
+function ags(args, body) {
+  const full = [...args, '--namespace', NS, '--format', 'json', '--no-input'];
+  // Inline JSON is safe here: spawnSync passes argv directly, no shell quoting. (`--json @-` is refused with --no-input.)
+  if (body !== undefined) full.push('--json', JSON.stringify(body));
+  const res = spawnSync('ags', full, { encoding: 'utf8' });
+  let data = null;
+  try {
+    data = res.stdout ? JSON.parse(res.stdout) : null;
+  } catch {
+    data = res.stdout;
+  }
+  return { code: res.status, data, stderr: res.stderr };
+}
+
+function read(args) {
+  const res = ags(args);
+  if (res.code === 0) return res.data;
+  if (res.code === NOT_FOUND) return null;
+  throw new ScriptError(`ags ${args.join(' ')} failed (exit ${res.code}): ${JSON.stringify(res.data ?? res.stderr).slice(0, 300)}`);
+}
+
+function mutate(label, args, body) {
+  if (!apply) {
+    const res = spawnSync('ags', [...args, '--namespace', NS, '--no-input', '--dry-run', ...(body === undefined ? [] : ['--json', JSON.stringify(body)])], {
+      encoding: 'utf8',
+    });
+    console.log(`[DRY-RUN] ${label}\n${(res.stdout || res.stderr).trim().replace(/^/gm, '          ')}`);
+    return null;
+  }
+  const res = ags(args, body);
+  if (res.code !== 0) throw new ScriptError(`${label} failed (exit ${res.code}): ${JSON.stringify(res.data ?? res.stderr).slice(0, 400)}`);
+  console.log(`[CREATED] ${label}`);
+  return res.data;
+}
+
+function ensure(label, getArgs, createArgs, body) {
+  if (read(getArgs)) return console.log(`[EXISTS]  ${label}`);
+  mutate(label, createArgs, body);
+}
+
+let NS = '';
+
+run(async () => {
+  loadEnv();
+  NS = env('AB_NAMESPACE');
+  if (apply && nsArg !== NS) throw new ScriptError(`--apply needs --namespace ${NS} (the sandbox from AB_NAMESPACE) to confirm the target`);
+  console.log(`${apply ? 'APPLY' : 'DRY-RUN'} on namespace ${NS}\n`);
+  const { sessionTemplates: T, matchmaking: M, stats: S, leaderboards: L, achievements: A, currencies: C, itemSkus: SKU } = AGS_CONFIG;
+
+  // Phase 3 · Session and Matchmaking v2
+  const template = { type: 'NONE', persistent: false, clientVersion: '', deployment: '', requestedRegions: [], textChat: true, inviteTimeout: 60, inactiveTimeout: 60 };
+  ensure(`session template ${T.party}`, ['session', 'templates', 'get', '--name', T.party], ['session', 'templates', 'create'], {
+    ...template,
+    name: T.party,
+    joinability: 'INVITE_ONLY',
+    minPlayers: 1,
+    maxPlayers: 4,
+  });
+  ensure(`session template ${T.duel}`, ['session', 'templates', 'get', '--name', T.duel], ['session', 'templates', 'create'], {
+    ...template,
+    name: T.duel,
+    joinability: 'INVITE_ONLY',
+    minPlayers: 2,
+    maxPlayers: 2,
+    autoJoin: true,
+  });
+  ensure(`ruleset ${M.ruleset}`, ['matchmaking', 'rule-sets', 'get', '--ruleset', M.ruleset], ['matchmaking', 'rule-sets', 'create'], {
+    name: M.ruleset,
+    enable_custom_match_function: false,
+    data: { alliance: { min_number: 2, max_number: 2, player_min_number: 1, player_max_number: 1 }, auto_backfill: false },
+  });
+  ensure(`match pool ${M.pool}`, ['matchmaking', 'match-pools', 'get', '--pool', M.pool], ['matchmaking', 'match-pools', 'create'], {
+    name: M.pool,
+    rule_set: M.ruleset,
+    session_template: T.duel,
+    match_function: 'default',
+    match_function_override: {},
+    ticket_expiration_seconds: 120,
+    backfill_ticket_expiration_seconds: 60,
+    backfill_proposal_expiration_seconds: 60,
+    auto_accept_backfill_proposal: false,
+  });
+
+  // Phase 5 · Statistics, Leaderboard v3, Achievement
+  for (const [code, name] of [
+    [S.wins, 'RPS wins'],
+    [S.matches, 'RPS matches played'],
+  ]) {
+    ensure(`stat ${code}`, ['social', 'stat-definitions', 'get', '--stat-code', code], ['social', 'stat-definitions', 'create'], {
+      statCode: code,
+      name,
+      setBy: 'SERVER',
+      incrementOnly: true,
+      minimum: 0,
+      defaultValue: 0,
+    });
+  }
+  ensure(`leaderboard ${L.winsAllTime}`, ['leaderboard', 'leaderboards', 'get', '--leaderboard-code', L.winsAllTime], ['leaderboard', 'leaderboards', 'create'], {
+    leaderboardCode: L.winsAllTime,
+    name: 'All-time wins',
+    statCode: S.wins,
+    allTime: true,
+    descending: true,
+  });
+  for (const [code, goal, name, description] of [
+    [A.firstWin, 1, 'First win', 'Win your first match.'],
+    [A.tenWins, 10, 'Ten wins', 'Win ten matches.'],
+  ]) {
+    ensure(`achievement ${code}`, ['achievement', 'achievements', 'get', '--achievement-code', code], ['achievement', 'achievements', 'create'], {
+      achievementCode: code,
+      defaultLanguage: 'en',
+      name: { en: name },
+      description: { en: description },
+      goalValue: goal,
+      incremental: true,
+      statCode: S.wins,
+      hidden: false,
+      tags: [],
+      lockedIcons: [],
+      unlockedIcons: [],
+    });
+  }
+
+  // Phase 6 · Platform: currency, store, category, item, publish
+  const currencies = read(['platform', 'currencies', 'list']) ?? [];
+  if (currencies.some((c) => c.currencyCode === C.coin)) console.log(`[EXISTS]  currency ${C.coin}`);
+  else
+    mutate(`currency ${C.coin}`, ['platform', 'currencies', 'create'], {
+      currencyCode: C.coin,
+      currencySymbol: C.coin,
+      currencyType: 'VIRTUAL',
+      decimals: 0,
+      localizationDescriptions: { en: 'RPS Arena coins' },
+    });
+
+  const STORE_TITLE = 'RPS Arena';
+  const stores = read(['platform', 'stores', 'list']) ?? [];
+  let store = stores.find((s) => s.title === STORE_TITLE && !s.published);
+  if (store) console.log(`[EXISTS]  draft store "${STORE_TITLE}"`);
+  else
+    store = mutate(`draft store "${STORE_TITLE}"`, ['platform', 'stores', 'create'], {
+      title: STORE_TITLE,
+      defaultLanguage: 'en',
+      defaultRegion: 'US',
+      supportedLanguages: ['en'],
+      supportedRegions: ['US'],
+    });
+  const storeId = store?.storeId ?? '<new-store-id>';
+  const inStore = ['--store-id', storeId];
+
+  const hasStore = Boolean(store?.storeId);
+  let catalogChanged = !hasStore;
+  if (hasStore && read(['platform', 'categories', 'get', '--category-path', '/skins', ...inStore])) console.log('[EXISTS]  category /skins');
+  else {
+    mutate('category /skins', ['platform', 'categories', 'create', ...inStore], { categoryPath: '/skins', localizationDisplayNames: { en: 'Skins' } });
+    catalogChanged = true;
+  }
+
+  if (hasStore && read(['platform', 'items', 'get-by-sku', '--sku', SKU.skinRockGold, ...inStore])) console.log(`[EXISTS]  item ${SKU.skinRockGold}`);
+  else {
+    mutate(`item ${SKU.skinRockGold}`, ['platform', 'items', 'create', ...inStore], {
+      name: 'Gold Rock skin',
+      sku: SKU.skinRockGold,
+      itemType: 'INGAMEITEM',
+      entitlementType: 'DURABLE',
+      categoryPath: '/skins',
+      status: 'ACTIVE',
+      listable: true,
+      purchasable: true,
+      maxCountPerUser: 1,
+      localizations: { en: { title: 'Gold Rock skin', description: 'A golden rock for your move card.' } },
+      regionData: { US: [{ price: 50, currencyCode: C.coin, currencyNamespace: NS, currencyType: 'VIRTUAL' }] },
+    });
+    catalogChanged = true;
+  }
+
+  // AGS: players only ever see the published copy; publishing is what makes the item buyable.
+  const published = stores.some((s) => s.published);
+  if (published && !catalogChanged) console.log(`[EXISTS]  published store "${STORE_TITLE}"`);
+  else mutate(`publish store "${STORE_TITLE}"`, ['platform', 'catalog-changes', 'publish-all', ...inStore]);
+
+  // Phase 1 · rps-web: exact redirect URI for PKCE, and a 5-minute access token so refresh is observable in dev.
+  const webId = env('VITE_AB_CLIENT_ID');
+  const web = read(['iam', 'clients', 'get', '--client-id', webId]);
+  const redirects = String(web?.redirectUri ?? '').split(',').map((u) => u.trim()).filter(Boolean);
+  const callback = env('VITE_AB_REDIRECT_URI');
+  if (redirects.includes(callback) && web?.oauthAccessTokenExpiration === 300) console.log('[EXISTS]  rps-web redirect URI and 300 s token');
+  else
+    mutate('rps-web redirect URI + 300 s access token', ['iam', 'clients', 'update', '--client-id', webId], {
+      redirectUri: [...new Set([...redirects, callback])].join(','),
+      oauthAccessTokenExpiration: 300,
+      // AGS: IAM refuses an access-token override without a refresh-token one (errorCode 20002). 24 h keeps sessions usable.
+      oauthRefreshTokenExpiration: web?.oauthRefreshTokenExpiration ?? 86_400,
+    });
+
+  // Phases 4–6 · rps-backend: the minimum the referee needs, as IAM permission modules.
+  // AGS: this namespace rejects custom permission strings ("Invalid custom permission", errorCode 20002); clients get
+  // module groups from `ags iam client-config list-permissions`, and the chosen actions apply to every resource in a group.
+  // Actions: CREATE=1, READ=2, UPDATE=4. SECURITY: groups and actions below are the narrowest that cover the referee;
+  // the Wallet group's UPDATE also covers WALLET:CONFIG and Game Session READ also covers ADMIN:...:SESSION:GAME (catalog limits).
+  const modules = [
+    { moduleId: 'm_session', selectedGroups: [{ groupId: 'g_game_session', selectedActions: [2] }] }, // read members before accepting a move
+    { moduleId: 'm_lobby_friends_presence_and_notifications', selectedGroups: [{ groupId: 'g_notification', selectedActions: [1] }] }, // result notification
+    { moduleId: 'm_statistics', selectedGroups: [{ groupId: 'g_user_statistics_value', selectedActions: [4] }] }, // bulk stat increment
+    { moduleId: 'm_cloud_save', selectedGroups: [{ groupId: 'g_player_records', selectedActions: [2, 4] }] }, // rps-history, rps-integrity (GET/PUT)
+    {
+      moduleId: 'm_platform_store',
+      selectedGroups: [
+        { groupId: 'g_wallet', selectedActions: [4] }, // credit the win reward
+        { groupId: 'g_entitlement', selectedActions: [2] }, // check skin ownership
+      ],
+    },
+  ];
+  const backendId = env('AB_BACKEND_CLIENT_ID');
+  const backend = read(['iam', 'clients', 'get', '--client-id', backendId]);
+  const key = (list) =>
+    JSON.stringify(
+      (list ?? [])
+        .flatMap((m) => (m.selectedGroups ?? []).map((g) => `${m.moduleId}/${g.groupId}:${[...(g.selectedActions ?? [])].sort().join(',')}`))
+        .sort(),
+    );
+  if (key(backend?.modulePermissions) === key(modules)) console.log('[EXISTS]  rps-backend permission modules');
+  else mutate(`rps-backend permission modules: ${JSON.parse(key(modules)).join(' ')}`, ['iam', 'clients', 'update', '--client-id', backendId], { modulePermissions: modules });
+
+  console.log(apply ? '\nDone. Verify with the read-only probes in docs/admin-portal-checklist.md.' : '\nNothing was changed. Re-run `pnpm ags:setup --apply --namespace <sandbox>` to create what is missing.');
+});
