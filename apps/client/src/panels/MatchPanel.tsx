@@ -33,6 +33,7 @@ import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
 import { headline, nextStepFor, opponentStatus, VERDICT_TEXT, verdictOf } from './arena';
 import { nameForSku } from './store';
+import { VerdictMove } from './VerdictMove';
 
 const nameOf = (userId: string): string => displayNameOf(userId) ?? `player ${userId.slice(0, 6)}`;
 const shortId = (id: string): string => (id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
@@ -216,7 +217,7 @@ function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
   const offers = valueOf(inventory)?.offers ?? [];
   const mySkin = result.skins?.[me];
   const theirSkin = opponentId ? result.skins?.[opponentId] : undefined;
-  const skinNote = (sku: string | undefined) => (sku ? ` (${nameForSku(sku, offers)})` : '');
+  const skinName = (sku: string | undefined) => (sku ? nameForSku(sku, offers) : null);
   const stats = valueOf(progress)?.stats;
 
   let earned = stats ? `Wins ${stats.wins} · matches ${stats.matches}` : '';
@@ -232,23 +233,19 @@ function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
         {VERDICT_TEXT[verdict]}
       </p>
       <div className="verdict__moves">
-        <figure className="verdict__move">
-          {mine ? <MoveIcon move={mine} skin={mySkin} lose={verdict === 'lose'} scale={3} /> : null}
-          <figcaption>
-            You: {mine ?? 'none'}
-            {skinNote(mySkin)}
-          </figcaption>
-        </figure>
+        <VerdictMove who="You" move={mine} skin={mySkin} skinName={skinName(mySkin)} lose={verdict === 'lose'} />
         <span className="verdict__vs" aria-hidden="true">
           VS
         </span>
-        <figure className="verdict__move" data-role="opponent-move" data-skin={theirSkin ?? ''}>
-          {theirs ? <MoveIcon move={theirs} skin={theirSkin} lose={verdict === 'win'} scale={3} /> : null}
-          <figcaption>
-            {opponentId ? nameOf(opponentId) : 'Opponent'}: {theirs ?? 'none'}
-            {skinNote(theirSkin)}
-          </figcaption>
-        </figure>
+        <VerdictMove
+          who={opponentId ? nameOf(opponentId) : 'Opponent'}
+          move={theirs}
+          skin={theirSkin}
+          skinName={skinName(theirSkin)}
+          lose={verdict === 'win'}
+          data-role="opponent-move"
+          data-skin={theirSkin ?? ''}
+        />
       </div>
       <p className="verdict__earned">
         {updating ? <PixelBadge tone="info">Updating</PixelBadge> : null} {earned}

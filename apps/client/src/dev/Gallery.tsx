@@ -7,6 +7,7 @@ import { PixelCard } from '../components/ui/PixelCard';
 import { PixelModal } from '../components/ui/PixelModal';
 import { RowList } from '../components/ui/RowList';
 import { ScoreRow } from '../components/ui/ScoreRow';
+import { VerdictMove } from '../panels/VerdictMove';
 import { applyTheme, type Theme } from '../theme';
 import { SpriteSheet } from './SpriteSheet';
 
@@ -73,6 +74,21 @@ export function Gallery() {
         <Notice tone="error" action={<a href="#store">Open the Store</a>} onDismiss={() => undefined}>
           The referee refused the move: You do not own that skin.
         </Notice>
+      </PixelCard>
+
+      {/* The case from a real match: a long opponent name and a skin on one side only must still sit symmetric. */}
+      <PixelCard titleId="g-verdict" title="Result card">
+        <div className="verdict-card verdict-card--win">
+          <p className="verdict">You win</p>
+          <div className="verdict__moves">
+            <VerdictMove who="You" move="paper" skin={undefined} skinName={null} lose={false} />
+            <span className="verdict__vs" aria-hidden="true">
+              VS
+            </span>
+            <VerdictMove who="RPS Tester 1" move="rock" skin="skin-rock-gold" skinName="Gold Rock" lose />
+          </div>
+          <p className="verdict__earned">+10 RPSC received. Wins 5.</p>
+        </div>
       </PixelCard>
 
       <PixelCard titleId="g-list" title="Rows">
