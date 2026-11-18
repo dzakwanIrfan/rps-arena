@@ -60,6 +60,20 @@ Modul terpasang: Statistics / User's Statistics Value [Update] · Cloud Save / P
 - [x] Virtual currency `RPSC` (desimal 0).
 - [x] Draft store → daftarkan App bertipe **Game** (syarat In-Game Item) → kategori `/skins` → item `skin-rock-gold`: In-Game Item, **Durable**, purchase limit **1**, harga **50 RPSC** → **Publish**. ID published store berbeda dari draft.
 - [x] Harga RPSC diisi di **region default** store (client tidak mengirim `region`, jadi lookup item dan order memakai region default). Cek: `node scripts/e2e-store.mjs` menampilkan `skin offer listed by SKU`.
+- [ ] Katalog skin per move (ADR 006). Delapan item baru di kategori `/skins`, semuanya In-Game Item, Durable, purchase limit 1, lalu **Publish**. Nama dan harganya ada di `SKIN_CATALOG` (`scripts/ags-setup.mjs`):
+
+  | Move | Item | Harga |
+  | --- | --- | --- |
+  | Rock | `skin-rock-moss` | 30 RPSC |
+  | Rock | `skin-rock-geode` | 80 RPSC |
+  | Paper | `skin-paper-map` | 30 RPSC |
+  | Paper | `skin-paper-leaf` | 50 RPSC |
+  | Paper | `skin-paper-plane` | 80 RPSC |
+  | Scissors | `skin-scissors-garden` | 30 RPSC |
+  | Scissors | `skin-scissors-gold` | 50 RPSC |
+  | Scissors | `skin-scissors-crab` | 80 RPSC |
+
+  Cara tercepat: `pnpm ags:setup` (dry-run), lalu `pnpm ags:setup --apply --namespace <sandbox>`.
 
 Permission IAM client `rps-backend`:
 

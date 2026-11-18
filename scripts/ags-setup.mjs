@@ -59,12 +59,25 @@ function ensure(label, getArgs, createArgs, body) {
 
 let NS = '';
 
+// Platform catalog seed for the skins (ADR 006). Prices 30 / 50 / 80 RPSC: three, five, and eight wins.
+const SKIN_CATALOG = {
+  'skin-rock-gold': { name: 'Gold Rock skin', description: 'A golden rock for your move card.', price: 50 },
+  'skin-rock-moss': { name: 'Mossy Rock skin', description: 'A rock that sat in the rain long enough to grow moss.', price: 30 },
+  'skin-rock-geode': { name: 'Jade Geode skin', description: 'Cracked open: jade crystals inside a plain shell.', price: 80 },
+  'skin-paper-map': { name: 'Old Map skin', description: 'An old map, folded along its creases.', price: 30 },
+  'skin-paper-leaf': { name: 'Leaf Letter skin', description: 'A letter written on pressed-leaf paper.', price: 50 },
+  'skin-paper-plane': { name: 'Paper Plane skin', description: 'Your paper, folded into a plane mid-throw.', price: 80 },
+  'skin-scissors-garden': { name: 'Garden Shears skin', description: 'Garden shears with sage-green grips.', price: 30 },
+  'skin-scissors-gold': { name: 'Gold Scissors skin', description: 'Gold-plated scissors, sharp and showy.', price: 50 },
+  'skin-scissors-crab': { name: 'Crab Claw skin', description: 'A crab claw does the cutting.', price: 80 },
+};
+
 run(async () => {
   loadEnv();
   NS = env('AB_NAMESPACE');
   if (apply && nsArg !== NS) throw new ScriptError(`--apply needs --namespace ${NS} (the sandbox from AB_NAMESPACE) to confirm the target`);
   console.log(`${apply ? 'APPLY' : 'DRY-RUN'} on namespace ${NS}\n`);
-  const { sessionTemplates: T, matchmaking: M, stats: S, leaderboards: L, achievements: A, currencies: C, itemSkus: SKU } = AGS_CONFIG;
+  const { sessionTemplates: T, matchmaking: M, stats: S, leaderboards: L, achievements: A, currencies: C } = AGS_CONFIG;
 
   // Phase 3 · Session and Matchmaking v2
   const template = { type: 'NONE', persistent: false, clientVersion: '', deployment: '', requestedRegions: [], textChat: true, inviteTimeout: 60, inactiveTimeout: 60 };
@@ -175,11 +188,18 @@ run(async () => {
     catalogChanged = true;
   }
 
-  if (hasStore && read(['platform', 'items', 'get-by-sku', '--sku', SKU.skinRockGold, ...inStore])) console.log(`[EXISTS]  item ${SKU.skinRockGold}`);
-  else {
-    mutate(`item ${SKU.skinRockGold}`, ['platform', 'items', 'create', ...inStore], {
-      name: 'Gold Rock skin',
-      sku: SKU.skinRockGold,
+  // ADR 006: three skins per move. The SKU list and each skin's move come from ags-config.ts; AGS keeps the name,
+  // description, and price below. Every SKU needs a seed, so code and catalog cannot drift apart.
+  for (const sku of Object.keys(AGS_CONFIG.skins)) {
+    const seed = SKIN_CATALOG[sku];
+    if (!seed) throw new ScriptError(`no catalog seed for ${sku}; add it to SKIN_CATALOG in scripts/ags-setup.mjs`);
+    if (hasStore && read(['platform', 'items', 'get-by-sku', '--sku', sku, ...inStore])) {
+      console.log(`[EXISTS]  item ${sku}`);
+      continue;
+    }
+    mutate(`item ${sku} (${seed.price} ${C.coin})`, ['platform', 'items', 'create', ...inStore], {
+      name: seed.name,
+      sku,
       itemType: 'INGAMEITEM',
       entitlementType: 'DURABLE',
       categoryPath: '/skins',
@@ -187,8 +207,8 @@ run(async () => {
       listable: true,
       purchasable: true,
       maxCountPerUser: 1,
-      localizations: { en: { title: 'Gold Rock skin', description: 'A golden rock for your move card.' } },
-      regionData: { US: [{ price: 50, currencyCode: C.coin, currencyNamespace: NS, currencyType: 'VIRTUAL' }] },
+      localizations: { en: { title: seed.name, description: seed.description } },
+      regionData: { US: [{ price: seed.price, currencyCode: C.coin, currencyNamespace: NS, currencyType: 'VIRTUAL' }] },
     });
     catalogChanged = true;
   }
