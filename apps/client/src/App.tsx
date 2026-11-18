@@ -11,15 +11,16 @@ import { useAuth } from './useAuth';
 
 export function App({ initialPath }: { initialPath: string }) {
   const [path, setPath] = useState(initialPath);
+  // Captured once, on the first render, so StrictMode's second effect run still sees the original ?code&state.
+  const [callbackQuery] = useState(() => (initialPath === '/callback' ? window.location.search : ''));
 
   useEffect(() => {
     if (path !== '/callback') return;
-    void completeLogin(window.location.search).then(() => {
-      // SECURITY: drop ?code=…&state=… from the address bar so the single-use code does not linger in history.
-      window.history.replaceState(null, '', '/');
-      setPath('/');
-    });
-  }, [path]);
+    // SECURITY: drop ?code=…&state=… from the address bar before the exchange starts, so the single-use code never
+    // lingers in history, even when the exchange is slow or fails. Verified by `e2e-login.mjs --flow pkce-manual`.
+    window.history.replaceState(null, '', '/');
+    void completeLogin(callbackQuery).then(() => setPath('/'));
+  }, [path, callbackQuery]);
 
   return (
     <>

@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { env, loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
-import { APP, rowsExpr, textIncludes } from './lib/e2e.mjs';
+import { APP, rowsExpr, textIncludes, unexpectedProblems } from './lib/e2e.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -117,7 +117,8 @@ run(async () => {
 
     // A brand-new player has no Basic profile yet: that first GET answers 404 by design, then the client creates one.
     const expected404 = rows['Basic profile'].startsWith('created now') ? /status of 404.*\/users\/me\/profiles\]$/ : null;
-    const problems = page.problems.filter((p) => !(expected404 && expected404.test(p)));
+    // Plus the shared "nothing yet" 404s (no rank, no saved settings) that every E2E script accepts.
+    const problems = unexpectedProblems(page.problems).filter((p) => !(expected404 && expected404.test(p)));
     report('no console errors, exceptions, or failed loads', problems.length === 0, problems.join(' | '));
   } finally {
     await close();
