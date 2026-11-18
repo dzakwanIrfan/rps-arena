@@ -15,6 +15,19 @@ export const AGS_CONFIG = {
   currencies: { coin: 'RPSC' },
   // AGS: In-Game Item SKU; ownership is proven by an ACTIVE entitlement, never by the client.
   itemSkus: { skinRockGold: 'skin-rock-gold' },
+  // AGS: every skin SKU in the /skins category, with the one move it repaints. The referee refuses a skin sent with
+  // another move, and puts verified skins in the match result. Names and prices live in the Platform catalog.
+  skins: {
+    'skin-rock-gold': 'rock',
+    'skin-rock-moss': 'rock',
+    'skin-rock-geode': 'rock',
+    'skin-paper-map': 'paper',
+    'skin-paper-leaf': 'paper',
+    'skin-paper-plane': 'paper',
+    'skin-scissors-garden': 'scissors',
+    'skin-scissors-gold': 'scissors',
+    'skin-scissors-crab': 'scissors',
+  },
   // AGS: Cloud Save keys. history = player record set_by SERVER; settings = player record set_by CLIENT;
   // integrity = admin record the player can never read.
   records: { history: 'rps-history', settings: 'rps-settings', integrity: 'rps-integrity' },

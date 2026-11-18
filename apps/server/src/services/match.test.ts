@@ -87,4 +87,33 @@ describe('match service', () => {
     await codeOf(service.submitMove('s-1', 'alice', 'rock', 'skin-rock-gold'));
     expect(rejected).toEqual(['alice:skin_not_owned']);
   });
+
+  it('refuses a skin sent with another move (400), records it, and never asks AGS', async () => {
+    const rejected: string[] = [];
+    const verify = vi.fn(async () => undefined);
+    const service = createMatchService({
+      ags: { getGameSession: async () => duel(['alice', 'bob']) },
+      onResolved: () => undefined,
+      verifyEquippedSkin: verify,
+      onRejected: (userId, code) => void rejected.push(`${userId}:${code}`),
+    });
+    expect(await codeOf(service.submitMove('s-1', 'alice', 'paper', 'skin-rock-gold'))).toBe('400 skin_wrong_move');
+    expect(rejected).toEqual(['alice:skin_wrong_move']);
+    expect(verify).not.toHaveBeenCalled();
+    expect((await service.status('s-1', 'alice')).youMoved).toBe(false);
+  });
+
+  it('puts verified skins in the result, and only once the match is resolved', async () => {
+    const service = createMatchService({
+      ags: { getGameSession: async () => duel(['alice', 'bob']) },
+      onResolved: () => undefined,
+      verifyEquippedSkin: async () => undefined,
+    });
+    await service.submitMove('s-1', 'alice', 'scissors', 'skin-scissors-crab');
+    const bobBefore = await service.status('s-1', 'bob');
+    expect(JSON.stringify(bobBefore)).not.toContain('skin-scissors-crab');
+    const final = await service.submitMove('s-1', 'bob', 'paper');
+    expect(final.result?.skins).toEqual({ alice: 'skin-scissors-crab' });
+    expect((await service.status('s-1', 'bob')).result?.skins).toEqual({ alice: 'skin-scissors-crab' });
+  });
 });

@@ -11,6 +11,10 @@ export interface MatchResult {
   moves: Readonly<Record<string, Move>>;
   // null means a draw.
   winnerUserId: string | null;
+  // SECURITY: the skin each player's move wore, only after the referee checked the entitlement and that the skin
+  // belongs to that move. Part of the result only, because a per-move skin seen earlier would reveal the move.
+  // A player without a skin has no entry; results from before skins existed may lack the field.
+  skins?: Readonly<Record<string, string>>;
   // ISO 8601 timestamp.
   resolvedAt: string;
 }

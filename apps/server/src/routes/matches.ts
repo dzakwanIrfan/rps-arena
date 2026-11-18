@@ -1,3 +1,4 @@
+import { SKIN_SKUS } from '@rps-arena/shared/skins';
 import { MOVES, type MatchStatusResponse, type SubmitMoveRequest } from '@rps-arena/shared/types';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { HttpError } from '../errors.js';
@@ -23,6 +24,8 @@ const statusReply = {
       properties: {
         sessionId: { type: 'string' },
         moves: { type: 'object', additionalProperties: { type: 'string' } },
+        // Only verified skins, only in a resolved result (services/match.ts).
+        skins: { type: 'object', additionalProperties: { type: 'string' } },
         winnerUserId: { type: ['string', 'null'] },
         resolvedAt: { type: 'string' },
       },
@@ -48,7 +51,8 @@ export function matchRoutes(service: MatchService): FastifyPluginAsync {
           // userId or result before the handler runs; the player is always the token's `sub`.
           body: {
             type: 'object',
-            properties: { move: { type: 'string', enum: [...MOVES] }, equippedSkin: { type: 'string', minLength: 1, maxLength: 64 } },
+            // An unknown SKU never reaches the handler; whether the skin fits the move is checked in services/match.ts.
+            properties: { move: { type: 'string', enum: [...MOVES] }, equippedSkin: { type: 'string', enum: [...SKIN_SKUS] } },
             required: ['move'],
             additionalProperties: false,
           },

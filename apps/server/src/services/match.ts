@@ -1,5 +1,6 @@
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { resolveMatch } from '@rps-arena/shared/rules';
+import { skinMove } from '@rps-arena/shared/skins';
 import type { MatchResult, MatchStatusResponse, Move } from '@rps-arena/shared/types';
 import type { AgsClient } from '../ags/agsClient.js';
 import { HttpError } from '../errors.js';
@@ -12,6 +13,8 @@ interface MatchEntry {
   // SECURITY: moves live only in this process's memory until the match resolves, never in session attributes,
   // which every member of the session can read.
   moves: Map<string, Move>;
+  // Skins that passed both checks (right move, owned), revealed only inside the result.
+  skins: Map<string, string>;
   firstMoveAt: number;
   result: MatchResult | null;
 }
@@ -68,6 +71,7 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
     entry.result = {
       sessionId,
       moves: Object.fromEntries(entry.moves),
+      skins: Object.fromEntries(entry.skins),
       winnerUserId: outcome === 'draw' ? null : outcome === 'a' ? first[0] : second[0],
       resolvedAt: new Date(now()).toISOString(),
     };
@@ -77,6 +81,10 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
   return {
     async submitMove(sessionId, userId, move, equippedSkin) {
       await assertMember(sessionId, userId);
+      // SECURITY: a skin repaints one move only; naming a rock skin with paper is a forged request, not a display choice.
+      if (equippedSkin && skinMove(equippedSkin) !== move) {
+        refuse(userId, 400, 'skin_wrong_move', `That skin is for ${skinMove(equippedSkin) ?? 'no move'}, not ${move}.`);
+      }
       if (equippedSkin && verifyEquippedSkin) {
         // SECURITY: a refused skin is a cheat attempt too, so it goes through the same onRejected record as refuse().
         await verifyEquippedSkin(userId, equippedSkin).catch((err: unknown) => {
@@ -87,12 +95,13 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
       // No await from here on: two requests cannot interleave between these checks and the write.
       let entry = matches.get(sessionId);
       if (!entry) {
-        entry = { moves: new Map(), firstMoveAt: now(), result: null };
+        entry = { moves: new Map(), skins: new Map(), firstMoveAt: now(), result: null };
         matches.set(sessionId, entry);
       }
       if (entry.result) refuse(userId, 409, 'match_resolved', 'This match is already resolved.');
       if (entry.moves.has(userId)) refuse(userId, 409, 'move_already_submitted', 'You already chose a move for this match.');
       entry.moves.set(userId, move);
+      if (equippedSkin) entry.skins.set(userId, equippedSkin);
       if (entry.moves.size === 2) resolve(sessionId, entry);
       return view(sessionId, userId, entry);
     },

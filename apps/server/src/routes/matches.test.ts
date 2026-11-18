@@ -70,6 +70,22 @@ describe('match routes', () => {
     expect((await move('mallory', 's-4', { move: 'rock' })).statusCode).toBe(403);
   });
 
+  it('refuses an unknown skin SKU in the schema (400) and a skin for another move (400)', async () => {
+    session = duel('alice', 'bob');
+    expect((await move('alice', 's-6', { move: 'rock', equippedSkin: 'skin-lizard' })).statusCode).toBe(400);
+    const wrong = await move('alice', 's-6', { move: 'paper', equippedSkin: 'skin-rock-gold' });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json()).toMatchObject({ error: 'skin_wrong_move' });
+  });
+
+  it('serializes the result skins through the response allowlist', async () => {
+    session = duel('alice', 'bob');
+    await move('alice', 's-7', { move: 'scissors', equippedSkin: 'skin-scissors-garden' });
+    expect((await status('bob', 's-7')).body).not.toContain('skin-scissors-garden');
+    const final = await move('bob', 's-7', { move: 'rock' });
+    expect(final.json()).toMatchObject({ status: 'resolved', result: { skins: { alice: 'skin-scissors-garden' } } });
+  });
+
   it('turns an AGS 403 into a 502 that points at the missing permission', async () => {
     session = new AgsError(403, 20013, 'insufficient permissions', 'GET /session/...');
     const res = await move('alice', 's-5', { move: 'rock' });
