@@ -531,3 +531,28 @@ Temuan baru selama perombakan:
 - `ags/progression.ts` menganggap `achievedAt` "0001-01-01T00:00:00Z" (waktu nol Go) sebagai tercapai, sehingga "Ten wins" tampil terbuka di 8 dari 10. UI v2 memakai `progress >= goal`; perbaikan di `ags/` menunggu keputusan.
 - Di `ags/lobby.ts`, `refreshTokenRequest` bisa terkirim ke socket yang sedang ditutup server. Ini memunculkan error console "WebSocket is already in CLOSING or CLOSED state".
 - Lobby AGS menendang koneksi lama dengan kode 4041 kalau akun yang sama login di tempat lain. Klien lain yang login sebagai akun uji 1 membuat E2E gagal secara acak pada 18 November.
+
+## 13. Store dan skin per move (ADR 006, 19 November 2026)
+
+Permintaan lanjutan setelah UI v2: lebih banyak kosmetik, dan skin terlihat oleh lawan di kartu hasil.
+
+| Area | Perubahan |
+| --- | --- |
+| Katalog | 9 skin, 3 per move, harga 30 / 50 / 80 RPSC (3 / 5 / 8 kemenangan). Nama, deskripsi, dan harga di AGS; move di `ags-config.ts`; gambar di `components/pixel-art/skins.ts`. |
+| Loadout | tiga slot (Rock, Paper, Scissors) di atas katalog. Menekan slot memfilter katalog ke move itu dan memindahkan fokus ke judul katalog. |
+| Filter | All, Rock, Paper, Scissors, Owned: toggle berlabel tetap dengan `aria-pressed`. |
+| Kartu | sprite 3×, nama tanpa akhiran " skin", tag move dan jenis ("palette swap" atau "new sprite"), harga atau badge owned/equipped, satu aksi sesuai keadaan. Kolom mengikuti lebar konten (`auto-fill`, sekitar 13 rem per kolom). |
+| Pratinjau | modal "How your opponent sees it": skin sebagai move menang, sebagai move kalah (palet ash), dan move tanpa skin. Setelah membeli, modal menawarkan "Equip on <Move>". |
+| Verdict | kedua skin diambil dari hasil wasit (`result.skins`), sehingga kedua layar menggambar hal yang sama. Caption menyebut nama skin lawan. |
+
+Satu tombol `primary` per layar tetap berlaku: tombol Buy di kartu berbentuk secondary, dan tombol primary hanya muncul di dalam modal.
+
+Diukur sebagai akun uji 3 di 1280, 960, 768, 375, dan 320 px pada kedua tema, dengan katalog 9 item yang disimulasikan di browser probe:
+
+- grid mengalir 3, 2, lalu 1 kolom;
+- tidak ada overflow horizontal;
+- tidak ada target sentuh di bawah 44 px;
+- modal pratinjau di 320×568 muat tanpa scroll.
+
+Label "SCISSORS" dalam font pixel tidak muat di slot loadout pada layar ponsel. Lewat container query, labelnya pindah ke font teks di bawah 310 px lebar loadout.
+

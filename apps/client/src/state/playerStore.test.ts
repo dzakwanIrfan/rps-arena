@@ -7,7 +7,7 @@ function deps(overrides: Partial<PlayerDeps> = {}): PlayerDeps {
   return {
     profile: async () => ({ created: false, language: 'en' }),
     wallet: async () => 90,
-    inventory: async () => ({ offer: null, owned: [], equipped: null }),
+    inventory: async () => ({ offers: [], owned: [], loadout: {} }),
     progress: async () => progressWith(3),
     buy: async () => undefined,
     equip: async () => undefined,
@@ -43,6 +43,23 @@ describe('player store: switching accounts', () => {
     await store.setUser('a');
     expect(store.get().wallet).toEqual({ kind: 'error', message: 'Loading your coins failed.' });
     expect(store.get().progress.kind).toBe('ready');
+  });
+});
+
+describe('player store: loadout', () => {
+  it('equips one move and leaves the other moves as they were', async () => {
+    const saved: unknown[] = [];
+    const store = createPlayerStore(
+      deps({
+        inventory: async () => ({ offers: [], owned: [], loadout: { rock: 'skin-rock-gold' } }),
+        equip: async (_userId, loadout) => void saved.push(loadout),
+      }),
+    );
+    await store.setUser('a');
+    await store.equip('scissors', 'skin-scissors-crab');
+    await store.equip('rock', null);
+    expect(saved).toEqual([{ rock: 'skin-rock-gold', scissors: 'skin-scissors-crab' }, { scissors: 'skin-scissors-crab' }]);
+    expect(store.get().inventory).toMatchObject({ kind: 'ready', value: { loadout: { scissors: 'skin-scissors-crab' } } });
   });
 });
 

@@ -349,39 +349,200 @@
   color: var(--ochre-ink);
 }
 
-.item {
+/* Section headings inside the Store card. */
+.store__title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+}
+
+.store__title:focus {
+  outline: none;
+}
+
+.store__title:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
+
+.loadout,
+.catalog {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.loadout__slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A slot is a shortcut to its move's skins; it shows what the opponent will see for that move. */
+.loadout__slot {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 112px;
+  padding: 12px 4px;
+  color: var(--ink);
+  text-align: center;
+  background: var(--sunken);
+  border: 0;
+  box-shadow: var(--frame-ring), 0 calc(var(--frame) * 2) 0 0 var(--edge);
+}
+
+.loadout__slot:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--sunken));
+}
+
+.loadout__slot:active {
+  transform: translateY(var(--frame));
+  box-shadow: var(--frame-ring);
+}
+
+.loadout__slot:focus-visible {
+  outline-offset: 8px;
+}
+
+.loadout__move {
+  font-family: var(--font-ui);
+  font-size: 1rem;
+}
+
+.loadout__name {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Where three slots get too narrow for "SCISSORS" in the pixel font (phones up to about 380 px), the label switches
+   to the text font: pixel type stays at 1 rem or larger (ui-design.md section 3). */
+.loadout {
+  container-type: inline-size;
+}
+
+@container (max-width: 310px) {
+  .loadout__move {
+    font-family: var(--font-text);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+}
+
+.store-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px 20px;
-  padding: 16px;
+  gap: 16px 12px;
+}
+
+/* Columns follow the card's content width (about 13 rem each), not a device list: one on a phone, two or three
+   in the 640 px column, three or four beside the rail. */
+.store-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
   background: var(--raised);
 }
 
-.item__preview {
+/* The equipped card repeats its "equipped" badge with a heavier ink frame, never with hue alone. */
+.skin-card.is-equipped {
+  box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink);
+}
+
+.skin-card__preview {
   display: grid;
   place-items: center;
-  width: 88px;
-  height: 88px;
+  height: 72px;
   background: var(--sunken);
 }
 
-.item__body {
-  display: grid;
-  flex: 1 1 200px;
-  gap: 8px;
-  min-width: 0;
-}
-
-.item__name {
+.skin-card__name {
   margin: 0;
   font-family: var(--font-ui);
 }
 
-.item__price {
+.skin-card__tags,
+.skin-card__price {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin: 0;
+}
+
+.skin-card__desc {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+/* The shortfall and the actions sit at the bottom, so buttons line up across a row of cards. */
+.skin-card__need {
+  margin-top: auto;
+}
+
+.skin-card__actions {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.skin-card__need + .skin-card__actions {
+  margin-top: 0;
+}
+
+.skin-preview {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.skin-preview__title {
+  margin: 0;
+  font-family: var(--font-ui);
+}
+
+/* Three across at every width: the comparison only works side by side. */
+.skin-preview__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.skin-preview__fig {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 4px;
+  text-align: center;
+  background: var(--sunken);
+  box-shadow: var(--frame-ring);
+}
+
+/* The same sage frame the result card uses for a win. */
+.skin-preview__fig--win {
+  box-shadow: 0 -3px 0 0 var(--sage-ink), 0 3px 0 0 var(--sage-ink), -3px 0 0 0 var(--sage-ink), 3px 0 0 0 var(--sage-ink);
+}
+
+.skin-preview__fig figcaption {
+  font-size: 0.875rem;
 }
 
 /* ---- Lobby frames ---- */

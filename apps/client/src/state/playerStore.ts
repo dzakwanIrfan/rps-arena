@@ -2,12 +2,17 @@ import { RPS_WIN_REWARD } from '@rps-arena/shared/rules';
 import type { AchievementDefinition, AchievementView, RankRow, StatValues } from '../ags/progression';
 import type { ProfileSummary } from '../ags/profile';
 import type { SkinOffer } from '../ags/commerce';
+import type { Loadout } from '@rps-arena/shared/skins';
+import type { Move } from '@rps-arena/shared/types';
 import { LOADING, valueOf, type Load } from './load';
 
 export interface Inventory {
-  offer: SkinOffer | null;
+  // The /skins catalog of the published store, already filtered to SKUs the client can draw.
+  offers: SkinOffer[];
+  // SKUs of ACTIVE entitlements.
   owned: string[];
-  equipped: string | null;
+  // One equipped skin per move (ADR 006).
+  loadout: Loadout;
 }
 
 export interface ProgressData {
@@ -39,7 +44,7 @@ export interface PlayerDeps {
   inventory: (userId: string) => Promise<Inventory>;
   progress: (userId: string) => Promise<ProgressData>;
   buy: (userId: string, offer: SkinOffer) => Promise<void>;
-  equip: (userId: string, sku: string | null) => Promise<void>;
+  equip: (userId: string, loadout: Loadout) => Promise<void>;
   describe: (err: unknown, action: string) => string;
   wait: (ms: number) => Promise<void>;
 }
@@ -140,12 +145,16 @@ export function createPlayerStore(deps: PlayerDeps) {
       await Promise.all([load('wallet', deps.wallet, 'Loading your coins', gen), load('inventory', () => deps.inventory(userId), 'Loading the store', gen)]);
     },
 
-    async equip(sku: string | null): Promise<void> {
+    // Puts a skin on one move, or clears that move with null; the other two moves keep their skins.
+    async equip(move: Move, sku: string | null): Promise<void> {
       const userId = state.userId;
       const inventory = valueOf(state.inventory);
       if (!userId || !inventory) return;
-      await deps.equip(userId, sku);
-      set({ inventory: { kind: 'ready', value: { ...inventory, equipped: sku } } });
+      const loadout: Loadout = { ...inventory.loadout };
+      if (sku) loadout[move] = sku;
+      else delete loadout[move];
+      await deps.equip(userId, loadout);
+      set({ inventory: { kind: 'ready', value: { ...inventory, loadout } } });
     },
   };
 }

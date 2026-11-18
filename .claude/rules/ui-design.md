@@ -124,7 +124,21 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 - **Skala:** bilangan bulat saja (1×, 2×, 3×).
 - **State** berupa palette swap lewat kelas CSS, bukan sprite baru:
   - move: idle (palet asli), hover (isi lebih terang), selected (bingkai terracotta), win (bingkai sage + badge), lose (palet ash + badge), draw (bingkai ochre + badge);
-  - skin `skin-rock-gold`: palet ochre pada sprite rock.
+  - skin (ADR 006): satu skin per move, digambar di `components/pixel-art/skins.ts`. Enam skin adalah palette swap, tiga punya sprite sendiri (16×16, tetap 4 peran warna). Semua warnanya material di atas.
+
+    | SKU | Move | Gambar | Kelas palet |
+    | --- | --- | --- | --- |
+    | `skin-rock-gold` | rock | rock, ochre | `px-skin-gold` |
+    | `skin-rock-moss` | rock | rock, sage | `px-skin-moss` |
+    | `skin-rock-geode` | rock | sprite GEODE: tepi sage, rongga sage-shade | `px-skin-geode` |
+    | `skin-paper-map` | paper | paper, ochre-hi | `px-skin-map` |
+    | `skin-paper-leaf` | paper | paper, sage | `px-skin-leaf` |
+    | `skin-paper-plane` | paper | sprite PLANE | `px-skin-plane` |
+    | `skin-scissors-garden` | scissors | scissors, gagang sage | `px-skin-garden` |
+    | `skin-scissors-gold` | scissors | scissors, ochre | `px-skin-gold-scissors` |
+    | `skin-scissors-crab` | scissors | sprite CLAW, terracotta | `px-skin-crab` |
+
+    Skin yang kalah tetap memakai palet ash (`px-lose`). SKU baru masuk lewat `ags-config.ts` (move-nya), `skins.ts` (gambarnya), dan seed di `scripts/ags-setup.mjs` (nama dan harga).
 - **Aksesibilitas:** ikon dekoratif memakai `aria-hidden="true"`. Ikon yang membawa arti punya label teks di sebelahnya, atau `role="img"` + `<title>`.
 - **Relevansi ikon (R-04):**
 
@@ -194,7 +208,7 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 - **Toggle:** label tetap + `aria-pressed` (pola WAI-ARIA APG). Label tidak berubah mengikuti state.
 - **PixelModal:**
   - `<dialog>` + `showModal()`, Escape menutup, fokus kembali ke pemicu;
-  - hanya untuk konfirmasi beli, keluar dari match yang berjalan, dan sign out saat antre atau dalam match.
+  - hanya untuk pratinjau dan konfirmasi beli skin, keluar dari match yang berjalan, dan sign out saat antre atau dalam match.
 - **State data:** setiap tampilan data punya state memuat, kosong, dan error yang menyebut penyebab dan langkah berikutnya (R-27).
 
 ## 8. Copy
@@ -214,8 +228,10 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
   - `createdAt` dan `inviteTimeout` di `SessionView`;
   - `achievementDefinitions()` di `progression.ts`.
 
-  Fungsi, signature, dan pemanggilan SDK yang sudah ada tidak berubah.
-- **Kontrak backend** tidak berubah. `api.ts` hanya membaca body error.
+  Fungsi, signature, dan pemanggilan SDK yang sudah ada tidak berubah, kecuali perubahan skin per move yang dicatat di ADR 006:
+  - `commerce.ts`: `skinOffers()` (katalog `/skins`), `equippedSkinFor(move)`, dan `rememberLoadout()` menggantikan `equippedSkin` dan `rememberEquippedSkin`;
+  - `progression.ts`: record `rps-settings` berbentuk `{ loadout }`; bentuk lama `{ equippedSkin }` dibaca sebagai loadout rock.
+- **Kontrak backend** hanya bertambah secara aditif lewat ADR 006: `MatchResult.skins` (SKU per userId, terisi setelah resolve) dan error `skin_wrong_move`. `api.ts` hanya membaca body error.
 - **Konfigurasi:** nama konfigurasi AGS tetap hanya ada di `packages/shared/src/ags-config.ts`. Besar hadiah diambil dari `RPS_WIN_REWARD` (`packages/shared/src/rules.ts`), bukan ditulis ulang.
 
 ## 10. Kontrak E2E
@@ -233,9 +249,10 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - `#friend-id`, `#dev-username`, `#dev-password`.
 - **Sudah berubah di UI v2** (skripnya ikut diperbarui):
   - "Dark theme: off/on" menjadi "Dark theme" + `aria-pressed`, di layar Account;
-  - "Buy" membuka konfirmasi modal, lalu tombol "Buy · …" di dalam `dialog[open]`;
   - baris "Status" diganti headline `[data-role="match-status"]`;
-  - saldo dibaca dari `[data-balance]` pada wallet, dan SKU skin terpasang dari `data-equipped-sku` pada kartu Store (baris skor menampilkan nama item);
+  - saldo dibaca dari `[data-balance]` pada wallet. Loadout dibaca dari `data-loadout-rock`, `data-loadout-paper`, dan `data-loadout-scissors` pada kartu Store (menggantikan `data-equipped-sku`). Kartu skin: `.skin-card[data-sku][data-move]`, badge "owned" dan "equipped" (huruf kecil), tombol "Buy · N RPSC", toggle "Equip", filter `.store-filter button`;
+  - "Buy" di kartu membuka pratinjau; pembelian lewat tombol "Buy · …" di dalam `dialog[open]`, lalu dialog menawarkan "Equip on <Move>";
+  - kartu verdict: `[data-role="opponent-move"]` membawa `data-skin` (SKU skin lawan dari hasil wasit, atau kosong), dan caption menyebut nama skinnya;
   - "Refresh token now", "Ask the backend who I am", tombol activity, dan "Simulate connection drop (dev only)" ada di layar Log;
   - klik di layar yang tidak aktif didahului helper `openScreen`; sign out lewat `clickSignOut`, yang menerima konfirmasi bila pemain masih antre atau dalam duel.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.

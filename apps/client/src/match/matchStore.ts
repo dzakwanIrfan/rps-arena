@@ -2,7 +2,7 @@ import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { TELEMETRY_EVENTS } from '@rps-arena/shared/telemetry-events';
 import type { MatchStatusResponse, Move } from '@rps-arena/shared/types';
 import { currentAccessToken, getAuthState, subscribeAuth } from '../ags/auth';
-import { equippedSkin } from '../ags/commerce';
+import { equippedSkinFor } from '../ags/commerce';
 import { track } from '../ags/telemetry';
 import { BackendError, fetchMatchStatus, submitMove } from '../api';
 import { describeError, httpStatusOf } from '../ags/errors';
@@ -274,8 +274,8 @@ export const playMove = (move: Move) =>
   run('Sending your move', async () => {
     const current = state.match;
     if (current.phase !== 'in_session' || state.myMove) return;
-    const skin = equippedSkin();
-    // The skin is only named here; the referee checks the entitlement before accepting the move.
+    const skin = equippedSkinFor(move);
+    // The skin is only named here; the referee checks that it fits this move and that the player owns it (ADR 006).
     const status = await submitMove(current.sessionId, skin ? { move, equippedSkin: skin } : { move });
     set({ myMove: move });
     applyStatus(status);

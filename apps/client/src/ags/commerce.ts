@@ -1,12 +1,17 @@
 import { EntitlementApi, ItemApi, OrderApi, WalletApi } from '@accelbyte/sdk-platform';
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
+import { skinMove, type Loadout } from '@rps-arena/shared/skins';
+import type { Move } from '@rps-arena/shared/types';
 import { httpStatusOf } from './errors';
 import { sdk } from './sdk';
 
 export interface SkinOffer {
   itemId: string;
   sku: string;
+  // The move this skin repaints (ags-config.ts); offers for SKUs the client cannot draw are left out.
+  move: Move;
   name: string;
+  description: string;
   price: number;
   discountedPrice: number;
   currencyCode: string;
@@ -33,7 +38,9 @@ export async function skinOffer(): Promise<SkinOffer | null> {
     return {
       itemId: data.itemId,
       sku: AGS_CONFIG.itemSkus.skinRockGold,
+      move: 'rock',
       name: data.name,
+      description: data.description ?? '',
       price,
       discountedPrice: coins.discountedPrice ?? price,
       currencyCode: coins.currencyCode,
@@ -42,6 +49,30 @@ export async function skinOffer(): Promise<SkinOffer | null> {
     if (httpStatusOf(err) === 404) return null;
     throw err;
   }
+}
+
+// AGS: the whole /skins category of the published store in one call (ADR 006). Only items priced in RPSC and known
+// to ags-config.ts are offered: the client draws each skin, so an SKU it cannot draw would be a dead card.
+export async function skinOffers(): Promise<SkinOffer[]> {
+  const { data } = await ItemApi(sdk).getItemsByCriteria({ categoryPath: '/skins', itemType: 'INGAMEITEM', language: 'en', limit: 50 });
+  const offers: SkinOffer[] = [];
+  for (const item of data.data ?? []) {
+    const move = item.sku ? skinMove(item.sku) : null;
+    const coins = (item.regionData ?? []).find((p) => p.currencyCode === AGS_CONFIG.currencies.coin);
+    if (!item.sku || !move || !coins) continue;
+    const price = coins.price ?? 0;
+    offers.push({
+      itemId: item.itemId,
+      sku: item.sku,
+      move,
+      name: item.title || item.name,
+      description: item.description ?? '',
+      price,
+      discountedPrice: coins.discountedPrice ?? price,
+      currencyCode: coins.currencyCode,
+    });
+  }
+  return offers;
 }
 
 // AGS: the order repeats the catalog price; Platform rejects an order whose price does not match its own catalog,
@@ -62,10 +93,11 @@ export async function ownedSkus(userId: string): Promise<string[]> {
   return (data.data ?? []).filter((e) => e.status === 'ACTIVE' && e.sku).map((e) => e.sku as string);
 }
 
-let equipped: string | null = null;
+let loadout: Loadout = {};
 
-// The skin sent with each move; set from the player's rps-settings record.
-export const equippedSkin = (): string | null => equipped;
-export const rememberEquippedSkin = (sku: string | null): void => {
-  equipped = sku;
+// The skin sent with a move, one per move (ADR 006); set from the player's rps-settings record. The referee checks
+// that the skin belongs to that move and that the player owns it.
+export const equippedSkinFor = (move: Move): string | null => loadout[move] ?? null;
+export const rememberLoadout = (next: Loadout): void => {
+  loadout = { ...next };
 };

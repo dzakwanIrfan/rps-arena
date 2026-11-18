@@ -11,15 +11,20 @@ const STEPS = [
   ['Lobby, presence, friends', 'e2e-social.mjs'], // also makes players 1 and 2 friends, which e2e-duel needs
   ['Quick Match, referee, abandoned queue', 'e2e-match.mjs'],
   ['Private Duel through a party', 'e2e-duel.mjs'],
-  ['store, purchase, equip', 'e2e-store.mjs'],
+  ['store, purchase, equip', 'e2e-store.mjs', { tsx: true }],
+  ['opponent sees the skin after the referee decides', 'e2e-skins.mjs', { tsx: true }],
   ['cheat attempts', 'cheat-tests.mjs'],
 ];
 
+// Scripts that import names from packages/shared/src/ags-config.ts run through tsx, like `pnpm ags:setup`.
+const TSX = join(import.meta.dirname, '..', 'apps', 'server', 'node_modules', '.bin', 'tsx');
+
 const results = [];
-for (const [label, file] of STEPS) {
+for (const [label, file, { tsx = false } = {}] of STEPS) {
   console.log(`\n=== ${label} (${file})`);
   const started = Date.now();
-  const { status } = spawnSync(process.execPath, [join(import.meta.dirname, file)], { stdio: 'inherit' });
+  const script = join(import.meta.dirname, file);
+  const { status } = tsx ? spawnSync(TSX, [script], { stdio: 'inherit' }) : spawnSync(process.execPath, [script], { stdio: 'inherit' });
   const outcome = status === 0 ? 'passed' : status === 2 ? 'BLOCKED' : 'FAILED';
   results.push({ label, outcome, seconds: Math.round((Date.now() - started) / 1000) });
   if (outcome === 'FAILED') break;

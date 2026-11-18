@@ -3,6 +3,8 @@ import { PublicPlayerRecordApi } from '@accelbyte/sdk-cloudsave';
 import { LeaderboardDataV3Api } from '@accelbyte/sdk-leaderboard';
 import { UserStatisticApi } from '@accelbyte/sdk-social';
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
+import { skinMove, type Loadout } from '@rps-arena/shared/skins';
+import { MOVES } from '@rps-arena/shared/types';
 import { httpStatusOf } from './errors';
 import { sdk } from './sdk';
 
@@ -23,7 +25,23 @@ export interface AchievementView {
 }
 
 export interface PlayerSettings {
-  equippedSkin: string | null;
+  // One skin per move (ADR 006). A missing move shows the default drawing.
+  loadout: Loadout;
+}
+
+// Reads both shapes of rps-settings: { loadout } and the older { equippedSkin } (a rock skin). An entry whose skin does
+// not belong to its move is dropped, because the referee would refuse it anyway.
+export function settingsFrom(value: unknown): PlayerSettings {
+  const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  const loadout: Loadout = {};
+  const saved = record.loadout && typeof record.loadout === 'object' ? (record.loadout as Record<string, unknown>) : {};
+  for (const move of MOVES) {
+    const sku = saved[move];
+    if (typeof sku === 'string' && skinMove(sku) === move) loadout[move] = sku;
+  }
+  const legacy = record.equippedSkin;
+  if (typeof legacy === 'string' && !loadout.rock && skinMove(legacy) === 'rock') loadout.rock = legacy;
+  return { loadout };
 }
 
 // AGS: read-only for players. The stats are "Set By Server", so only the backend can change them.
@@ -75,10 +93,9 @@ export async function achievementDefinitions(): Promise<AchievementDefinition[]>
 export async function loadSettings(userId: string): Promise<PlayerSettings> {
   try {
     const { data } = await PublicPlayerRecordApi(sdk).getRecord_ByUserId_ByKey(userId, AGS_CONFIG.records.settings);
-    const skin = data.value.equippedSkin;
-    return { equippedSkin: typeof skin === 'string' ? skin : null };
+    return settingsFrom(data.value);
   } catch (err) {
-    if (httpStatusOf(err) === 404) return { equippedSkin: null };
+    if (httpStatusOf(err) === 404) return { loadout: {} };
     throw err;
   }
 }

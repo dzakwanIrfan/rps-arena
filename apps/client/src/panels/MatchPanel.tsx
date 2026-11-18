@@ -32,6 +32,7 @@ import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
 import { headline, nextStepFor, opponentStatus, VERDICT_TEXT, verdictOf } from './arena';
+import { nameForSku } from './store';
 
 const nameOf = (userId: string): string => displayNameOf(userId) ?? `player ${userId.slice(0, 6)}`;
 const shortId = (id: string): string => (id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
@@ -180,7 +181,7 @@ function ActionSlot({ connected }: { connected: boolean }) {
 
 function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
   const { inventory } = usePlayer();
-  const skin = valueOf(inventory)?.equipped ?? null;
+  const loadout = valueOf(inventory)?.loadout ?? {};
   return (
     <div className="moves">
       <div className="moves__grid" role="group" aria-label="Choose your move">
@@ -193,7 +194,7 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
             aria-pressed={myMove === move}
             onClick={() => void playMove(move)}
           >
-            <MoveIcon move={move} skin={skin} scale={3} />
+            <MoveIcon move={move} skin={loadout[move]} scale={3} />
             <span className="move-button__label">{move}</span>
           </button>
         ))}
@@ -204,14 +205,18 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
 }
 
 // The referee's stamp, both moves drawn, and what the match earned: the reward shows as received only after the
-// wallet really grew (state/player.ts), never assumed (R-38).
+// wallet really grew (state/player.ts), never assumed (R-38). Both skins come from the referee's result (ADR 006),
+// so both screens draw the same thing, and nothing about a skin exists before the round is decided.
 function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
   const { reward, updating, progress, inventory } = usePlayer();
   const verdict = verdictOf(result, me);
   const opponentId = Object.keys(result.moves).find((id) => id !== me);
   const mine = result.moves[me];
   const theirs = opponentId ? result.moves[opponentId] : undefined;
-  const skin = valueOf(inventory)?.equipped ?? null;
+  const offers = valueOf(inventory)?.offers ?? [];
+  const mySkin = result.skins?.[me];
+  const theirSkin = opponentId ? result.skins?.[opponentId] : undefined;
+  const skinNote = (sku: string | undefined) => (sku ? ` (${nameForSku(sku, offers)})` : '');
   const stats = valueOf(progress)?.stats;
 
   let earned = stats ? `Wins ${stats.wins} · matches ${stats.matches}` : '';
@@ -228,16 +233,20 @@ function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
       </p>
       <div className="verdict__moves">
         <figure className="verdict__move">
-          {mine ? <MoveIcon move={mine} skin={skin} lose={verdict === 'lose'} scale={3} /> : null}
-          <figcaption>You: {mine ?? 'none'}</figcaption>
+          {mine ? <MoveIcon move={mine} skin={mySkin} lose={verdict === 'lose'} scale={3} /> : null}
+          <figcaption>
+            You: {mine ?? 'none'}
+            {skinNote(mySkin)}
+          </figcaption>
         </figure>
         <span className="verdict__vs" aria-hidden="true">
           VS
         </span>
-        <figure className="verdict__move" data-role="opponent-move">
-          {theirs ? <MoveIcon move={theirs} lose={verdict === 'win'} scale={3} /> : null}
+        <figure className="verdict__move" data-role="opponent-move" data-skin={theirSkin ?? ''}>
+          {theirs ? <MoveIcon move={theirs} skin={theirSkin} lose={verdict === 'win'} scale={3} /> : null}
           <figcaption>
             {opponentId ? nameOf(opponentId) : 'Opponent'}: {theirs ?? 'none'}
+            {skinNote(theirSkin)}
           </figcaption>
         </figure>
       </div>

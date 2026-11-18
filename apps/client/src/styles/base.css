@@ -74,7 +74,8 @@ button:disabled,
     box-shadow: none;
   }
 
-  .move-button.is-selected.is-selected {
+  .move-button.is-selected.is-selected,
+  .skin-card.is-equipped.is-equipped {
     border-color: Highlight;
   }
 }

@@ -59,9 +59,14 @@ run(async () => {
   const foreign = await move(outsider, sessionId, { move: 'rock', userId: p1.userId });
   log(foreign.status === 403 && codeOf(foreign) === 'not_a_member' ? 'OK' : 'FAIL', 'outsider moves in a real session (userId smuggled)', `backend ${foreign.status} ${codeOf(foreign)}`);
 
-  // 4. Player 2 names a skin they never bought.
-  const skin = await move(p2, sessionId, { move: 'paper', equippedSkin: 'skin-rock-gold' });
+  // 4. Player 2 names a skin they never bought (for the right move, so only ownership can stop it).
+  const skin = await move(p2, sessionId, { move: 'rock', equippedSkin: 'skin-rock-gold' });
   log(skin.status === 403 && codeOf(skin) === 'skin_not_owned' ? 'OK' : 'FAIL', 'player 2 uses a skin they do not own', `backend ${skin.status} ${codeOf(skin)}`);
+
+  // 4b. A skin drawn for another move (ADR 006): paper wearing a scissors skin would show the wrong object on the
+  //     opponent's result card. Refused before any entitlement lookup.
+  const wrongMove = await move(p2, sessionId, { move: 'paper', equippedSkin: 'skin-scissors-crab' });
+  log(wrongMove.status === 400 && codeOf(wrongMove) === 'skin_wrong_move' ? 'OK' : 'FAIL', 'player 2 sends paper with a scissors skin', `backend ${wrongMove.status} ${codeOf(wrongMove)}`);
 
   // 2. Player 1 moves, then tries to change their mind.
   const first = await move(p1, sessionId, { move: 'rock' });
@@ -81,8 +86,9 @@ run(async () => {
   const server = await serverToken();
   const seen = await request('GET', `${ags}/cloudsave/v1/admin/namespaces/${ns}/users/${p2.userId}/adminrecords/rps-integrity`, { headers: bearer(server.accessToken) });
   const recorded = Number(seen.data?.value?.rejected?.skin_not_owned ?? 0) > 0;
+  const recordedWrongMove = Number(seen.data?.value?.rejected?.skin_wrong_move ?? 0) > 0;
   const hidden = await request('GET', `${ags}/cloudsave/v1/namespaces/${ns}/users/${p2.userId}/records/rps-integrity`, { headers: bearer(p2.token) });
-  log(recorded && hidden.status === 404 ? 'OK' : 'FAIL', 'refused skin is recorded in rps-integrity, hidden from the player', `server sees skin_not_owned: ${recorded} · player read ${hidden.status}`);
+  log(recorded && recordedWrongMove && hidden.status === 404 ? 'OK' : 'FAIL', 'refused skins are recorded in rps-integrity, hidden from the player', `server sees skin_not_owned: ${recorded}, skin_wrong_move: ${recordedWrongMove} · player read ${hidden.status}`);
 
   // 3. Raise rps-wins with the player's own token.
   const stat = await request('PUT', `${ags}/social/v2/public/namespaces/${ns}/users/${p1.userId}/statitems/value/bulk`, {

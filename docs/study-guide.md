@@ -285,7 +285,7 @@ Tulis ulang `ownsActiveSkin` sampai tesnya hijau: entitlement milik user lain, s
 
 **Cek sendiri**
 
-Setelah checklist Phase 6: `node scripts/e2e-store.mjs`, menangkan satu match, lalu lihat saldo naik 10. Coba juga kirim move dengan `equippedSkin: "skin-rock-gold"` dari akun yang belum membelinya; jawaban yang benar adalah 403 `skin_not_owned`.
+Setelah checklist Phase 6: `apps/server/node_modules/.bin/tsx scripts/e2e-store.mjs`, menangkan satu match, lalu lihat saldo naik 10. Coba juga kirim move `rock` dengan `equippedSkin: "skin-rock-gold"` dari akun yang belum membelinya; jawaban yang benar adalah 403 `skin_not_owned`. Skin untuk move lain (misalnya `paper` dengan skin rock) ditolak lebih dulu dengan 400 `skin_wrong_move` (ADR 006).
 
 **Teach-back**
 

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { buySkin, coinBalance, ownedSkus, rememberEquippedSkin, skinOffer } from '../ags/commerce';
+import { buySkin, coinBalance, ownedSkus, rememberLoadout, skinOffers } from '../ags/commerce';
 import { getAuthState, subscribeAuth } from '../ags/auth';
 import { describeError } from '../ags/errors';
 import { loadOrCreateProfile } from '../ags/profile';
@@ -15,10 +15,10 @@ export const player = createPlayerStore({
   profile: loadOrCreateProfile,
   wallet: coinBalance,
   async inventory(userId) {
-    const [offer, owned, settings] = await Promise.all([skinOffer(), ownedSkus(userId), loadSettings(userId)]);
-    // The move request names this skin; the referee checks the entitlement (SECURITY: the server decides).
-    rememberEquippedSkin(settings.equippedSkin);
-    return { offer, owned, equipped: settings.equippedSkin };
+    const [offers, owned, settings] = await Promise.all([skinOffers(), ownedSkus(userId), loadSettings(userId)]);
+    // Each move request names the skin for that move; the referee checks it (SECURITY: the server decides).
+    rememberLoadout(settings.loadout);
+    return { offers, owned, loadout: settings.loadout };
   },
   async progress(userId) {
     const [stats, top, rank, achievements, definitions] = await Promise.all([
@@ -32,9 +32,9 @@ export const player = createPlayerStore({
     return { stats, top, rank, achievements, definitions };
   },
   buy: async (userId, offer) => buySkin(userId, offer),
-  async equip(userId, sku) {
-    await saveSettings(userId, { equippedSkin: sku });
-    rememberEquippedSkin(sku);
+  async equip(userId, loadout) {
+    await saveSettings(userId, { loadout });
+    rememberLoadout(loadout);
   },
   describe: describeError,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
