@@ -287,3 +287,29 @@ Setelah checklist Phase 6: `node scripts/e2e-store.mjs`, menangkan satu match, l
 1. Kenapa client boleh membuat order sendiri, tetapi tidak boleh mengkredit wallet sendiri?
 2. Apa yang terjadi pada saldo kalau backend restart di tengah `afterMatch`? Dibayar dua kali, nol kali, atau tepat sekali?
 3. Kenapa skin dicek setiap move, padahal pemain jarang berganti skin?
+
+## Phase 8: Uji curang
+
+Jalankan `node scripts/cheat-tests.mjs` (butuh `pnpm dev`). Semua percobaan memakai test user 1 di namespace sandbox. Yang dicetak hanya kode status dan kode error AGS.
+
+| # | Percobaan | Hasil 2026-11-18 | Yang menghentikannya |
+| --- | --- | --- | --- |
+| 1 | Move ke session orang lain, dengan `userId` selundupan | BLOCKED: backend 502 `ags_forbidden` (`rps-backend` belum boleh membaca session). Di tes HTTP: 403 `not_a_member`, `userId` di body diabaikan | Backend mengecek keanggotaan ke Session; identitas hanya dari `sub` |
+| 2 | Move ganda / move `lizard` | `lizard` 400 (live). Move ganda 409 `move_already_submitted`, juga saat dikirim bersamaan (tes) | JSON schema Fastify; wasit menyimpan satu move per pemain |
+| 3 | Naikkan `rps-wins` dengan token pemain | BLOCKED: ditolak, tetapi karena stat belum ada (`12241`) | Seharusnya: stat bertanda "Set By Server" |
+| 4 | Pakai skin yang tidak dimiliki | Tes unit: 403 `skin_not_owned` dan tercatat di `rps-integrity`. Live BLOCKED (butuh match) | Backend membaca entitlement dengan token server |
+| 5 | Order dengan harga 1 RPSC | BLOCKED: item belum ada di published store (`30142`) | Seharusnya: Platform mencocokkan harga dengan katalog |
+| 6 | Token yang sudah di-revoke | AGS menolak (401) setelah 0,3 sampai 1,7 detik. Backend tetap menerima (200) sampai `exp` | AGS: revocation list. Backend: hanya signature JWKS lokal |
+| 7 | Tutup tab saat antre | BLOCKED: pool `rps-quick` belum ada | `VERIFY`: apakah Matchmaking menghapus ticket saat Lobby putus |
+| + | Kredit wallet sendiri lewat endpoint admin | 403 `20013` | Token pemain tidak punya permission admin |
+
+**Yang benar-benar terjadi saat diuji**
+
+- Revocation di AGS bersifat eventual. Satu kali, access token yang baru di-revoke masih diterima `/iam/v3/public/users/me`. Pengukuran berikutnya: 401 dalam 0,3 sampai 1,7 detik. Refresh token yang di-revoke masih bisa dipakai kalau dicoba seketika, dan sudah ditolak (400) setelah 20 detik. Karena itu skrip menunggu sampai 15 detik sebelum menyatakan gagal.
+- Me-revoke access token saja tidak mengakhiri sesi: refresh token-nya tetap bisa mencetak access token baru. Logout di `auth.ts` me-revoke refresh token lebih dulu, baru access token.
+
+**Pertanyaan lanjutan (untuk jurnalmu, jawab sendiri)**
+
+1. Backend menerima token yang sudah di-revoke sampai `exp`. Aksi mana di RPS Arena yang cukup sensitif untuk validasi remote, dan berapa biaya latensinya per move?
+2. Dari tujuh percobaan, mana yang dihentikan oleh kode kita, dan mana yang dihentikan oleh konfigurasi AGS? Apa yang terjadi kalau konfigurasi itu salah klik?
+3. Uji 3 dan 5 BLOCKED. Kenapa "ditolak" belum cukup sebagai bukti, dan bukti apa yang kamu cari setelah checklist Portal selesai?

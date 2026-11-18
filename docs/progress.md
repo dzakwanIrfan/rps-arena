@@ -12,7 +12,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 | 5 | Progression | IN PROGRESS | Backend: `statUpdatesFor` + satu bulk increment, idempotent per sessionId (memori + `rps-history` di Cloud Save, `set_by` SERVER), penolakan move tercatat di admin record `rps-integrity`; 39 tes server. Client: panel Progress. Live: AGS `errorCode 12243` (stat belum ada); uji curang stat dengan token pemain ditolak tetapi karena stat belum ada (`12241`), jadi belum membuktikan "Set By Server" |
 | 6 | Ekonomi | IN PROGRESS | Backend: kredit `RPSC` ke pemenang hanya untuk match yang baru dihitung (idempotensi ikut stat), skin di move dicek ke entitlement AGS (403 `skin_not_owned`, tercatat di `rps-integrity`); 48 tes server. Client: panel Store (saldo, item, beli lewat order, equip di `rps-settings`). Live: `e2e-store.mjs` membaca wallet (0) dan settings dengan token pemain; item BLOCKED karena `skin-rock-gold` belum ada di published store |
 | 7 | Stretch: Extend, chat, AMS | DONE | Sesuai pilihan "ADR saja": ADR 003 (alur klaim DS AMS dan pemetaan wasit DS-lite) dan ADR 004 (wasit ke Extend Service Extension dengan store dokumen untuk resolve sekali); fakta AMS dan Extend dari referensi skill AccelByte, sisanya ditandai `VERIFY`. Tidak ada template Extend yang di-clone dan tidak ada fleet yang dibuat |
-| 8 | Uji curang & refleksi | TODO | |
+| 8 | Uji curang & refleksi | IN PROGRESS | `scripts/cheat-tests.mjs`: 3 OK (move `lizard` 400, kredit wallet sendiri 403 `20013`, token di-revoke ditolak AGS dalam ≤ 1,7 detik), 1 NOTE (backend menerima token yang di-revoke sampai `exp`), 3 BLOCKED oleh konfigurasi (session, stat, store); hasil per skenario di `docs/study-guide.md`. Refleksi di `docs/journal.md` menunggu user |
 
 ## Permission `rps-backend` yang ditambahkan
 
@@ -28,7 +28,8 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 - Phase 1: redirect URI `rps-web` belum persis `http://localhost:5173/callback`, jadi E2E PKCE (`node scripts/e2e-login.mjs --flow pkce`) belum dijalankan.
 - Phase 1: login password khusus dev (cut-line, ADR 001); grant ini tidak ada di OAuth 2.1 dan tidak ikut build produksi.
 - Phase 1: override expiry token `rps-web` 300 detik belum dipasang, jadi refresh proaktif (48 menit pada token 60 menit) belum teramati; jalurnya sama dengan tombol "Refresh token now" yang sudah teruji. Jalur refresh reaktif (401) belum dipicu.
-- Phase 1: backend memverifikasi JWT secara lokal (JWKS), sehingga token yang di-revoke tetap diterima sampai kedaluwarsa; diuji di Phase 8.
+- Phase 1: backend memverifikasi JWT secara lokal (JWKS), sehingga token yang di-revoke tetap diterima sampai kedaluwarsa. Terbukti di Phase 8 (backend 200, AGS 401). Mitigasi yang belum dipasang: access token lebih pendek, atau validasi remote untuk aksi sensitif.
+- Phase 8: revocation AGS bersifat eventual (≤ 1,7 detik untuk access token; refresh token sempat masih bisa dipakai seketika setelah revoke).
 - Phase 1: SDK menyimpan device ID dan kunci refresh (bukan token) di localStorage.
 - Phase 2: `@accelbyte/sdk-lobby` 5.2.9 tidak cocok dengan protokol live (nama field, list, REST friends), sehingga client mem-parse frame mentah dan resync lewat WebSocket (ADR 002). Uji ulang saat SDK diperbarui.
 - Phase 2: urutan kode availability 2 sampai 4 (`busy`, `invisible`, `away`) masih `VERIFY`; client hanya mengirim 1 (online).
