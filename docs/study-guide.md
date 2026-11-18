@@ -100,3 +100,49 @@ Tulis ulang `parseLobbyMessage` (dan `parseList`) sampai `pnpm --filter @rps-are
 1. Kenapa Lobby menjadi "bus notifikasi" untuk Session dan Matchmaking, bukan REST polling?
 2. Apa yang salah kalau setelah reconnect client hanya mengandalkan notifikasi baru tanpa resync?
 3. Kenapa backoff memakai jitter, bukan jeda tetap?
+
+## Phase 3: Party, matchmaking, game session
+
+```text
+Layanan AGS : Session (party, game session), Matchmaking v2 (ticket, pool, ruleset), Lobby (notifikasi)
+Alur        : Client -> Matchmaking: ticket (pool rps-quick) -> ruleset rps-1v1 memasangkan dua pemain
+              -> Session membuat game session dari template rps-duel (Auto Join) -> messageNotif lewat Lobby
+              -> client membaca ulang tiket dan session miliknya -> in_session
+Zona & token: client saja (token pemain); backend masuk di Phase 4
+Jebakan     : 1) party 2 orang tidak muat di ruleset 1v1  2) urutan "match found" dan "session invite" tidak dijamin
+              3) tiket yatim membuat pemain tersangkut di antrean
+```
+
+**Peta file**
+
+1. `apps/client/src/match/matchMachine.ts` dan tesnya: state UI `idle → queueing → matched → in_session → resolved`.
+2. `apps/client/src/ags/matchmaking.ts`: buat, cek, dan batalkan tiket, termasuk batal `keepalive` saat tab ditutup.
+3. `apps/client/src/ags/session.ts`: party (create, invite, join, reject, leave, kick) dan game session (get, join, leave, Private Duel).
+4. `apps/client/src/match/matchStore.ts`: alurnya; notifikasi memicu baca ulang, polling 3 detik sebagai cadangan.
+5. `apps/client/src/panels/MatchPanel.tsx`.
+6. `scripts/e2e-match.mjs`: membatalkan tiket, lalu dua pemain Quick Match ke session yang sama. Exit 2 berarti terblokir konfigurasi.
+
+**Keputusan penting**
+
+- Notifikasi hanya dianggap sinyal "ada yang berubah". Client lalu membaca ulang tiket, party, dan session dari AGS, sehingga notifikasi duplikat, terlambat, atau tertukar urutannya tidak membuat state salah.
+- Body request hanya berisi `configurationName`; sisanya diisi session template. Tipe SDK mewajibkan semua field, tetapi SDK hanya memvalidasi respons.
+- Aktivitas presence mengikuti fase match (`queue`, `match`, `menu`), jadi teman melihat statusmu tanpa kode tambahan.
+
+**Jebakan yang benar-benar terjadi**
+
+- Halaman dokumentasi "Notification Events" berisi nama event backend (`MatchFoundEvent`, `GameSessionInvitedEvent`), bukan string topik Lobby. Topik aslinya akan terlihat di panel Lobby log sebagai `notification <topic>`.
+- AGS menjawab dengan pesan yang jelas (`errorCode 520003 ... match pool with name rps-quick`), dan pesan itu sekarang ditampilkan di UI.
+
+**Giliranmu (latihan)**
+
+Tulis ulang `nextMatchState`. Tesnya mencakup urutan terbalik (join sebelum match found), event ganda, dan hasil untuk session lain.
+
+**Cek sendiri**
+
+Kerjakan bagian Phase 3 di `docs/admin-portal-checklist.md`, lalu jalankan `node scripts/e2e-match.mjs` dan amati notifikasinya di panel Lobby log.
+
+**Teach-back**
+
+1. Party dan game session sama-sama "session". Apa yang membedakan perilakunya?
+2. Apa yang terjadi bila client lupa membatalkan tiket saat pemain menutup tab?
+3. Kenapa membaca ulang AGS setelah notifikasi lebih aman daripada memakai isi payload notifikasi?

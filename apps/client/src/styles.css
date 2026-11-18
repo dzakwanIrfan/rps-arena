@@ -297,6 +297,25 @@ button:disabled,
   font-size: 0.875rem;
 }
 
+/* The Match panel is the one focal point (docs/DESIGN.md): more room and a larger title than the support panels. */
+.panel-focus {
+  padding: 20px 24px 24px;
+}
+
+.panel-focus h2 {
+  font-size: 1.25rem;
+}
+
+.field select {
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--control);
+  border-radius: 4px;
+}
+
 .segmented {
   display: flex;
   flex-wrap: wrap;

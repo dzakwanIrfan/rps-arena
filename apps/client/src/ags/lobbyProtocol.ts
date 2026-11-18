@@ -51,7 +51,9 @@ export function summarizeForLog(fields: Record<string, unknown>): string {
     .filter(([key]) => key !== 'type' && key !== 'id')
     .map(([key, value]) => {
       if (SENSITIVE_KEY.test(key)) return `${key}=<redacted>`;
-      const shown = Array.isArray(value) ? `[${value.join(',')}]` : String(value);
+      let shown = String(value);
+      if (Array.isArray(value)) shown = `[${value.join(',')}]`;
+      else if (value && typeof value === 'object') shown = JSON.stringify(value);
       return `${key}=${shown.length > 60 ? `${shown.slice(0, 57)}...` : shown}`;
     })
     .join(' ');

@@ -1,0 +1,73 @@
+import {
+  GameSessionApi,
+  PartyApi,
+  type CreateGameSessionRequest,
+  type CreatePartyRequest,
+  type GameSessionResponse,
+  type PartySessionResponse,
+  type SessionInviteRequest,
+} from '@accelbyte/sdk-session';
+import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
+import { sdk } from './sdk';
+
+export interface SessionView {
+  id: string;
+  template: string;
+  leaderId: string;
+  members: { userId: string; status: string }[];
+}
+
+// AGS: members stay in the list after they leave; only these statuses mean "in the session now". VERIFY: status names.
+const ACTIVE_STATUSES = new Set(['JOINED', 'CONNECTED']);
+
+export const isActiveStatus = (status: string): boolean => ACTIVE_STATUSES.has(status);
+
+export const isActiveMember = (session: SessionView, userId: string): boolean =>
+  session.members.some((m) => m.userId === userId && isActiveStatus(m.status));
+
+const view = (s: GameSessionResponse | PartySessionResponse): SessionView => ({
+  id: s.id,
+  template: s.configuration.name,
+  leaderId: s.leaderID,
+  members: s.members.map((m) => ({ userId: m.id, status: m.status })),
+});
+
+// AGS: the session template fills every field we omit. The SDK type marks those fields required, the API does not,
+// and the SDK validates only responses, so the minimal body is sent as-is.
+const minimal = <T>(body: Partial<T>): T => body as T;
+const invite = (userId: string) => minimal<SessionInviteRequest>({ userID: userId });
+
+// Party: a session of type None that groups friends before they queue or start a Private Duel.
+export async function createParty(): Promise<SessionView> {
+  return view((await PartyApi(sdk).createParty(minimal<CreatePartyRequest>({ configurationName: AGS_CONFIG.sessionTemplates.party }))).data);
+}
+
+// Parties this player is in (JOINED) or invited to (INVITED). VERIFY: the status filter values.
+export async function myParties(status: 'JOINED' | 'INVITED'): Promise<SessionView[]> {
+  const { data } = await PartyApi(sdk).getUsersMeParties({ status });
+  return data.data.map(view);
+}
+
+export const inviteToParty = (partyId: string, userId: string) => PartyApi(sdk).createInvite_ByPartyId(partyId, invite(userId));
+export const joinParty = async (partyId: string) => view((await PartyApi(sdk).createUserMeJoin_ByPartyId(partyId)).data);
+export const rejectParty = (partyId: string) => PartyApi(sdk).deleteUserMeReject_ByPartyId(partyId);
+export const leaveParty = (partyId: string) => PartyApi(sdk).deleteUserMeLeave_ByPartyId(partyId);
+export const kickFromParty = (partyId: string, userId: string) => PartyApi(sdk).deleteKick_ByPartyId_ByUserId(partyId, userId);
+
+// Game session: where the duel happens. Created by matchmaking (Quick Match) or by a party leader (Private Duel).
+export const getGameSession = async (sessionId: string) => view((await GameSessionApi(sdk).getGamesession_BySessionId(sessionId)).data);
+export const joinGameSession = async (sessionId: string) => view((await GameSessionApi(sdk).createJoin_BySessionId(sessionId)).data);
+export const leaveGameSession = (sessionId: string) => GameSessionApi(sdk).deleteLeave_BySessionId(sessionId);
+export const rejectGameSession = (sessionId: string) => GameSessionApi(sdk).deleteReject_BySessionId(sessionId);
+
+export async function myDuels(status: 'JOINED' | 'INVITED'): Promise<SessionView[]> {
+  const { data } = await GameSessionApi(sdk).getUsersMeGamesessions({ status });
+  return data.data.map(view).filter((s) => s.template === AGS_CONFIG.sessionTemplates.duel);
+}
+
+export async function createPrivateDuel(inviteUserIds: string[]): Promise<SessionView> {
+  const api = GameSessionApi(sdk);
+  const session = view((await api.createGamesession(minimal<CreateGameSessionRequest>({ configurationName: AGS_CONFIG.sessionTemplates.duel }))).data);
+  for (const userId of inviteUserIds) await api.createInvite_BySessionId(session.id, invite(userId));
+  return session;
+}

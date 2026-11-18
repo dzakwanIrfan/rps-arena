@@ -5,6 +5,7 @@ import {
   activityOf,
   availabilityLabel,
   backoffDelayMs,
+  decodeNotificationPayload,
   parseLobbyMessage,
   presenceFromStatus,
   serializeLobbyMessage,
@@ -266,6 +267,28 @@ onLobbyMessage('acceptFriendsNotif', (m) => void addFriend(text(m, 'friendId')))
 onLobbyMessage('rejectFriendsNotif', (m) => update({ outgoing: without(state.outgoing, text(m, 'userId')) }));
 onLobbyMessage('cancelFriendsNotif', (m) => update({ incoming: without(state.incoming, text(m, 'userId')) }));
 onLobbyMessage('unfriendNotif', (m) => update({ friends: without(state.friends, text(m, 'friendId')) }));
+type NotificationHandler = (topic: string, payload: unknown) => void;
+const notificationHandlers = new Set<NotificationHandler>();
+
+// AGS: Session and Matchmaking deliver their events through Lobby as messageNotif frames (a topic plus a base64 JSON
+// payload). The payload is decoded here, once, and every subscriber receives the decoded value.
+export function onNotification(handler: NotificationHandler): () => void {
+  notificationHandlers.add(handler);
+  return () => notificationHandlers.delete(handler);
+}
+
+onLobbyMessage('messageNotif', (m) => {
+  const topic = text(m, 'topic');
+  let payload: unknown = text(m, 'payload');
+  try {
+    payload = decodeNotificationPayload(text(m, 'payload'));
+  } catch {
+    // not base64 JSON (a freeform text notification): pass the raw string on
+  }
+  log('in', `notification ${topic}`, payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>) : { payload });
+  for (const handler of notificationHandlers) handler(topic, payload);
+});
+
 onLobbyMessage('errorNotif', (m) => update({ error: `Lobby error: ${text(m, 'message')}` }));
 onLobbyMessage('shutdownNotif', (m) => update({ error: `Lobby is shutting down: ${text(m, 'message')}` }));
 
