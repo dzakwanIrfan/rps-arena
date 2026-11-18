@@ -4,8 +4,10 @@ import type { SessionMembers } from '../ags/agsClient.js';
 import { buildApp } from '../app.js';
 import { createMatchService } from '../services/match.js';
 import { createTestSigner, type TestSigner } from '../testing/jwt.js';
+import { fakeRevocations } from '../testing/revocation.js';
 
 const NAMESPACE = 'test-namespace';
+const revocation = fakeRevocations();
 let signer: TestSigner;
 let session: SessionMembers | AgsError;
 let app: ReturnType<typeof buildApp>;
@@ -21,7 +23,7 @@ beforeAll(async () => {
     },
     onResolved: () => undefined,
   });
-  app = buildApp({ logger: false }, { getKey: signer.getKey, namespace: NAMESPACE, matches });
+  app = buildApp({ logger: false }, { getKey: signer.getKey, namespace: NAMESPACE, revocation, matches });
 });
 afterAll(() => app.close());
 

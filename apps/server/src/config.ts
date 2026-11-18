@@ -4,6 +4,8 @@ export interface ServerConfig {
   clientId: string;
   clientSecret: string;
   port: number;
+  // How often the IAM revocation list is refetched; the longest a revoked token can still be accepted.
+  revocationRefreshMs: number;
 }
 
 const REQUIRED = ['AB_BASE_URL', 'AB_NAMESPACE', 'AB_BACKEND_CLIENT_ID', 'AB_BACKEND_CLIENT_SECRET'] as const;
@@ -20,5 +22,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     clientSecret: value('AB_BACKEND_CLIENT_SECRET'),
     // `||` rather than `??`: an empty or invalid PORT must fall back to 3001, not to Fastify's random port 0.
     port: Number(value('PORT')) || 3001,
+    revocationRefreshMs: (Number(value('AB_REVOCATION_REFRESH_SECONDS')) || 30) * 1000,
   };
 }

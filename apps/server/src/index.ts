@@ -3,6 +3,7 @@ import { TELEMETRY_EVENTS, TELEMETRY_SCHEMA_VERSION, type MatchResolvedPayload }
 import type { MatchResult } from '@rps-arena/shared/types';
 import { createAgsClient } from './ags/agsClient.js';
 import { createAgsFetch } from './ags/agsFetch.js';
+import { createRevocationList } from './ags/revocationList.js';
 import { createServerTokenSource } from './ags/serverToken.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -15,6 +16,11 @@ const config = loadConfig();
 const serverToken = createServerTokenSource(config);
 const ags = createAgsClient(createAgsFetch(config, serverToken), config.namespace);
 const progression = createProgression(ags);
+// SECURITY: revoked player tokens are refused within one refresh interval (ADR 005).
+const revocation = createRevocationList(config, {
+  refreshMs: config.revocationRefreshMs,
+  onRefreshError: (err) => app.log.warn({ err }, 'revocation list refresh failed; keeping the last good list'),
+});
 const economy = createEconomy(ags);
 
 // Side effects after the referee decides. Each one is best-effort: a failed notification never undoes a result.
@@ -43,6 +49,7 @@ const app = buildApp(
   {
     getKey: remoteJwks(config.baseUrl),
     namespace: config.namespace,
+    revocation,
     matches: createMatchService({
       ags,
       onResolved: afterMatch,
@@ -54,6 +61,13 @@ const app = buildApp(
 
 // AB_NAMESPACE is not a secret; logging it proves `--env-file` loaded the repo-root env file.
 app.log.info({ namespace: config.namespace }, 'AGS namespace from env');
+
+// Load the first revocation list before serving; until then the auth hook answers 503 (fail closed).
+await revocation.refresh().then(
+  () => app.log.info('revocation list loaded'),
+  (err: unknown) => app.log.warn({ err }, 'revocation list unavailable at startup; retrying every refresh interval'),
+);
+revocation.start();
 
 try {
   // SECURITY: loopback only, so other machines on the network cannot reach the dev backend.

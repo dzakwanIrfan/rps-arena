@@ -1,7 +1,7 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { JWTVerifyGetKey } from 'jose';
 import { handleError } from './errors.js';
-import { registerAuth } from './plugins/auth.js';
+import { registerAuth, type RevocationCheck } from './plugins/auth.js';
 import { healthRoutes } from './routes/health.js';
 import { matchRoutes } from './routes/matches.js';
 import { meRoutes } from './routes/me.js';
@@ -10,6 +10,7 @@ import type { MatchService } from './services/match.js';
 export interface AppDeps {
   getKey: JWTVerifyGetKey;
   namespace: string;
+  revocation: RevocationCheck;
   matches: MatchService;
 }
 
@@ -19,7 +20,7 @@ export function buildApp(options: FastifyServerOptions, deps: AppDeps) {
   app.register(healthRoutes);
   // SECURITY: Fastify encapsulation keeps the auth hook inside this scope; /health above stays public.
   app.register(async (scope) => {
-    registerAuth(scope, deps.getKey, deps.namespace);
+    registerAuth(scope, { getKey: deps.getKey, namespace: deps.namespace, revocation: deps.revocation });
     scope.setErrorHandler(handleError);
     await scope.register(meRoutes);
     await scope.register(matchRoutes(deps.matches));

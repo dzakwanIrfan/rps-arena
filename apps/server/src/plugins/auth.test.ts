@@ -1,17 +1,24 @@
 import { SignJWT } from 'jose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { createMatchService } from '../services/match.js';
 import { createTestSigner, type TestSigner } from '../testing/jwt.js';
+import type { RevocationCheck } from './auth.js';
 
 const NAMESPACE = 'test-namespace';
+// Mutable per test: what the IAM revocation list currently says.
+const revokedState = { ready: true, tokens: new Set<string>(), users: new Set<string>() };
+const revocation: RevocationCheck = {
+  isReady: () => revokedState.ready,
+  revokedReason: (token, { sub }) => (revokedState.users.has(sub) ? 'user' : revokedState.tokens.has(token) ? 'token' : null),
+};
 let app: ReturnType<typeof buildApp>;
 let signer: TestSigner;
 
 beforeAll(async () => {
   signer = await createTestSigner();
   const matches = createMatchService({ ags: { getGameSession: async () => ({ template: 'rps-duel', members: [] }) }, onResolved: () => undefined });
-  app = buildApp({ logger: false }, { getKey: signer.getKey, namespace: NAMESPACE, matches });
+  app = buildApp({ logger: false }, { getKey: signer.getKey, namespace: NAMESPACE, revocation, matches });
 });
 afterAll(() => app.close());
 
@@ -65,5 +72,40 @@ describe('auth plugin on GET /me', () => {
 
   it('keeps /health public', async () => {
     expect((await app.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200);
+  });
+});
+
+describe('auth plugin and the IAM revocation list', () => {
+  afterEach(() => {
+    revokedState.ready = true;
+    revokedState.tokens.clear();
+    revokedState.users.clear();
+  });
+
+  it('rejects a revoked token with 401 token_revoked', async () => {
+    const token = await signer.sign({ sub: 'player-1', namespace: NAMESPACE });
+    revokedState.tokens.add(token);
+    const res = await getMe(`Bearer ${token}`);
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: 'token_revoked' });
+  });
+
+  it('rejects every token of a revoked user', async () => {
+    revokedState.users.add('player-1');
+    const token = await signer.sign({ sub: 'player-1', namespace: NAMESPACE });
+    expect((await getMe(`Bearer ${token}`)).json()).toEqual({ error: 'token_revoked' });
+  });
+
+  it('fails closed with 503 before the first revocation list has loaded', async () => {
+    revokedState.ready = false;
+    const token = await signer.sign({ sub: 'player-1', namespace: NAMESPACE });
+    const res = await getMe(`Bearer ${token}`);
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: 'auth_unavailable' });
+  });
+
+  it('still answers 401 (not 503) for a forged token while the list is loading', async () => {
+    revokedState.ready = false;
+    expect((await getMe('Bearer invalid')).statusCode).toBe(401);
   });
 });

@@ -1,6 +1,7 @@
 import { refreshAtMs } from '@rps-arena/shared/token-timing';
 import type { ServerConfig } from '../config.js';
 import { AgsError, toAgsError } from './agsError.js';
+import { basicAuthHeader } from './clientAuth.js';
 
 export interface ServerTokenSource {
   getToken(): Promise<string>;
@@ -31,8 +32,7 @@ export function createServerTokenSource(
     const res = await fetchImpl(`${config.baseUrl}${TOKEN_ENDPOINT}`, {
       method: 'POST',
       headers: {
-        // SECURITY: the client secret exists only inside this Basic auth header and is never logged.
-        Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64')}`,
+        Authorization: basicAuthHeader(config),
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({ grant_type: 'client_credentials' }),

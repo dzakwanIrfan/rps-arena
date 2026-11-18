@@ -44,14 +44,14 @@ run(async () => {
     tickets.push({ p, id: t.data.matchTicketID });
   }
   let sessionId = null;
-  for (let i = 0; i < 30 && !sessionId; i++) {
+  for (let i = 0; i < 45 && !sessionId; i++) {
     await wait(2_000);
     const t = await request('GET', `${mm}/${tickets[0].id}`, { headers: bearer(p1.token) });
     if (t.data?.matchFound && t.data.sessionID) sessionId = t.data.sessionID;
   }
   if (!sessionId) {
     for (const t of tickets) await request('DELETE', `${mm}/${t.id}`, { headers: bearer(t.p.token) });
-    throw new ScriptError('no match within 60 s');
+    throw new ScriptError('no match within 90 s (same limit as e2e-match.mjs)');
   }
   console.log(`[INFO] players 1 and 2 matched into session ${sessionId.slice(0, 8)}…\n`);
 
@@ -125,8 +125,22 @@ run(async () => {
     await wait(1_000);
   }
   log(agsStatus === 401 ? 'OK' : 'FAIL', 'revoked token at AGS', `AGS ${agsStatus} after ${((Date.now() - revokedAt) / 1000).toFixed(1)} s`);
-  const backendAfter = await request('GET', `${BACKEND}/me`, { headers: bearer(p1.token) });
-  log(backendAfter.status === 200 ? 'NOTE' : 'OK', 'revoked token at the backend', `backend ${backendAfter.status}${backendAfter.status === 200 ? ' (JWKS check is local, so revocation is not seen until exp)' : ''}`);
+  // The backend learns about revocations from IAM's revocation list, refreshed every 30 s (ADR 005).
+  let backendAfter = null;
+  while (Date.now() - revokedAt < 45_000) {
+    backendAfter = await request('GET', `${BACKEND}/me`, { headers: bearer(p1.token) });
+    if (backendAfter.status === 401) break;
+    await wait(2_000);
+  }
+  log(
+    backendAfter?.status === 401 && codeOf(backendAfter) === 'token_revoked' ? 'OK' : 'FAIL',
+    'revoked token at the backend',
+    `backend ${backendAfter?.status} ${codeOf(backendAfter ?? {})} after ${((Date.now() - revokedAt) / 1000).toFixed(1)} s`,
+  );
+  // Bloom filters can report false positives; a fresh, unrevoked token must still pass.
+  const fresh = await player(1);
+  const freshMe = await request('GET', `${BACKEND}/me`, { headers: bearer(fresh.token) });
+  log(freshMe.status === 200 ? 'OK' : 'FAIL', 'a fresh token is not mistaken for a revoked one', `backend ${freshMe.status}`);
 
   const count = (tag) => lines.filter((t) => t === tag).length;
   console.log(`\n${count('OK')} OK · ${count('BLOCKED')} BLOCKED · ${count('NOTE')} NOTE · ${count('FAIL')} FAIL`);

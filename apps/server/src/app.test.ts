@@ -2,6 +2,7 @@ import { MOVES } from '@rps-arena/shared/types';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { createMatchService } from './services/match.js';
+import { fakeRevocations } from './testing/revocation.js';
 
 describe('server app', () => {
   const app = buildApp(
@@ -11,6 +12,7 @@ describe('server app', () => {
         throw new Error('public routes never look up keys');
       },
       namespace: 'test-namespace',
+      revocation: fakeRevocations(),
       matches: createMatchService({ ags: { getGameSession: async () => ({ template: 'rps-duel', members: [] }) }, onResolved: () => undefined }),
     },
   );
