@@ -63,7 +63,6 @@ Untuk `ags-call.mjs`, method selain GET hanya dry-run sampai ditambah `--confirm
 4. Butuh menjalankan sesuatu yang memakai secret? Pakai skrip `pnpm` atau `scripts/*` yang memuat `.env` sendiri. Jangan `source .env`, `printenv`, `env`, atau `ags auth token`.
 5. IAM client `rps-backend` memakai permission minimum. Saat 403, tambahkan satu permission spesifik (user yang mengklik di Admin Portal) dan catat di `docs/progress.md`. Wildcard dilarang.
 6. Jalankan `pnpm scan:secrets` sebelum commit. Jika secret pernah muncul di output, prompt, atau commit: hentikan pekerjaan dan minta user me-rotate secret di Admin Portal.
-7. Hanya namespace sandbox di `CLAUDE.local.md` yang boleh dimutasi. Namespace lain hanya dibaca.
 
 ## Standar kode SDK AccelByte
 
@@ -90,3 +89,6 @@ Untuk `ags-call.mjs`, method selain GET hanya dry-run sampai ditambah `--confirm
 - Commit kecil per checkpoint, misalnya `feat(phase-3): quick match via matchmaking v2`.
 - Keputusan arsitektur dicatat di `docs/adr/NNN-judul.md` mengikuti `docs/adr/000-template.md`.
 - `docs/journal.md` milik user. Kamu boleh mengajukan pertanyaan refleksi, tetapi tidak menulis refleksinya.
+
+## UI & Frontend Guardrails
+- Setiap kali membuat, mengedit, atau merombak komponen UI, styling CSS, layout, atau microcopy, WAJIB aktifkan dan ikuti aturan dari skill `anti-slop` secara otomatis tanpa perlu diminta ulang di prompt.
