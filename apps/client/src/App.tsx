@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { completeLogin } from './ags/auth';
 import { AccountPanel } from './panels/AccountPanel';
+import { LogPanel } from './panels/LogPanel';
+import { SocialPanel } from './panels/SocialPanel';
 import { applyTheme, type Theme } from './theme';
 import { useAuth } from './useAuth';
 
@@ -25,8 +27,14 @@ export function App({ initialPath }: { initialPath: string }) {
           <ThemeToggle />
         </div>
       </header>
-      <main className="app-main">
-        <AccountPanel />
+      <main className="app-main layout-two">
+        <div className="column">
+          <SocialPanel />
+        </div>
+        <div className="column">
+          <AccountPanel />
+        </div>
+        <LogPanel />
       </main>
     </>
   );

@@ -51,3 +51,52 @@ Hapus isi `refreshAtMs` dan `shouldRefresh` di `token-timing.ts`, lalu tulis ula
 1. Kenapa client publik memakai PKCE, dan apa yang dicegah oleh `state`?
 2. Backend memverifikasi token secara lokal lewat JWKS. Apa yang terjadi bila token sudah di-revoke tetapi belum kedaluwarsa?
 3. Kenapa token `rps-backend` (client_credentials) ditolak oleh `/me`, padahal tanda tangannya sah?
+
+## Phase 2: Lobby, presence, friends
+
+```text
+Layanan AGS : Lobby (WebSocket: presence, friends, notifikasi), IAM (nama tampilan)
+Alur        : Client -WS (token sebagai subprotocol)-> Lobby -> connectNotif
+              A: setUserStatusRequest(activity) -> Lobby -> userStatusNotif -> B (tanpa reload)
+              A: requestFriendsRequest -> requestFriendsNotif -> B: acceptFriendsRequest -> acceptFriendsNotif -> A
+Zona & token: client saja (token pemain); backend belum terlibat
+Jebakan     : 1) WebSocket browser tidak bisa mengirim header Authorization  2) urutan notifikasi tidak dijamin
+```
+
+**Peta file**
+
+1. `apps/client/src/ags/lobbyProtocol.ts` dan tesnya: parser `key: value`, redaksi token, presence dari list paralel, backoff.
+2. `apps/client/src/ags/lobby.ts`: satu socket per tab, satu dispatcher (`onLobbyMessage`), request dan response lewat `id`, reconnect, resync, `refreshTokenRequest`.
+3. `apps/client/src/panels/SocialPanel.tsx` dan `LogPanel.tsx`.
+4. `scripts/e2e-social.mjs`: uji dua pemain, termasuk simulasi putus jaringan 10 detik.
+5. `docs/adr/002-lobby-frame-mentah-dan-reconnect.md`.
+
+**Keputusan penting**
+
+- Token dikirim sebagai subprotocol WebSocket (`Sec-WebSocket-Protocol`), karena browser tidak bisa menambahkan header. Lihat sendiri di DevTools, Network, WS, Headers.
+- Setiap response Lobby punya `code`; `0` berarti sukses. Request dan response dipasangkan lewat `id`.
+- Handler dibuat idempotent (tambah tanpa duplikat, hapus aman diulang), karena notifikasi bisa datang dalam urutan apa pun.
+- Setelah refresh token, socket yang sudah terbuka diberi token baru lewat `refreshTokenRequest`. Tanpa itu, Lobby memegang identitas dengan token lama.
+
+**Jebakan yang benar-benar terjadi**
+
+- Skema SDK berbeda dari format di kabel (`friendsId`, `userID`, availability teks, koma di akhir list). Jalan keluarnya parse frame mentah, dengan tes yang memakai contoh frame asli.
+- Proxy Vite harus meneruskan `/friends` dan `/notification`, bukan hanya `/lobby`. Path ditentukan oleh SDK, bukan oleh nama layanan.
+- Mode offline Chrome tidak memutus WebSocket yang sudah terbuka. Uji putus jaringan memakai mode offline (koneksi baru gagal) ditambah tombol dev "Simulate connection drop".
+- StrictMode dan HMR Vite punya WebSocket sendiri (`vite-hmr`), jadi saat menghitung koneksi, saring berdasarkan path `/lobby`.
+
+**Giliranmu (latihan)**
+
+Tulis ulang `parseLobbyMessage` (dan `parseList`) sampai `pnpm --filter @rps-arena/client test` hijau. Tesnya memuat frame asli, termasuk koma di akhir list dan nilai yang mengandung `: `.
+
+**Cek sendiri**
+
+- Buka dua profil browser, login sebagai dua akun uji, lalu ubah aktivitas di satu layar dan lihat layar lainnya berubah.
+- Klik "Simulate connection drop (dev only)" dan amati `socketClosed`, `reconnecting (attempt N)`, lalu `connectNotif` dan resync di panel Lobby log.
+- `node scripts/e2e-social.mjs` (dengan `pnpm dev` berjalan).
+
+**Teach-back**
+
+1. Kenapa Lobby menjadi "bus notifikasi" untuk Session dan Matchmaking, bukan REST polling?
+2. Apa yang salah kalau setelah reconnect client hanya mengandalkan notifikasi baru tanpa resync?
+3. Kenapa backoff memakai jitter, bukan jeda tetap?

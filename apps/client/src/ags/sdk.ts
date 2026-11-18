@@ -14,4 +14,7 @@ export const sdk = AccelByte.SDK({
     redirectURI: import.meta.env.VITE_AB_REDIRECT_URI,
     namespace: import.meta.env.VITE_AB_NAMESPACE,
   },
+  // AGS: the SDK's Lobby reconnect keeps a handle to the closed socket and never retries after a network drop
+  // (sdk-lobby 5.2.9); lobby.ts owns reconnects instead, with backoff and jitter.
+  webSocketConfig: { allowReconnect: false },
 });

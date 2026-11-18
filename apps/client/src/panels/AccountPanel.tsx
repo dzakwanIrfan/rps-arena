@@ -5,6 +5,7 @@ import { describeError } from '../ags/errors';
 import { loadOrCreateProfile, type ProfileSummary } from '../ags/profile';
 import { fetchMe } from '../api';
 import { useAuth } from '../useAuth';
+import { ScoreRow as Row } from './ScoreRow';
 
 type Load<T> = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; value: T } | { kind: 'error'; message: string };
 
@@ -155,15 +156,6 @@ function SignedIn({ session }: { session: Session }) {
         </button>
       </div>
     </>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="score-row">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
   );
 }
 

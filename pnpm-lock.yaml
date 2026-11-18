@@ -19,6 +19,9 @@ importers:
       '@accelbyte/sdk-iam':
         specifier: 6.3.7
         version: 6.3.7(@accelbyte/sdk@4.3.4(debug@4.4.3))(debug@4.4.3)
+      '@accelbyte/sdk-lobby':
+        specifier: 5.2.9
+        version: 5.2.9(@accelbyte/sdk@4.3.4(debug@4.4.3))(debug@4.4.3)
       '@rps-arena/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -107,6 +110,15 @@ packages:
 
   '@accelbyte/sdk-iam@6.3.7':
     resolution: {integrity: sha512-89BiSTMiKaV/wQYwTT5rYPhAtSqJwN/bOtT8fo08sMM2DUMV7GcxZ6ibw4WlJuYDKX7U+svpuQH885PpoUe+ew==}
+    peerDependencies:
+      '@accelbyte/sdk': ^4.0.4
+      '@tanstack/react-query': ^4.36.1 || ^5.0.0
+    peerDependenciesMeta:
+      '@tanstack/react-query':
+        optional: true
+
+  '@accelbyte/sdk-lobby@5.2.9':
+    resolution: {integrity: sha512-1oDFR6u3MNhVBVUhFRrg3OXMO++1gfsvYtHvYSDtQwNSEX0uB97sAyATQUvyokzmZYIVPU+2wJcCBKZm4o8Cog==}
     peerDependencies:
       '@accelbyte/sdk': ^4.0.4
       '@tanstack/react-query': ^4.36.1 || ^5.0.0
@@ -1246,6 +1258,21 @@ snapshots:
       - supports-color
 
   '@accelbyte/sdk-iam@6.3.7(@accelbyte/sdk@4.3.4(debug@4.4.3))(debug@4.4.3)':
+    dependencies:
+      '@accelbyte/sdk': 4.3.4(debug@4.4.3)
+      '@accelbyte/validator': 0.3.2(validator@13.15.22)(zod@3.23.8)
+      axios: 1.18.0(debug@4.4.3)
+      buffer: 6.0.3
+      crypto-js: 4.2.0
+      platform: 1.3.6
+      uuid: 14.0.0
+      validator: 13.15.22
+      zod: 3.23.8
+    transitivePeerDependencies:
+      - debug
+      - supports-color
+
+  '@accelbyte/sdk-lobby@5.2.9(@accelbyte/sdk@4.3.4(debug@4.4.3))(debug@4.4.3)':
     dependencies:
       '@accelbyte/sdk': 4.3.4(debug@4.4.3)
       '@accelbyte/validator': 0.3.2(validator@13.15.22)(zod@3.23.8)

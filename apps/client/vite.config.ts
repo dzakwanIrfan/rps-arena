@@ -2,8 +2,24 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
-// AGS service base paths the client calls over REST (or WebSocket for Lobby and Chat).
-const AGS_PATHS = ['/iam', '/basic', '/lobby', '/chat', '/session', '/match2', '/social', '/leaderboard', '/achievement', '/cloudsave', '/platform', '/game-telemetry'];
+// AGS service base paths the client calls over REST (or WebSocket for Lobby and Chat). The Lobby SDK also uses
+// /friends and /notification, so each path list comes from the installed SDK, not from service names.
+const AGS_PATHS = [
+  '/iam',
+  '/basic',
+  '/lobby',
+  '/friends',
+  '/notification',
+  '/chat',
+  '/session',
+  '/match2',
+  '/social',
+  '/leaderboard',
+  '/achievement',
+  '/cloudsave',
+  '/platform',
+  '/game-telemetry',
+];
 
 export default defineConfig(({ mode }) => {
   // SECURITY: load only VITE_* keys here; an empty prefix would pull server secrets into the config process.
