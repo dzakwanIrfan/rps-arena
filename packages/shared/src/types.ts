@@ -15,6 +15,22 @@ export interface MatchResult {
   resolvedAt: string;
 }
 
+// Body of POST /matches/:sessionId/moves. The player's identity is never part of it; it comes from the token.
+export interface SubmitMoveRequest {
+  move: Move;
+  equippedSkin?: string;
+}
+
+// Reply of GET /matches/:sessionId and of a submitted move.
+export interface MatchStatusResponse {
+  sessionId: string;
+  status: 'waiting' | 'resolved';
+  youMoved: boolean;
+  opponentMoved: boolean;
+  // SECURITY: null until both moves are in, so the opponent's choice is never visible early.
+  result: MatchResult | null;
+}
+
 // Reply of the backend's GET /me: what the server learned from the verified player token.
 export interface MeResponse {
   userId: string;

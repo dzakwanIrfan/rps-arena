@@ -1,0 +1,91 @@
+import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
+import { resolveMatch } from '@rps-arena/shared/rules';
+import type { MatchResult, MatchStatusResponse, Move } from '@rps-arena/shared/types';
+import type { AgsClient } from '../ags/agsClient.js';
+import { HttpError } from '../errors.js';
+
+// AGS: members stay listed after leaving; only these statuses count as "in the session". VERIFY: status names.
+const ACTIVE_STATUSES = new Set(['JOINED', 'CONNECTED']);
+
+interface MatchEntry {
+  // SECURITY: moves live only in this process's memory until the match resolves, never in session attributes,
+  // which every member of the session can read.
+  moves: Map<string, Move>;
+  firstMoveAt: number;
+  result: MatchResult | null;
+}
+
+export interface MatchService {
+  submitMove(sessionId: string, userId: string, move: Move, equippedSkin?: string): Promise<MatchStatusResponse>;
+  status(sessionId: string, userId: string): Promise<MatchStatusResponse>;
+}
+
+export interface MatchServiceOptions {
+  ags: Pick<AgsClient, 'getGameSession'>;
+  // Runs exactly once per match (notifications, telemetry, progression, rewards); it must not throw.
+  onResolved: (result: MatchResult, durationMs: number) => void;
+  // Phase 6: rejects a skin the player does not own.
+  verifyEquippedSkin?: (userId: string, sku: string) => Promise<void>;
+  now?: () => number;
+}
+
+export function createMatchService({ ags, onResolved, verifyEquippedSkin, now = Date.now }: MatchServiceOptions): MatchService {
+  const matches = new Map<string, MatchEntry>();
+
+  // SECURITY: the token says who the caller is; this check, made against AGS with the server token, says whether
+  // that player may act in this session at all.
+  async function assertMember(sessionId: string, userId: string): Promise<void> {
+    const session = await ags.getGameSession(sessionId);
+    if (session.template !== AGS_CONFIG.sessionTemplates.duel) throw new HttpError(403, 'not_a_duel', 'This game session is not an RPS duel.');
+    if (!session.members.some((m) => m.userId === userId && ACTIVE_STATUSES.has(m.status))) {
+      throw new HttpError(403, 'not_a_member', 'You are not a member of this game session.');
+    }
+  }
+
+  function view(sessionId: string, userId: string, entry: MatchEntry | undefined): MatchStatusResponse {
+    const movers = [...(entry?.moves.keys() ?? [])];
+    return {
+      sessionId,
+      status: entry?.result ? 'resolved' : 'waiting',
+      youMoved: movers.includes(userId),
+      opponentMoved: movers.some((id) => id !== userId),
+      result: entry?.result ?? null,
+    };
+  }
+
+  function resolve(sessionId: string, entry: MatchEntry): void {
+    const [first, second] = [...entry.moves.entries()];
+    if (!first || !second || entry.result) return;
+    const outcome = resolveMatch(first[1], second[1]);
+    entry.result = {
+      sessionId,
+      moves: Object.fromEntries(entry.moves),
+      winnerUserId: outcome === 'draw' ? null : outcome === 'a' ? first[0] : second[0],
+      resolvedAt: new Date(now()).toISOString(),
+    };
+    onResolved(entry.result, now() - entry.firstMoveAt);
+  }
+
+  return {
+    async submitMove(sessionId, userId, move, equippedSkin) {
+      await assertMember(sessionId, userId);
+      if (equippedSkin && verifyEquippedSkin) await verifyEquippedSkin(userId, equippedSkin);
+      // No await from here on: two requests cannot interleave between these checks and the write.
+      let entry = matches.get(sessionId);
+      if (!entry) {
+        entry = { moves: new Map(), firstMoveAt: now(), result: null };
+        matches.set(sessionId, entry);
+      }
+      if (entry.result) throw new HttpError(409, 'match_resolved', 'This match is already resolved.');
+      if (entry.moves.has(userId)) throw new HttpError(409, 'move_already_submitted', 'You already chose a move for this match.');
+      entry.moves.set(userId, move);
+      if (entry.moves.size === 2) resolve(sessionId, entry);
+      return view(sessionId, userId, entry);
+    },
+
+    async status(sessionId, userId) {
+      await assertMember(sessionId, userId);
+      return view(sessionId, userId, matches.get(sessionId));
+    },
+  };
+}

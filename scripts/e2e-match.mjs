@@ -50,6 +50,16 @@ run(async () => {
     report('both see the same game session', rowsA['Game session'] && rowsA['Game session'] === rowsB['Game session'], `${rowsA['Game session']} / ${rowsB['Game session']}`);
     report('each sees the other as opponent', rowsA['Opponent'] === rowsB['Display name'] && rowsB['Opponent'] === rowsA['Display name'], `${rowsA['Opponent']} / ${rowsB['Opponent']}`);
 
+    // 3. Phase 4: the referee keeps A's move hidden from B until both have chosen, then both see the verdict.
+    await a.page.click('.move-button', 'rock');
+    await b.page.waitFor(`document.body.innerText.includes('Your opponent has chosen')`, { label: 'B sees that A chose' });
+    const leak = await b.page.evaluate(`[...document.querySelectorAll('[data-match-phase] .status-line')].some((p) => p.textContent.includes('rock'))`);
+    report("B is told A has chosen, but not what A chose", !leak);
+    await b.page.click('.move-button', 'scissors');
+    const verdictA = await a.page.waitFor(`document.querySelector('.verdict')?.textContent`, { label: 'A verdict', timeoutMs: 30_000 }).catch(() => null);
+    const verdictB = await b.page.waitFor(`document.querySelector('.verdict')?.textContent`, { label: 'B verdict', timeoutMs: 30_000 }).catch(() => null);
+    report('the referee decides: rock beats scissors on both screens', verdictA === 'You win' && verdictB === 'You lose', `${verdictA} / ${verdictB}`);
+
     report('no console errors on A', a.page.problems.length === 0, a.page.problems.join(' | '));
     report('no console errors on B', b.page.problems.length === 0, b.page.problems.join(' | '));
     for (const page of [a.page, b.page]) {

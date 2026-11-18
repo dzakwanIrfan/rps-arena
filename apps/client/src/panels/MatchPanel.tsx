@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { displayNameOf } from '../ags/users';
 import { isActiveStatus, type SessionView } from '../ags/session';
+import { MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
 import type { MatchState } from '../match/matchMachine';
 import {
   acceptDuelInvite,
+  playMove,
   acceptPartyInvite,
   cancelQuickMatch,
   createMyParty,
@@ -78,12 +80,58 @@ export function MatchPanel({ children }: { children?: ReactNode }) {
         ) : null}
       </div>
 
+      {match.phase === 'in_session' ? <MovePicker myMove={store.myMove} opponentMoved={store.opponentMoved} busy={busy} /> : null}
+      {match.phase === 'resolved' ? <Verdict me={me} result={match.result} /> : null}
+
       {children}
 
       <PartySection me={me} party={store.party} busy={busy} friends={lobby.friends.map((f) => f.userId)} inMatch={match.phase !== 'idle'} />
       <InviteList title="Party invites" empty="No party invites." sessions={store.partyInvites} onAccept={acceptPartyInvite} onDecline={declinePartyInvite} busy={busy} />
       <InviteList title="Duel invites" empty="No duel invites." sessions={store.duelInvites} onAccept={acceptDuelInvite} onDecline={declineDuelInvite} busy={busy} />
     </section>
+  );
+}
+
+function MovePicker({ myMove, opponentMoved, busy }: { myMove: Move | null; opponentMoved: boolean; busy: boolean }) {
+  return (
+    <div className="move-picker">
+      <h3>Your move</h3>
+      {myMove ? (
+        <p className="status-line" role="status">
+          You chose {myMove}. {opponentMoved ? 'Your opponent has chosen too; the referee is deciding.' : 'Waiting for your opponent to choose.'}
+        </p>
+      ) : (
+        <>
+          <p className="status-line">
+            {opponentMoved ? 'Your opponent has chosen. ' : ''}Pick once; the referee keeps both choices hidden until the round is decided.
+          </p>
+          <div className="segmented" role="group" aria-label="Choose your move">
+            {MOVES.map((move) => (
+              <button key={move} type="button" className="btn move-button" disabled={busy} onClick={() => void playMove(move)}>
+                {move}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// The one deliberate accent moment (docs/DESIGN.md): a referee's stamp on the result.
+function Verdict({ me, result }: { me: string; result: MatchResult }) {
+  const verdict = result.winnerUserId === null ? 'Draw' : result.winnerUserId === me ? 'You win' : 'You lose';
+  const opponentId = Object.keys(result.moves).find((id) => id !== me);
+  return (
+    <div className="verdict-block" data-verdict={verdict}>
+      <p className="verdict" role="status">
+        {verdict}
+      </p>
+      <dl className="score">
+        <ScoreRow label="Your move" value={result.moves[me] ?? 'none'} />
+        <ScoreRow label={`${opponentId ? nameOf(opponentId) : 'Opponent'}'s move`} value={opponentId ? (result.moves[opponentId] ?? 'none') : 'none'} />
+      </dl>
+    </div>
   );
 }
 

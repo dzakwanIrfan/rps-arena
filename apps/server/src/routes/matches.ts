@@ -1,0 +1,67 @@
+import { MOVES, type MatchStatusResponse, type SubmitMoveRequest } from '@rps-arena/shared/types';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { HttpError } from '../errors.js';
+import type { MatchService } from '../services/match.js';
+
+const params = {
+  type: 'object',
+  properties: { sessionId: { type: 'string', pattern: '^[A-Za-z0-9-]{1,64}$' } },
+  required: ['sessionId'],
+  additionalProperties: false,
+} as const;
+
+// SECURITY: the response schema is an allowlist; nothing beyond these fields (no early opponent move) is serialized.
+const statusReply = {
+  type: 'object',
+  properties: {
+    sessionId: { type: 'string' },
+    status: { type: 'string', enum: ['waiting', 'resolved'] },
+    youMoved: { type: 'boolean' },
+    opponentMoved: { type: 'boolean' },
+    result: {
+      type: ['object', 'null'],
+      properties: {
+        sessionId: { type: 'string' },
+        moves: { type: 'object', additionalProperties: { type: 'string' } },
+        winnerUserId: { type: ['string', 'null'] },
+        resolvedAt: { type: 'string' },
+      },
+    },
+  },
+  required: ['sessionId', 'status', 'youMoved', 'opponentMoved', 'result'],
+  additionalProperties: false,
+} as const;
+
+function playerOf(request: FastifyRequest): string {
+  if (!request.user) throw new HttpError(401, 'missing_token', 'Sign in first.');
+  return request.user.userId;
+}
+
+export function matchRoutes(service: MatchService): FastifyPluginAsync {
+  return async (app) => {
+    app.post<{ Params: { sessionId: string }; Body: SubmitMoveRequest; Reply: MatchStatusResponse }>(
+      '/matches/:sessionId/moves',
+      {
+        schema: {
+          params,
+          // SECURITY: only a move (and a skin) is accepted. With additionalProperties false, Fastify strips a smuggled
+          // userId or result before the handler runs; the player is always the token's `sub`.
+          body: {
+            type: 'object',
+            properties: { move: { type: 'string', enum: [...MOVES] }, equippedSkin: { type: 'string', minLength: 1, maxLength: 64 } },
+            required: ['move'],
+            additionalProperties: false,
+          },
+          response: { 200: statusReply },
+        },
+      },
+      async (request) => service.submitMove(request.params.sessionId, playerOf(request), request.body.move, request.body.equippedSkin),
+    );
+
+    app.get<{ Params: { sessionId: string }; Reply: MatchStatusResponse }>(
+      '/matches/:sessionId',
+      { schema: { params, response: { 200: statusReply } } },
+      async (request) => service.status(request.params.sessionId, playerOf(request)),
+    );
+  };
+}

@@ -1,0 +1,75 @@
+import type { MatchResult } from '@rps-arena/shared/types';
+import { describe, expect, it, vi } from 'vitest';
+import type { SessionMembers } from '../ags/agsClient.js';
+import { HttpError } from '../errors.js';
+import { createMatchService } from './match.js';
+
+const duel = (members: string[], template = 'rps-duel'): SessionMembers => ({
+  template,
+  members: members.map((userId) => ({ userId, status: 'JOINED' })),
+});
+
+function setup(session: SessionMembers = duel(['alice', 'bob'])) {
+  const resolved: Array<{ result: MatchResult; durationMs: number }> = [];
+  let clock = 1_000;
+  const service = createMatchService({
+    ags: { getGameSession: async () => session },
+    onResolved: (result, durationMs) => resolved.push({ result, durationMs }),
+    now: () => clock,
+  });
+  return { service, resolved, advance: (ms: number) => (clock += ms) };
+}
+
+const codeOf = (promise: Promise<unknown>) => promise.then(() => 'ok', (err: unknown) => (err instanceof HttpError ? `${err.statusCode} ${err.code}` : String(err)));
+
+describe('match service', () => {
+  it('keeps the first move hidden and waits for the second', async () => {
+    const { service } = setup();
+    expect(await service.submitMove('s-1', 'alice', 'rock')).toEqual({ sessionId: 's-1', status: 'waiting', youMoved: true, opponentMoved: false, result: null });
+    const bobView = await service.status('s-1', 'bob');
+    expect(bobView).toEqual({ sessionId: 's-1', status: 'waiting', youMoved: false, opponentMoved: true, result: null });
+    expect(JSON.stringify(bobView)).not.toContain('rock');
+  });
+
+  it('resolves exactly once when both moves are in', async () => {
+    const { service, resolved, advance } = setup();
+    await service.submitMove('s-1', 'alice', 'rock');
+    advance(2_500);
+    const final = await service.submitMove('s-1', 'bob', 'scissors');
+    expect(final.status).toBe('resolved');
+    expect(final.result).toMatchObject({ winnerUserId: 'alice', moves: { alice: 'rock', bob: 'scissors' } });
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]?.durationMs).toBe(2_500);
+    expect(await codeOf(service.submitMove('s-1', 'alice', 'paper'))).toBe('409 match_resolved');
+    expect(resolved).toHaveLength(1);
+  });
+
+  it('records a draw with no winner', async () => {
+    const { service } = setup();
+    await service.submitMove('s-1', 'alice', 'paper');
+    expect((await service.submitMove('s-1', 'bob', 'paper')).result?.winnerUserId).toBeNull();
+  });
+
+  it('rejects a second move from the same player (409), even when sent concurrently', async () => {
+    const { service } = setup();
+    const outcomes = await Promise.all([codeOf(service.submitMove('s-1', 'alice', 'rock')), codeOf(service.submitMove('s-1', 'alice', 'paper'))]);
+    expect(outcomes.sort()).toEqual(['409 move_already_submitted', 'ok']);
+  });
+
+  it('rejects players outside the session and sessions that are not duels (403)', async () => {
+    expect(await codeOf(setup().service.submitMove('s-1', 'mallory', 'rock'))).toBe('403 not_a_member');
+    expect(await codeOf(setup(duel(['alice', 'bob'], 'rps-party')).service.submitMove('s-1', 'alice', 'rock'))).toBe('403 not_a_duel');
+    const left: SessionMembers = { template: 'rps-duel', members: [{ userId: 'alice', status: 'LEFT' }] };
+    expect(await codeOf(setup(left).service.status('s-1', 'alice'))).toBe('403 not_a_member');
+  });
+
+  it('asks the skin check before recording a move', async () => {
+    const verify = vi.fn(async () => {
+      throw new HttpError(403, 'skin_not_owned', 'nope');
+    });
+    const service = createMatchService({ ags: { getGameSession: async () => duel(['alice', 'bob']) }, onResolved: () => undefined, verifyEquippedSkin: verify });
+    expect(await codeOf(service.submitMove('s-1', 'alice', 'rock', 'skin-rock-gold'))).toBe('403 skin_not_owned');
+    expect(verify).toHaveBeenCalledWith('alice', 'skin-rock-gold');
+    expect((await service.status('s-1', 'alice')).youMoved).toBe(false);
+  });
+});

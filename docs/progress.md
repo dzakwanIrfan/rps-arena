@@ -8,7 +8,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 | 1 | IAM & token lifecycle | CUT | PKCE terpasang tetapi authorize ditolak IAM (`redirect URI invalid`); cut-line login password dev: `e2e-login.mjs` 12 cek lolos untuk user 1 dan 2 (`/me` cocok dengan `sub`, token palsu 401, refresh 200, revoke 200 dua kali, tanpa JWT di Web Storage); 38 tes hijau |
 | 2 | Lobby, presence, friends | DONE | `e2e-social.mjs` 13 cek lolos: satu socket Lobby per tab dengan token di `Sec-WebSocket-Protocol`; request dan accept teman; status A (`queue`, `menu`) muncul di layar B tanpa reload; `refreshTokenRequest` code 0; putus jaringan 10 detik lalu reconnect dengan backoff dan resync; Console bersih; 50 tes hijau |
 | 3 | Party, matchmaking, game session | IN PROGRESS | Kode party, Quick Match, Private Duel, dan notifikasi selesai; mesin state teruji (7 tes); `e2e-match.mjs` BLOCKED: AGS `errorCode 520003` (pool `rps-quick` tidak ada) dan `20045` (template `rps-party` tidak ada). Jalankan ulang setelah checklist Portal Phase 3 |
-| 4 | Gameplay otoritatif + telemetry | TODO | |
+| 4 | Gameplay otoritatif + telemetry | IN PROGRESS | Wasit selesai dan teruji lewat HTTP (33 tes server, 9 kombinasi `resolveMatch`): bukan member 403, move ganda 409, `userId` selundupan diabaikan, move lawan tidak bocor sebelum resolve; tanpa token / token palsu 401. Live: AGS menolak `rps-backend` (403, `errorCode 20013`) dan backend menjawab 502 `ags_forbidden`. E2E match BLOCKED sampai konfigurasi Phase 3 dan permission Phase 4 ada |
 | 5 | Progression | TODO | |
 | 6 | Ekonomi | TODO | |
 | 7 | Stretch: Extend, chat, AMS | TODO | |
@@ -37,6 +37,8 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 - Phase 3: nama topik `messageNotif` dari Session dan Matchmaking belum terlihat live (`VERIFY`); handler mencocokkan kata kunci lalu membaca ulang AGS, jadi tetap bekerja apa pun namanya.
 - Phase 3: status member yang dianggap aktif (`JOINED`, `CONNECTED`) dan filter `status` di daftar session milik sendiri masih `VERIFY`.
 - Phase 3: Quick Match mengantre sendiri; party dua orang tidak muat di ruleset 1v1 (satu kursi per tim), jadi party dipakai untuk Private Duel.
+- Phase 4: state match ada di memori backend; restart menghapus match yang sedang berjalan, dan entri yang selesai belum dibersihkan. Di produksi ini pindah ke dedicated server (AMS) atau Extend dengan penyimpanan.
+- Phase 4: `rps-backend` membaca game session lewat endpoint public dengan token client (pola dedicated server) dan mengirim telemetry dengan token client; keduanya `VERIFY` setelah permission Phase 4 diberikan.
 
 ## Pertanyaan terbuka
 

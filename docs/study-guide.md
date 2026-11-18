@@ -146,3 +146,50 @@ Kerjakan bagian Phase 3 di `docs/admin-portal-checklist.md`, lalu jalankan `node
 1. Party dan game session sama-sama "session". Apa yang membedakan perilakunya?
 2. Apa yang terjadi bila client lupa membatalkan tiket saat pemain menutup tab?
 3. Kenapa membaca ulang AGS setelah notifikasi lebih aman daripada memakai isi payload notifikasi?
+
+## Phase 4: Gameplay otoritatif dan telemetry
+
+```text
+Layanan AGS : Session (dibaca backend), Lobby (notifikasi freeform), Game Telemetry
+Alur        : Client -> POST /api/matches/:sessionId/moves (token pemain)
+              -> backend: verifikasi JWT -> GET game session dengan token rps-backend -> member? (403 kalau bukan)
+              -> simpan move di memori (409 kalau ganda) -> dua move -> resolveMatch sekali
+              -> notifikasi rps_match_resolved ke kedua pemain + telemetry rps_match_resolved
+              -> client GET /api/matches/:sessionId -> cap hasil
+Zona & token: client = token pemain | backend = token server (rps-backend)
+Jebakan     : 1) session attributes terlihat semua member, jadi move tidak boleh di sana  2) userId hanya dari token
+```
+
+**Peta file**
+
+1. `packages/shared/src/rules.ts` dan tesnya: `resolveMatch` dengan tabel 9 kombinasi.
+2. `apps/server/src/services/match.ts` dan tesnya: wasitnya (keanggotaan, satu move per pemain, resolve sekali).
+3. `apps/server/src/routes/matches.ts` dan tesnya: JSON schema body (move saja), response schema sebagai allowlist.
+4. `apps/server/src/ags/agsFetch.ts` dan `agsClient.ts`: REST AGS sebagai `rps-backend`, validasi respons tanpa `any`, label log memakai template.
+5. `apps/client/src/ags/telemetry.ts`: batch event `rps_queue_started`, kirim `keepalive` saat halaman ditutup.
+
+**Keputusan penting**
+
+- Autentikasi ≠ otorisasi: token sah hanya membuktikan siapa pemanggilnya. Backend tetap bertanya ke AGS apakah pemain itu anggota session.
+- Pemeriksaan dan penulisan move terjadi tanpa `await` di antaranya, sehingga dua request bersamaan tidak bisa sama-sama lolos.
+- Efek setelah match (notifikasi, telemetry, nanti stat dan hadiah) dijalankan setelah keputusan dan tidak bisa membatalkannya.
+
+**Jebakan yang benar-benar terjadi**
+
+- Label error sempat memuat session ID asli karena path diisi sebelum dikirim ke `agsFetch`. Sekarang path diisi di dalam `agsFetch` dan labelnya memakai template; ada tesnya.
+- Tanpa permission, AGS menjawab 403 `errorCode 20013`. Backend menerjemahkannya menjadi 502 `ags_forbidden` yang menunjuk ke checklist, alih-alih 500 tanpa penjelasan.
+
+**Giliranmu (latihan)**
+
+Tulis ulang `resolveMatch` di `packages/shared/src/rules.ts` sampai sembilan kasus di tesnya hijau.
+
+**Cek sendiri**
+
+- `curl -s -o /dev/null -w "%{http_code}\n" -X POST -H 'Content-Type: application/json' -d '{"move":"rock"}' http://localhost:3001/matches/abc/moves` (401)
+- Setelah checklist Phase 3 dan 4: `node scripts/e2e-match.mjs`.
+
+**Teach-back**
+
+1. Kenapa pilihan suit tidak boleh disimpan di session attributes?
+2. Apa bedanya 401, 403, dan 409 di route moves, dan siapa yang memutuskan masing-masing?
+3. Apa yang hilang kalau backend di-restart di tengah match, dan bagaimana dedicated server di AMS mengubah itu?

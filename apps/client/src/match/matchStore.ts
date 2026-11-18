@@ -1,4 +1,9 @@
+import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
+import { TELEMETRY_EVENTS } from '@rps-arena/shared/telemetry-events';
+import type { MatchStatusResponse, Move } from '@rps-arena/shared/types';
 import { currentAccessToken, getAuthState, subscribeAuth } from '../ags/auth';
+import { track } from '../ags/telemetry';
+import { BackendError, fetchMatchStatus, submitMove } from '../api';
 import { describeError, httpStatusOf } from '../ags/errors';
 import { onNotification, setActivity } from '../ags/lobby';
 import { cancelTicket, cancelTicketOnUnload, createTicket, ticketStatus } from '../ags/matchmaking';
@@ -29,11 +34,23 @@ export interface MatchStoreState {
   party: SessionView | null;
   partyInvites: SessionView[];
   duelInvites: SessionView[];
+  myMove: Move | null;
+  opponentMoved: boolean;
   busy: boolean;
   error: string | null;
 }
 
-const INITIAL: MatchStoreState = { match: IDLE, duel: null, party: null, partyInvites: [], duelInvites: [], busy: false, error: null };
+const INITIAL: MatchStoreState = {
+  match: IDLE,
+  duel: null,
+  party: null,
+  partyInvites: [],
+  duelInvites: [],
+  myMove: null,
+  opponentMoved: false,
+  busy: false,
+  error: null,
+};
 const POLL_MS = 3_000;
 
 let state = INITIAL;
@@ -61,12 +78,13 @@ const myUserId = (): string | null => {
 export function dispatchMatch(event: MatchEvent): void {
   const next = nextMatchState(state.match, event);
   if (next === state.match) return;
-  set({ match: next });
+  const newSession = next.phase === 'in_session' && (state.match.phase !== 'in_session' || state.match.sessionId !== next.sessionId);
+  set({ match: next, ...(newSession || next.phase === 'idle' || next.phase === 'queueing' ? { myMove: null, opponentMoved: false } : {}) });
   // AGS: presence follows the match, so friends see who is queueing or playing.
   void setActivity(next.phase === 'queueing' ? 'queue' : next.phase === 'matched' || next.phase === 'in_session' ? 'match' : 'menu');
   clearInterval(pollTimer);
-  // Polling is only the fallback for notifications that arrive late or never while waiting for a match.
-  if (next.phase === 'queueing' || next.phase === 'matched') pollTimer = setInterval(() => void checkProgress(), POLL_MS);
+  // Polling is only the fallback for notifications that arrive late or never, while waiting for a match or its result.
+  if (next.phase === 'queueing' || next.phase === 'matched' || next.phase === 'in_session') pollTimer = setInterval(() => void checkProgress(), POLL_MS);
 }
 
 async function run(action: string, work: () => Promise<void>): Promise<void> {
@@ -109,8 +127,28 @@ async function adoptActiveDuel(): Promise<boolean> {
   return true;
 }
 
+function applyStatus(status: MatchStatusResponse): void {
+  set({ opponentMoved: status.opponentMoved });
+  if (status.status === 'resolved' && status.result) dispatchMatch({ type: 'MATCH_RESOLVED', sessionId: status.sessionId, result: status.result });
+}
+
+async function checkResult(sessionId: string): Promise<void> {
+  try {
+    applyStatus(await fetchMatchStatus(sessionId));
+  } catch (err) {
+    // 403 from the referee: AGS no longer lists this player in the session (kicked, timed out, or left elsewhere).
+    if (err instanceof BackendError && err.status === 403) {
+      set({ duel: null });
+      dispatchMatch({ type: 'LEFT_SESSION', notice: 'You are no longer in that game session.' });
+      return;
+    }
+    set({ error: err instanceof BackendError ? `The referee answered HTTP ${err.status}.` : describeError(err, 'Checking the match result') });
+  }
+}
+
 async function checkProgress(): Promise<void> {
   const current = state.match;
+  if (current.phase === 'in_session') return checkResult(current.sessionId);
   try {
     if (current.phase === 'queueing') {
       const status = await ticketStatus(current.ticketId);
@@ -148,6 +186,11 @@ export async function refreshFromAgs(): Promise<void> {
 // AGS: notifications only say "something changed"; re-reading AGS makes their order and duplicates irrelevant.
 // VERIFY: topic names (only a live messageNotif shows them); matching on keywords keeps this working either way.
 onNotification((topic) => {
+  // Our own backend's signal: the referee resolved the match, so fetch the result now instead of at the next poll.
+  if (topic === AGS_CONFIG.lobbyTopics.matchResolved) {
+    void checkProgress();
+    return;
+  }
   if (!/party|session|match|ticket/i.test(topic)) return;
   void refreshFromAgs();
   void checkProgress();
@@ -175,8 +218,20 @@ if (typeof window !== 'undefined') {
 
 export const quickMatch = () =>
   run('Starting matchmaking', async () => {
+    // Leave the finished duel first, otherwise AGS still lists this player in it and the next match could adopt it.
+    if (state.match.phase === 'resolved') await leaveGameSession(state.match.sessionId).catch(ignore404);
     const ticketId = await createTicket();
     dispatchMatch({ type: 'QUEUE_STARTED', ticketId, at: Date.now() });
+    track(TELEMETRY_EVENTS.queueStarted, { pool: AGS_CONFIG.matchmaking.pool });
+  });
+
+export const playMove = (move: Move) =>
+  run('Sending your move', async () => {
+    const current = state.match;
+    if (current.phase !== 'in_session' || state.myMove) return;
+    const status = await submitMove(current.sessionId, { move });
+    set({ myMove: move });
+    applyStatus(status);
   });
 
 // AGS: always cancel a ticket you no longer want, or the player stays in the queue until it expires.

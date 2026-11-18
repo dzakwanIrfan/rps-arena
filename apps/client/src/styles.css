@@ -306,6 +306,28 @@ button:disabled,
   font-size: 1.25rem;
 }
 
+.move-button {
+  min-width: 112px;
+  text-transform: capitalize;
+}
+
+.verdict-block {
+  margin-top: 20px;
+}
+
+/* The referee's stamp: the single accent moment on the page. */
+.verdict {
+  display: inline-block;
+  margin: 0 0 16px;
+  padding: 6px 16px;
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--accent);
+  border: 3px solid var(--accent);
+  border-radius: 4px;
+  transform: rotate(-2deg);
+}
+
 .field select {
   min-height: 44px;
   padding: 8px 12px;

@@ -1,31 +1,26 @@
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWTPayload } from 'jose';
+import { SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
+import { createMatchService } from '../services/match.js';
+import { createTestSigner, type TestSigner } from '../testing/jwt.js';
 
 const NAMESPACE = 'test-namespace';
 let app: ReturnType<typeof buildApp>;
-let trustedKey: CryptoKey;
-let foreignKey: CryptoKey;
+let signer: TestSigner;
 
 beforeAll(async () => {
-  const trusted = await generateKeyPair('RS256');
-  trustedKey = trusted.privateKey;
-  foreignKey = (await generateKeyPair('RS256')).privateKey;
-  const jwk = { ...(await exportJWK(trusted.publicKey)), kid: 'test-key', use: 'sig' };
-  app = buildApp({ logger: false }, { getKey: createLocalJWKSet({ keys: [jwk] }), namespace: NAMESPACE });
+  signer = await createTestSigner();
+  const matches = createMatchService({ ags: { getGameSession: async () => ({ template: 'rps-duel', members: [] }) }, onResolved: () => undefined });
+  app = buildApp({ logger: false }, { getKey: signer.getKey, namespace: NAMESPACE, matches });
 });
 afterAll(() => app.close());
-
-function sign(claims: JWTPayload, { key = trustedKey, exp = '5m' }: { key?: CryptoKey; exp?: string | number } = {}) {
-  return new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: 'test-key' }).setIssuedAt().setExpirationTime(exp).sign(key);
-}
 
 const getMe = (authorization?: string, url = '/me') =>
   app.inject({ method: 'GET', url, headers: authorization ? { authorization } : {} });
 
 describe('auth plugin on GET /me', () => {
   it('accepts a valid player token and takes the userId from `sub` only', async () => {
-    const token = await sign({ sub: 'player-1', namespace: NAMESPACE });
+    const token = await signer.sign({ sub: 'player-1', namespace: NAMESPACE });
     const res = await getMe(`Bearer ${token}`, '/me?userId=someone-else');
     expect(res.statusCode).toBe(200);
     expect(Object.keys(res.json()).sort()).toEqual(['namespace', 'tokenExpiresAt', 'userId']);
@@ -41,22 +36,22 @@ describe('auth plugin on GET /me', () => {
   });
 
   it('rejects a token signed by a key outside the JWKS', async () => {
-    const forged = await sign({ sub: 'player-1', namespace: NAMESPACE }, { key: foreignKey });
+    const forged = await signer.sign({ sub: 'player-1', namespace: NAMESPACE }, { key: signer.foreignKey });
     expect((await getMe(`Bearer ${forged}`)).statusCode).toBe(401);
   });
 
   it('rejects an expired token', async () => {
-    const expired = await sign({ sub: 'player-1', namespace: NAMESPACE }, { exp: Math.floor(Date.now() / 1000) - 60 });
+    const expired = await signer.sign({ sub: 'player-1', namespace: NAMESPACE }, { exp: Math.floor(Date.now() / 1000) - 60 });
     expect((await getMe(`Bearer ${expired}`)).statusCode).toBe(401);
   });
 
   it('rejects a token from another namespace', async () => {
-    const other = await sign({ sub: 'player-1', namespace: 'someone-elses-game' });
+    const other = await signer.sign({ sub: 'player-1', namespace: 'someone-elses-game' });
     expect((await getMe(`Bearer ${other}`)).statusCode).toBe(401);
   });
 
   it('rejects a client token that has no player `sub`', async () => {
-    const clientToken = await sign({ client_id: 'rps-backend', namespace: NAMESPACE });
+    const clientToken = await signer.sign({ client_id: 'rps-backend', namespace: NAMESPACE });
     expect((await getMe(`Bearer ${clientToken}`)).statusCode).toBe(401);
   });
 

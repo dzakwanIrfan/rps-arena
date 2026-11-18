@@ -1,4 +1,4 @@
-import type { MeResponse } from '@rps-arena/shared/types';
+import type { MatchStatusResponse, MeResponse, SubmitMoveRequest } from '@rps-arena/shared/types';
 import { currentAccessToken } from './ags/auth';
 
 export class BackendError extends Error {
@@ -23,3 +23,10 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const fetchMe = (): Promise<MeResponse> => call<MeResponse>('/me');
+
+// SECURITY: the move goes only to our backend (the referee), never into AGS session attributes that every member reads.
+export const submitMove = (sessionId: string, body: SubmitMoveRequest): Promise<MatchStatusResponse> =>
+  call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}/moves`, { method: 'POST', body: JSON.stringify(body) });
+
+export const fetchMatchStatus = (sessionId: string): Promise<MatchStatusResponse> =>
+  call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}`);

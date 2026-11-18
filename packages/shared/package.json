@@ -4,6 +4,8 @@
   "type": "module",
   "exports": {
     "./ags-config": "./src/ags-config.ts",
+    "./rules": "./src/rules.ts",
+    "./telemetry-events": "./src/telemetry-events.ts",
     "./token-timing": "./src/token-timing.ts",
     "./types": "./src/types.ts"
   },
