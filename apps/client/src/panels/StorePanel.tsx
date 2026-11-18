@@ -4,7 +4,7 @@ import { describeError } from '../ags/errors';
 import { loadSettings, saveSettings } from '../ags/progression';
 import { useAuth } from '../useAuth';
 import { useMatch } from '../useMatch';
-import { ScoreRow } from './ScoreRow';
+import { ScoreRow } from '../components/ui/ScoreRow';
 
 interface StoreView {
   balance: number;

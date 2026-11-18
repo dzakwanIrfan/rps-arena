@@ -29,6 +29,7 @@ Di produksi, backend DS-lite menjadi dedicated server di AMS (diklaim Session le
 ```text
 apps/client/src/ags/       sdk.ts, auth.ts, lobby.ts, session.ts, matchmaking.ts, progression.ts, commerce.ts, telemetry.ts
 apps/client/src/panels/    satu panel UI per pilar: Account, Social, Match, Progress, Store, Log
+apps/client/src/components/ ui/ (primitif Pixel*), pixel-art/ (sprite SVG); plus shell/, state/, styles/ (UI v2, dibuat bertahap)
 apps/server/src/ags/       serverToken.ts, agsFetch.ts, wrapper per layanan
 apps/server/src/plugins/   auth.ts (verifikasi JWT pemain)
 apps/server/src/routes/    health.ts, me.ts, matches.ts
@@ -92,3 +93,4 @@ Untuk `ags-call.mjs`, method selain GET hanya dry-run sampai ditambah `--confirm
 
 ## UI & Frontend Guardrails
 - Setiap kali membuat, mengedit, atau merombak komponen UI, styling CSS, layout, atau microcopy, WAJIB aktifkan dan ikuti aturan dari skill `anti-slop` secara otomatis tanpa perlu diminta ulang di prompt.
+- Arah visual dan design system: `.claude/rules/ui-design.md` (UI v2, 8-bit retro muted). `docs/DESIGN.md` hanya ringkasannya.

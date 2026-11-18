@@ -1,86 +1,5 @@
-/* Tokens and reasons live in docs/DESIGN.md; contrast pairs there were checked with contrast-check.py. */
-:root {
-  color-scheme: light;
-  --paper: #f4f1ea;
-  --surface: #fbf9f4;
-  --ink: #1b1a17;
-  --ink-muted: #5c574d;
-  --rule: #d6cfc2;
-  --control: #7a7468;
-  --accent: #b23a1e;
-  --accent-hover: #962f17;
-  --on-accent: #ffffff;
-  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-data: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --paper: #141310;
-    --surface: #1d1c18;
-    --ink: #eee9e0;
-    --ink-muted: #ada697;
-    --rule: #3b382f;
-    --control: #8a8478;
-    --accent: #e46a4d;
-    --accent-hover: #ec8366;
-    --on-accent: #141310;
-  }
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --paper: #141310;
-  --surface: #1d1c18;
-  --ink: #eee9e0;
-  --ink-muted: #ada697;
-  --rule: #3b382f;
-  --control: #8a8478;
-  --accent: #e46a4d;
-  --accent-hover: #ec8366;
-  --on-accent: #141310;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html {
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-ui);
-  line-height: 1.5;
-}
-
-body {
-  margin: 0;
-  background: var(--paper);
-}
-
-/* R-39: every enabled control reads as clickable; disabled ones say so. */
-a[href],
-button:not(:disabled),
-summary,
-select,
-label[for],
-[role='button'],
-[role='tab'],
-[role='switch'] {
-  cursor: pointer;
-}
-
-button:disabled,
-[aria-disabled='true'] {
-  cursor: not-allowed;
-}
-
-:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
-}
+/* Panel styles on the UI v2 tokens (styles/tokens.css, styles/base.css). Primitives in components/ui replace these
+   class by class in later phases; the class names stay because the E2E scripts select them. */
 
 .app-header {
   display: flex;
@@ -90,13 +9,12 @@ button:disabled,
   gap: 12px 24px;
   padding: 12px 24px;
   background: var(--surface);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 3px solid var(--edge);
 }
 
 .app-header h1 {
   margin: 0;
-  font-size: 1.25rem;
-  letter-spacing: -0.01em;
+  font-size: 1rem;
 }
 
 .header-tools {
@@ -130,22 +48,30 @@ button:disabled,
   grid-column: 1 / -1;
 }
 
+/* Every card carries the notched --edge frame, because the surface layers themselves differ only slightly. */
 .panel {
   min-width: 0;
   padding: 16px 20px 20px;
   background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  box-shadow: var(--frame-ring);
+}
+
+@media (forced-colors: active) {
+  .panel {
+    border: var(--frame) solid CanvasText;
+    box-shadow: none;
+  }
 }
 
 .panel h2 {
   margin: 0 0 12px;
   padding-bottom: 8px;
   font-size: 1rem;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 2px solid var(--line);
 }
 
-/* Identity motif: score-card rows, label then a dotted leader then the value. */
+/* Identity motif: score-card rows, label then a leader of square pixel dots then the value. */
 .score {
   display: grid;
   gap: 6px;
@@ -168,17 +94,19 @@ button:disabled,
   white-space: nowrap;
 }
 
+/* A gradient, not border-style: dotted, because browsers draw dotted borders as round dots. */
 .score-row dt::after {
   content: '';
   flex: 1 1 auto;
+  align-self: flex-end;
   min-width: 12px;
-  margin-bottom: 0.35em;
-  border-bottom: 2px dotted var(--rule);
+  height: 2px;
+  margin-bottom: 0.4em;
+  background: linear-gradient(to right, var(--line) 50%, transparent 0) 0 0 / 4px 2px repeat-x;
 }
 
 .score-row dd {
   margin: 0;
-  font-family: var(--font-data);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -195,20 +123,20 @@ button:disabled,
 .btn {
   min-height: 44px;
   padding: 8px 16px;
-  font: inherit;
-  font-weight: 600;
+  font-family: var(--font-ui);
+  font-size: 1rem;
   color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--control);
-  border-radius: 4px;
+  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: var(--radius);
 }
 
 .btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(2px);
 }
 
 .btn:disabled {
@@ -216,26 +144,18 @@ button:disabled,
 }
 
 .btn-primary {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--on-terracotta);
+  background: var(--terracotta);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--terracotta-hover);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .btn {
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease;
+    transition: background-color 120ms ease;
   }
-}
-
-.muted {
-  color: var(--ink-muted);
 }
 
 .status-line {
@@ -246,11 +166,11 @@ button:disabled,
 /* Errors are text first (never colour only); the label carries the meaning. */
 .error {
   margin: 12px 0 0;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .mono {
-  font-family: var(--font-data);
+  font-family: var(--font-text);
 }
 
 .dev-login {
@@ -258,7 +178,7 @@ button:disabled,
   gap: 12px;
   margin-top: 20px;
   padding-top: 16px;
-  border-top: 1px solid var(--rule);
+  border-top: 2px solid var(--line);
 }
 
 .dev-login h3 {
@@ -272,21 +192,20 @@ button:disabled,
 }
 
 .field label {
-  font-size: 0.875rem;
+  font-family: var(--font-ui);
   color: var(--ink-muted);
 }
 
-.field input {
+.field input,
+.field select {
   min-height: 44px;
   padding: 8px 12px;
-  font: inherit;
   color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--control);
-  border-radius: 4px;
+  background: var(--sunken);
+  border: 2px solid var(--edge);
+  border-radius: var(--radius);
 }
 
-/* Browser-default placeholder grey can drop below 4.5:1 on the paper background. */
 .field input::placeholder {
   color: var(--ink-muted);
   opacity: 1;
@@ -297,13 +216,13 @@ button:disabled,
   font-size: 0.875rem;
 }
 
-/* The Match panel is the one focal point (docs/DESIGN.md): more room and a larger title than the support panels. */
+/* The Match panel is the one focal point: more room and a larger title than the support panels. */
 .panel-focus {
   padding: 20px 24px 24px;
 }
 
 .panel-focus h2 {
-  font-size: 1.25rem;
+  font-size: 1.5rem;
 }
 
 .move-button {
@@ -315,27 +234,17 @@ button:disabled,
   margin-top: 20px;
 }
 
-/* The referee's stamp: the single accent moment on the page. */
+/* The referee's stamp. Not rotated: a rotated pixel font loses its crisp edges. */
 .verdict {
   display: inline-block;
   margin: 0 0 16px;
-  padding: 6px 16px;
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: var(--accent);
-  border: 3px solid var(--accent);
-  border-radius: 4px;
-  transform: rotate(-2deg);
-}
-
-.field select {
-  min-height: 44px;
-  padding: 8px 12px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--control);
-  border-radius: 4px;
+  padding: 8px 16px;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.25;
+  color: var(--terracotta-ink);
+  border: 3px solid var(--terracotta-ink);
+  border-radius: var(--radius);
 }
 
 .segmented {
@@ -379,7 +288,7 @@ button:disabled,
   justify-content: space-between;
   gap: 4px 12px;
   padding: 8px 0;
-  border-bottom: 1px dotted var(--rule);
+  border-bottom: 2px solid var(--line);
 }
 
 .people li:last-child {
@@ -387,12 +296,11 @@ button:disabled,
 }
 
 .person-name {
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .presence {
-  font-family: var(--font-data);
   font-size: 0.875rem;
   color: var(--ink-muted);
 }
@@ -407,17 +315,17 @@ button:disabled,
   margin: 8px 0 0;
   padding: 0;
   overflow-y: auto;
-  font-family: var(--font-data);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   list-style: none;
+  background: var(--sunken);
 }
 
 .log li {
   display: grid;
   grid-template-columns: max-content 3ch max-content minmax(0, 1fr);
   gap: 12px;
-  padding: 4px 0;
-  border-bottom: 1px dotted var(--rule);
+  padding: 4px 8px;
+  border-bottom: 2px solid var(--line);
 }
 
 .log-summary {

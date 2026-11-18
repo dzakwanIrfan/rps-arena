@@ -1,61 +1,44 @@
-# DESIGN: RPS Arena
+# DESIGN: RPS Arena (v2, 8-bit retro muted)
 
-Arahan visual untuk client `apps/client`. Disusun oleh Claude karena arahan diserahkan kepadanya (Phase 0); ubah bebas, lalu kode mengikuti dokumen ini.
+Ringkasan arah visual untuk client `apps/client`. Spesifikasi lengkap ada di `.claude/rules/ui-design.md`: token, kontras terukur, tipografi, pixel art, layout, komponen, copy, kontrak E2E, dan verifikasi. Nilai token yang dipakai kode ada di `apps/client/src/styles/tokens.css`. Kalau ringkasan ini berbeda dengan spesifikasinya, yang berlaku adalah spesifikasi.
 
-## Design Read
+## Riwayat
 
-Aplikasi belajar untuk satu developer dan dua akun uji: setengah game (suit 1v1), setengah meja kerja (panel status AGS, log Lobby). Gaya **kartu skor wasit**: kertas, tinta, satu warna merah wasit.
-Dial: **ENERGY 2 / RHYTHM 2 / MOTION 1**.
+| Versi | Tanggal | Arah | Asal |
+| --- | --- | --- | --- |
+| v1 | 18 November 2026 (Phase 0-1) | kartu skor wasit: kertas, tinta, satu merah wasit, font sistem | disusun Claude karena saat itu belum ada arahan |
+| v2 | 18 November 2026 | 8-bit retro dengan palet muted | permintaan user setelah `UX_AUDIT.md` |
 
 ## Identitas
 
-- **Motif: baris skor bertitik.** Setiap pasangan label dan nilai ditulis seperti kartu skor (`User ID ........ 1dba9f…`): label di kiri, garis titik mengisi ruang, nilai rata kanan. Motif ini dipakai di semua panel, jadi panel apa pun terlihat milik RPS Arena.
-- **Satu aksen: merah wasit.** Hanya untuk aksi utama di layar (Sign in, Quick Match) dan cap hasil match (WIN/LOSE/DRAW). Tidak untuk ikon, border, atau dekorasi.
-- **Datar.** Tanpa bayangan, gradien, blur, atau glow; panel dipisah garis tipis seperti lembar kertas.
+- **Rasa:** layar handheld 8-bit yang pudar dan hangat, nyaman dipakai lama. Tidak memakai neon maupun kontras hitam-putih ekstrem.
+- **Motif:**
+  - bingkai pixel bertakik (border 3 px dengan sudut terpotong);
+  - palette swap: sprite yang sama berganti palet sesuai state, misalnya batu yang kalah memudar ke abu-abu.
+- **Satu aksen:** terracotta, hanya untuk aksi utama dan move yang dipilih.
+- **Dial:** ENERGY 2 / RHYTHM 2 / MOTION 1.
+- **Design Read:** game client web untuk satu developer yang belajar AGS dengan dua akun uji.
 
-## Warna (kontras diverifikasi dengan `contrast-check.py`)
+## Keputusan
 
-| Token | Terang | Gelap | Pemakaian | Kontras teks |
-| --- | --- | --- | --- | --- |
-| `--paper` | `#F4F1EA` | `#141310` | latar halaman | |
-| `--surface` | `#FBF9F4` | `#1D1C18` | latar panel | |
-| `--ink` | `#1B1A17` | `#EEE9E0` | teks utama | 16.5 / 14.1 di surface |
-| `--ink-muted` | `#5C574D` | `#ADA697` | label, keterangan | 6.8 / 7.1 di surface |
-| `--rule` | `#D6CFC2` | `#3B382F` | garis pemisah dekoratif | |
-| `--control` | `#7A7468` | `#8A8478` | border tombol sekunder dan input | 4.4 / 4.6 (syarat non-teks 3:1) |
-| `--accent` | `#B23A1E` | `#E46A4D` | aksi utama, cap hasil | teks di surface 5.7 / 5.3 |
-| `--on-accent` | `#FFFFFF` | `#141310` | teks di atas aksen | 6.0 / 5.7 |
+| Topik | Keputusan |
+| --- | --- |
+| Tema | Parchment (terang) dan Slate (gelap). Default mengikuti sistem; toggle ada di layar Account |
+| Kontras | Pemisah antar-permukaan sengaja lembut; teks tetap 4,6 sampai 11:1 dan bingkai kontrol ≥ 3:1 di kedua tema |
+| Font | Press Start 2P (judul dan skor), Silkscreen (tombol dan label), JetBrains Mono (teks, ID, log); di-host sendiri |
+| Ikon dan logo | pixel art SVG buatan sendiri; Rock, Paper, Scissors digambar sebagai benda agar terbaca di 16 px |
+| Struktur | layar judul; setelah login: status bar (Lobby, Match, Wallet) dan enam layar (Arena, Friends, Progress, Store, Account, Log) |
+| Ponsel | wajib responsif. Bar bawah berisi lima layar pemain, dan Log dibuka dari status bar |
+| Detail teknis AGS | diagnostik token, simulator presence, dan Lobby log hanya ada di layar Log, yang tetap ikut ke build produksi |
+| Bahasa | UI berbahasa Inggris; dokumen belajar berbahasa Indonesia |
 
-Tema mengikuti sistem (`prefers-color-scheme`), dengan tombol toggle di header yang menimpanya. Alasan dua tema: proyek ini dikerjakan malam hari, dan alat developer punya alasan sah untuk mode gelap; pengguna tetap bisa memilih.
+## Tahapan
 
-## Tipografi
+Perombakan dikerjakan bertahap, dengan checkpoint per fase (Mentor Mode):
 
-- **Teks UI:** `system-ui` stack. Alasan: alat lokal, nol unduhan font, render instan dan native di setiap OS.
-- **Data:** `ui-monospace` stack untuk user ID, klaim token, session ID, dan log Lobby. Alasan: string mesin lebih mudah dibandingkan karakter per karakter (misalnya userId dari token vs dari backend).
-- Angka memakai `tabular-nums` agar hitung mundur dan statistik tidak bergeser.
-- Skala: 0.875 / 1 / 1.25 / 1.75 rem. Satu `h1` (nama produk), `h2` untuk judul panel.
+1. Fondasi: token, font, dan primitif.
+2. Pixel art.
+3. Shell dan navigasi.
+4. Panel, dimulai dari Arena.
 
-## Tata letak dan ritme
-
-- Header: nama produk di kiri; status akun dan toggle tema di kanan.
-- Desktop: kolom kiri lebar untuk panel Match (titik fokus mulai Phase 3), kolom kanan untuk panel pendukung (Account, Social, Progress, Store). Log melebar penuh di bawah.
-- Mobile (di bawah 760 px): satu kolom, urutan Match lalu Account lalu panel lain.
-- Ritme: panel konsisten, dengan satu pengecualian yang disengaja: Match lebih besar karena di sanalah keputusan pemain terjadi.
-- Spasi: skala 4 / 8 / 12 / 16 / 24 / 32 / 48 px. Radius: 4 px (tombol, input), 6 px (panel); tidak ada bentuk pil.
-
-## Komponen
-
-- **Tombol utama:** latar `--accent`, teks `--on-accent`; maksimal satu per layar.
-- **Tombol sekunder:** latar transparan, border `--control`, teks `--ink`.
-- **Semua tombol:** tinggi minimal 44 px, `cursor: pointer`, active menekan 1 px, disabled memakai `cursor: not-allowed` dan opasitas 55% plus atribut `disabled`.
-- **Hover tombol utama:** `#962F17` di tema terang (teks 7.7:1) dan `#EC8366` di tema gelap (teks 7.1:1). Di tema gelap latar dibuat lebih terang, karena menggelapkannya akan menurunkan kontras terhadap teks gelap.
-- **Fokus:** `outline: 3px solid var(--ink)` dengan offset 2 px di setiap elemen interaktif, di kedua tema.
-- **State data:** setiap panel punya state kosong (apa yang perlu dilakukan), memuat (apa yang sedang dimuat), dan error (apa yang gagal dan langkah berikutnya). Error selalu berupa teks, tidak hanya warna.
-
-## Gerak
-
-MOTION 1: hanya perubahan warna pada hover/fokus (120 ms), dan itu pun hanya dalam `prefers-reduced-motion: no-preference`. Tidak ada animasi masuk, loop, atau parallax.
-
-## Bahasa
-
-UI berbahasa Inggris (istilah AGS, nama layanan, dan log tetap sama dengan dokumentasi resmi). Dokumen belajar berbahasa Indonesia.
+Setiap fase ditutup dengan laporan Delivery Gate antislop dan suite E2E.

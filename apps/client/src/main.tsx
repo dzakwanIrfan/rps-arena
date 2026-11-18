@@ -1,6 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+// Self-hosted fonts (no request to a font CDN): display, UI labels, and text. Paths checked in node_modules.
+import '@fontsource/press-start-2p/400.css';
+import '@fontsource/silkscreen/400.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/700.css';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/components.css';
 import './styles.css';
 import { applyTheme, initialTheme } from './theme';
 
@@ -10,9 +18,22 @@ applyTheme(initialTheme(), { remember: false });
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html is missing the #root element');
 
-// AGS: StrictMode mounts effects twice in dev; the Phase 2 Lobby socket needs a cleanup or two connections open.
-createRoot(root).render(
-  <StrictMode>
-    <App initialPath={window.location.pathname} />
-  </StrictMode>,
-);
+const reactRoot = createRoot(root);
+
+// Dev-only UI gallery at #__ui. The DEV branch and its dynamic import are removed from production builds.
+if (import.meta.env.DEV && window.location.hash === '#__ui') {
+  void import('./dev/Gallery').then(({ Gallery }) =>
+    reactRoot.render(
+      <StrictMode>
+        <Gallery />
+      </StrictMode>,
+    ),
+  );
+} else {
+  // AGS: StrictMode mounts effects twice in dev; the Phase 2 Lobby socket needs a cleanup or two connections open.
+  reactRoot.render(
+    <StrictMode>
+      <App initialPath={window.location.pathname} />
+    </StrictMode>,
+  );
+}

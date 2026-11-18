@@ -1,0 +1,338 @@
+/* Primitives from components/ui. Tokens: styles/tokens.css. Rules: .claude/rules/ui-design.md. */
+
+.px-frame {
+  border-radius: var(--radius);
+  box-shadow: var(--frame-ring);
+}
+
+/* ---- PixelButton: notched frame, a 3 px ledge, and an instant press (MOTION 1). ---- */
+.px-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1.25;
+  color: var(--ink);
+  text-align: center;
+  background: var(--surface);
+  border: 0;
+  box-shadow: var(--frame-ring), 0 calc(var(--frame) * 2) 0 0 var(--edge);
+}
+
+/* The ledge reaches 6 px below the box, so the focus ring sits past it. */
+.px-btn:focus-visible {
+  outline-offset: 8px;
+}
+
+.px-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
+}
+
+.px-btn:active:not(:disabled) {
+  transform: translateY(var(--frame));
+  box-shadow: var(--frame-ring);
+}
+
+.px-btn:disabled {
+  opacity: 0.55;
+}
+
+.px-btn--primary {
+  color: var(--on-terracotta);
+  background: var(--terracotta);
+}
+
+.px-btn--primary:hover:not(:disabled) {
+  background: var(--terracotta-hover);
+}
+
+.px-btn--ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+.px-btn--ghost:active:not(:disabled) {
+  box-shadow: none;
+}
+
+.px-btn--lg {
+  min-height: 56px;
+  padding: 12px 24px;
+}
+
+/* A pressed toggle inverts to ink, so its state never relies on hue alone. */
+.px-btn[aria-pressed='true'],
+.px-btn[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--surface);
+  background: var(--ink);
+}
+
+.px-btn__icon {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .px-btn {
+    transition: background-color 120ms steps(2, end);
+  }
+}
+
+/* A row of framed controls: 12 px keeps neighbouring frames and ledges apart. */
+.px-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 12px;
+  margin-top: 16px;
+}
+
+/* ---- PixelCard ---- */
+.px-card {
+  min-width: 0;
+  padding: 16px 20px 20px;
+  background: var(--surface);
+}
+
+.px-card--raised {
+  background: var(--raised);
+  box-shadow: var(--frame-ring), var(--lift);
+}
+
+.px-card--sunken {
+  background: var(--sunken);
+}
+
+.px-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--line);
+}
+
+.px-card__icon {
+  display: inline-flex;
+}
+
+.px-card__title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.px-card__title--small {
+  font-family: var(--font-ui);
+}
+
+.px-card__title:focus {
+  outline: none;
+}
+
+.px-card__title:focus-visible {
+  outline: 3px solid var(--ink);
+}
+
+.px-card__aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- PixelBadge ---- */
+.px-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1.25;
+  color: var(--ink);
+  white-space: nowrap;
+  background: var(--sunken);
+  box-shadow: 0 0 0 2px var(--edge);
+}
+
+.px-badge__icon {
+  display: inline-flex;
+}
+
+.px-badge--win {
+  color: var(--on-sage);
+  background: var(--sage);
+}
+
+.px-badge--lose {
+  color: var(--on-ash);
+  background: var(--ash);
+}
+
+.px-badge--draw,
+.px-badge--coin {
+  color: var(--on-ochre);
+  background: var(--ochre);
+}
+
+.px-badge--info {
+  background: var(--raised);
+}
+
+/* ---- PixelModal ---- */
+.px-modal {
+  width: min(480px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--ink);
+  background: var(--raised);
+  border: 0;
+  box-shadow: var(--frame-ring), var(--lift);
+}
+
+.px-modal::backdrop {
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+}
+
+.px-modal__body {
+  padding: 20px 24px 24px;
+}
+
+.px-modal__title {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.px-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 16px 12px;
+  margin-top: 20px;
+}
+
+/* ---- Field ---- */
+.field__hint,
+.field__error {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.field__hint {
+  color: var(--ink-muted);
+}
+
+.field__error {
+  font-weight: 700;
+  color: var(--terracotta-ink);
+}
+
+/* ---- Notice ---- */
+.px-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: var(--sunken);
+}
+
+/* The left edge marks a real state (an error), not decoration. */
+.px-notice--error {
+  box-shadow: inset 4px 0 0 var(--terracotta-ink);
+}
+
+.px-notice .error,
+.px-notice .status-line {
+  margin: 0;
+}
+
+.px-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* A text-style button: still 44 px tall for touch, but without a frame. */
+.px-link {
+  min-height: 44px;
+  padding: 0 4px;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+}
+
+/* ---- Dev gallery (#__ui) ---- */
+.gallery {
+  display: grid;
+  gap: 32px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.gallery__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* ---- RowList ---- */
+.px-rowlist + .px-rowlist {
+  margin-top: 20px;
+}
+
+.px-rowlist__title {
+  margin: 0 0 8px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.px-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.px-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 4px;
+  border-bottom: 2px solid var(--line);
+}
+
+.px-rows li:last-child {
+  border-bottom: 0;
+}
+
+/* The player's own row: marked by weight and a text label as well as the tint. */
+.px-rows li.is-current {
+  background: color-mix(in srgb, var(--terracotta) 14%, var(--surface));
+}
+
+.px-rows__icon {
+  display: inline-flex;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.px-rows .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

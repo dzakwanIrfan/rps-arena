@@ -1,0 +1,237 @@
+---
+paths:
+  - "apps/client/**"
+---
+
+# UI design system: RPS Arena v2 (8-bit retro muted)
+
+Berlaku untuk semua pekerjaan UI di `apps/client`: komponen, CSS, layout, ikon, dan microcopy. Disetujui user pada 18 November 2026, menggantikan arah v1 "kartu skor wasit". Aturan skill antislop tetap berlaku di atas dokumen ini (lihat `CLAUDE.md`). Temuan yang melatarbelakangi perombakan ada di `UX_AUDIT.md`. Ringkasan untuk manusia ada di `docs/DESIGN.md`.
+
+## 1. Arah
+
+- **Design Read:** game client web untuk satu developer yang belajar AGS dengan dua akun uji. Bahasa visualnya layar handheld 8-bit yang pudar dan hangat.
+- **Dial:** ENERGY 2 / RHYTHM 2 / MOTION 1.
+- **Motif identitas** di setiap layar:
+  - bingkai pixel bertakik: border 3 px dengan sudut terpotong satu pixel;
+  - palette swap: sprite yang sama berganti palet sesuai state.
+- **Satu aksen:** terracotta, hanya untuk aksi utama tiap layar dan move yang sedang dipilih.
+- **Larangan:** tidak meniru palet atau UI konsol tertentu (R-30), tidak memakai neon, dan tidak memakai hitam-putih murni.
+
+## 2. Token warna
+
+Kontras dihitung dengan `python3 ~/.claude/skills/antislop-human/contrast-check.py "<teks>" "<latar>"`.
+
+| Token | Parchment (terang) | Slate (gelap) | Pakai | Kontras terukur |
+| --- | --- | --- | --- | --- |
+| `--bg` | #DCD3BF | #1F2329 | latar halaman | surface vs bg 1,15 / 1,14 |
+| `--surface` | #E9E2D0 | #282D34 | kartu, status bar, nav | |
+| `--raised` | #F1ECDF | #30363E | modal, kartu Arena | |
+| `--sunken` | #E2DAC6 | #23272D | input, log, slot move | |
+| `--line` | #C9BEA6 | #3A414A | pemisah dekoratif di dalam kartu | 1,43 / 1,34 (dekor) |
+| `--edge` | #7E745F | #7C8591 | bingkai kartu dan kontrol | 3,57 / 3,71 vs surface; 3,10 / 4,22 vs bg |
+| `--shadow` | #B9AE96 | #15181C | bayangan pixel keras | dekor |
+| `--ink` | #35322C | #E2DACB | teks utama, cincin fokus | 9,89 / 9,98 di surface; 8,58 / 11,37 di bg |
+| `--ink-muted` | #5E574A | #AEA694 | label, teks sekunder | 5,53 / 5,73 di surface; 4,80 / 6,52 di bg |
+| `--terracotta` | #C8826A | #CF8C72 | isi tombol utama (aksen) | dengan `--on-terracotta`: 4,65 / 5,75 |
+| `--terracotta-hover` | #D3927B | #DA9E86 | hover tombol utama | 5,54 / 6,93 |
+| `--on-terracotta` | #2E2A25 | #1F2329 | teks di atas terracotta | |
+| `--terracotta-ink` | #8E4C36 | #E0A189 | teks aksen | 5,02 / 6,35 di surface |
+| `--sage` / `--on-sage` | #A3B49A / #2E2A25 | #93A68A / #1F2329 | menang, online | 6,48 / 6,06 |
+| `--sage-ink` | #4A6043 | #A7BD9C | teks menang | 4,63 di bg / 6,87 di surface |
+| `--ochre` / `--on-ochre` | #D6B36A / #2E2A25 | #D3B26B / #1F2329 | koin, seri, undangan | 7,13 / 7,78 |
+| `--ochre-ink` | #735519 | #DCC07F | teks koin dan seri | 4,64 di bg / 7,85 di surface |
+| `--ash` / `--on-ash` | #B7AE9E / #2E2A25 | #4F565F / #E2DACB | kalah, offline | 6,49 / 5,35 |
+| `--ash-ink` | #5C564C | #B3ACA0 | teks kalah | 5,62 / 6,15 di surface |
+
+Aturan:
+
+- Nilai di tabel ini dan di `apps/client/src/styles/tokens.css` harus sama. Ubah keduanya dalam satu commit, lalu hitung ulang kontras.
+- Ambang: teks normal ≥ 4,5:1, batas komponen dan indikator ≥ 3:1. Setiap pasangan baru dihitung dengan skrip, bukan diperkirakan.
+- Teks berwarna (`--*-ink`) hanya diletakkan di atas `--surface` atau `--raised`. Pengecualian: `--sage-ink` dan `--ochre-ink` sudah terukur ≥ 4,5:1 di atas `--bg` di kedua tema.
+- Pemisah antar-layer (`--bg`, `--surface`, `--raised`, `--sunken`, `--line`) sengaja berkontras rendah. Karena itu setiap kartu dan kontrol tetap punya bingkai `--edge`.
+- Palet aktif (R-29):
+  - netral: parchment/slate, ink, ash;
+  - dua warna inti: sage dan ochre;
+  - satu aksen: terracotta.
+
+  Warna baru hanya boleh masuk lewat tabel ini.
+- Menang, kalah, dan seri tidak pernah ditunjukkan dengan warna saja. Selalu ada teks ("You win", "You lose", "Draw") atau badge berlabel.
+- Tema:
+  - Parchment dan Slate. Default mengikuti `prefers-color-scheme`, dan toggle di layar Account menimpanya (`src/theme.ts`).
+  - Kedua tema wajib diverifikasi (R-34).
+
+## 3. Tipografi
+
+Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tidak ada request ke Google.
+
+| Token | Font | Pakai | Ukuran |
+| --- | --- | --- | --- |
+| `--font-display` | Press Start 2P | logo cadangan, judul layar, headline fase match, stempel verdict, angka skor | hanya 1 / 1,5 / 2 rem (grid 8 px font ini) |
+| `--font-ui` | Silkscreen | tombol, label rail, badge, label field | 1 rem |
+| `--font-text` | JetBrains Mono | teks panjang, user ID, nilai `.score-row`, log, label bar bawah | 0,75 rem (label bar bawah), 0,875 rem (data, log), 1 rem (teks) |
+
+- Alasan JetBrains Mono (R-06): 0/O dan 1/l jelas untuk user ID 32 hex, terbaca di 14 px, dan dipilih user.
+- Silkscreen dipakai untuk tombol karena lebih sempit daripada Press Start 2P, sehingga label tetap muat di 320 px.
+- Font pixel hanya untuk teks pendek (sekitar 24 karakter ke bawah) dan minimal 1 rem. Kalimat selalu memakai `--font-text`.
+- Jangan memakai `text-transform` pada teks yang dibaca E2E lewat `innerText` (bagian 10). Kalau perlu huruf besar, tulis langsung di string. Satu pengecualian yang sudah ada: `.move-button` boleh `capitalize`, karena E2E membacanya lewat `textContent`.
+- Semua ukuran memakai rem agar zoom 200% tetap berfungsi. Line-height 1,5 untuk teks dan 1,25 untuk display.
+
+## 4. Bentuk, bingkai, dan interaksi
+
+- **Sudut:** `--radius: 0` untuk semua elemen. Proyek ini tidak memakai Tailwind; token ini padanan `rounded-none`.
+- **Bingkai pixel:** `box-shadow` empat arah 3 px dengan `var(--edge)`.
+  - Jarak antar-elemen yang berbingkai minimal 8 px, supaya bingkainya tidak bertumpuk.
+  - Jangan memakai `clip-path` pada elemen yang bisa difokus, karena outline fokus ikut terpotong.
+- **Elevasi:** bayangan keras `6px 6px 0 var(--shadow)` hanya untuk kartu Arena dan PixelModal (R-12).
+- **Tombol:**
+  - ledge 3 px di bawah tombol;
+  - `:active` menggeser tombol 3 px ke bawah dan menghapus ledge, secara instan;
+  - hover hanya mengganti warna isi;
+  - disabled: opasitas 0,55, `cursor: not-allowed`, dan atribut `disabled`;
+  - tinggi minimal 44 px (md) atau 56 px (lg).
+- **Fokus:** `:focus-visible` memakai `outline: 3px solid var(--ink)` dengan `outline-offset: 4px` di semua elemen interaktif, di kedua tema.
+- **Kursor:** pointer untuk kontrol aktif dan not-allowed untuk kontrol nonaktif, diatur di base layer (R-39).
+- **Forced colors:** di `@media (forced-colors: active)`, bingkai box-shadow diganti `border: 3px solid CanvasText`.
+- **Gerak (MOTION 1):**
+  - yang boleh: perubahan warna saat hover/fokus (≤ 120 ms, di dalam `prefers-reduced-motion: no-preference`) dan geser saat ditekan;
+  - yang dilarang: loop, animasi masuk, kedip, dan parallax.
+- **`.score-row`:** label, titik pixel persegi (`linear-gradient`, bukan `border: dotted`), lalu nilai rata kanan.
+- **Spasi:** 4 / 8 / 12 / 16 / 24 / 32 / 48 px.
+
+## 5. Pixel art
+
+- **Lokasi:** `apps/client/src/components/pixel-art/`. Tanpa aset eksternal, tanpa emoji, dan tanpa library ikon.
+- **Format sprite:** data `rows` (satu karakter per pixel, `.` berarti transparan) yang dirender `PixelSprite` menjadi `<svg shape-rendering="crispEdges">`, selalu dengan `width` dan `height` (R-40).
+- **Warna per peran:** `o` outline, `f` fill, `s` shade, `h` highlight, dibaca lewat `var(--px-o)`, `var(--px-f)`, dan seterusnya.
+  - Maksimal 4 warna termasuk outline.
+  - Tanpa gradien.
+  - Semua nilai berasal dari token.
+- **Skala:** bilangan bulat saja (1×, 2×, 3×).
+- **State** berupa palette swap lewat kelas CSS, bukan sprite baru:
+  - move: idle (palet asli), hover (isi lebih terang), selected (bingkai terracotta), win (bingkai sage + badge), lose (palet ash + badge), draw (bingkai ochre + badge);
+  - skin `skin-rock-gold`: palet ochre pada sprite rock.
+- **Aksesibilitas:** ikon dekoratif memakai `aria-hidden="true"`. Ikon yang membawa arti punya label teks di sebelahnya, atau `role="img"` + `<title>`.
+- **Relevansi ikon (R-04):**
+
+  | Ikon | Alasan |
+  | --- | --- |
+  | Rock, Paper, Scissors | benda yang dipilih pemain |
+  | Pelat "VS" | layar duel |
+  | Dua kepala | teman |
+  | Batang naik | progres |
+  | Kantong koin | toko |
+  | Kepala dalam kartu ID | akun |
+  | Gulungan catatan | Log |
+  | Koin | RPSC |
+  | Piala | rank |
+  | Batang sinyal | koneksi Lobby |
+  | Amplop | undangan |
+
+- **Persetujuan:** logo dan ikon baru disetujui user lewat galeri dev `#__ui` sebelum dipakai di app (R-23).
+
+## 6. Layout dan navigasi
+
+- **Layar judul** dipakai untuk signed-out, signing-in, `/callback`, dan error auth. Isinya:
+  - logo besar dan tombol utama "Sign in with AccelByte" dengan keterangan "Uses your AccelByte account.";
+  - form "Test account (dev only)" khusus build dev;
+  - satu baris "Reloading the page signs you out.";
+  - baris status "Signed out" / "Signing in…" / pesan error.
+- **Setelah login:**
+  - status bar sticky, tinggi maksimal 56 px di bawah 600 px;
+  - navigasi;
+  - satu layar aktif.
+- **Layar** dipetakan ke hash: `#arena` (default), `#friends`, `#progress`, `#store`, `#account`, `#log`.
+  - Navigasi memakai `<nav>` + `<a href>` + `aria-current="page"`.
+  - Fokus berpindah ke judul layar setelah navigasi.
+- **Layar tidak di-unmount.** Semua layar tetap ter-mount, dan yang tidak aktif diberi `hidden`. Alasannya: state form, scroll log, efek pemuatan, dan pembacaan E2E bergantung pada hal itu.
+- **Status bar** berisi:
+  - `h1` berisi logo dengan teks tersembunyi "RPS Arena";
+  - badge Lobby, badge Match (disembunyikan di layar Arena), badge Undangan (hanya bila ada), badge Wallet;
+  - chip pemain dengan teks "Signed in as …";
+  - tombol "Log" khusus di bawah 960 px.
+
+| Lebar | Susunan |
+| --- | --- |
+| 320-599 | satu kolom, gutter 16 px, bar bawah, status bar ringkas (ikon + angka) |
+| 600-959 | satu kolom dengan lebar maksimal 640 px, bar bawah dengan label penuh |
+| 960-1279 | rail kiri 200 px + konten maksimal 760 px |
+| ≥ 1280 | rail + konten maksimal 960 px; Progress dua kolom |
+
+- **Bar bawah** (di bawah 960 px):
+  - lima item: Arena, Friends, Progress, Store, Account;
+  - konten diberi `padding-bottom` setinggi bar ditambah `env(safe-area-inset-bottom)`.
+- **Rail** (960 px ke atas): grup Play (Arena, Friends, Progress, Store), lalu Account, lalu pemisah, lalu Log.
+- **Tray undangan** global di bawah status bar:
+  - diumumkan lewat `role="status"`;
+  - hitung mundur dari `createdAt + inviteTimeout`;
+  - satu elemen `[data-session-id]` per undangan;
+  - undangan dihapus saat kedaluwarsa.
+- **Wilayah notice** memakai `aria-live="polite"`. Setiap notice bisa ditutup dan menyebut langkah berikutnya.
+- **Syarat layout:**
+  - tidak ada overflow horizontal di 320 px;
+  - aksi utama layar judul dan Arena terlihat tanpa scroll di 320×568;
+  - breakpoint diambil dari titik konten pecah, bukan dari daftar perangkat.
+
+## 7. Komponen
+
+- **Primitif** di `components/ui/`: PixelButton, PixelCard, PixelBadge, PixelModal, Field, Notice, RowList, ScoreRow. Panel wajib memakai primitif ini. Jangan menulis sendiri kerangka `section`/`h2`, `p.error`, daftar berjudul, atau toggle (D-01 sampai D-13 di `UX_AUDIT.md`).
+- **Tombol utama:** satu tombol `primary` per layar.
+- **Toggle:** label tetap + `aria-pressed` (pola WAI-ARIA APG). Label tidak berubah mengikuti state.
+- **PixelModal:**
+  - `<dialog>` + `showModal()`, Escape menutup, fokus kembali ke pemicu;
+  - hanya untuk konfirmasi beli, keluar dari match yang berjalan, dan sign out saat antre atau dalam match.
+- **State data:** setiap tampilan data punya state memuat, kosong, dan error yang menyebut penyebab dan langkah berikutnya (R-27).
+
+## 8. Copy
+
+- **Bahasa:** UI berbahasa Inggris, dengan istilah AGS yang sama seperti dokumentasi resmi. Dokumen belajar berbahasa Indonesia.
+- **Gaya:**
+  - tanpa em dash dan tanpa emoji;
+  - sentence case;
+  - CTA menyebut aksinya ("Find a Quick Match", "Buy · 50 RPSC").
+- **Error** menyebut apa yang gagal dan langkah berikutnya. Pesan referee (`{ error, message }`) ditampilkan; path mentah dan status HTTP tidak dijadikan kalimat utama.
+- **Petunjuk developer** (nama phase, Admin Portal, ruleset, payload) hanya ada di layar Log.
+
+## 9. Batas arsitektur
+
+- **Akses data:** komponen tidak memanggil SDK. Data diambil lewat modul `src/ags/` dan store (`state/player.ts`, `match/matchStore.ts`, `ags/lobby.ts`, `ags/auth.ts`).
+- **`src/ags/`** tetap utuh. Dua tambahan aditif yang disetujui:
+  - `createdAt` dan `inviteTimeout` di `SessionView`;
+  - `achievementDefinitions()` di `progression.ts`.
+
+  Fungsi, signature, dan pemanggilan SDK yang sudah ada tidak berubah.
+- **Kontrak backend** tidak berubah. `api.ts` hanya membaca body error.
+- **Konfigurasi:** nama konfigurasi AGS tetap hanya ada di `packages/shared/src/ags-config.ts`. Besar hadiah diambil dari `RPS_WIN_REWARD` (`packages/shared/src/rules.ts`), bukan ditulis ulang.
+
+## 10. Kontrak E2E
+
+Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh diubah bersama skripnya, dalam commit yang sama.
+
+- **Dipertahankan:**
+  - teks: "Signed in as", "Signed out", "Sign in with AccelByte", "Sign in (dev only)";
+  - label `.score-row`, termasuk "Lobby", "User ID", "Token refreshes", "Backend /me", "Basic profile", "Game session", "Opponent";
+  - atribut `data-*`;
+  - `.move-button` dengan teks DOM huruf kecil;
+  - `.verdict` dengan teks "You win" / "You lose" / "Draw";
+  - `.presence` yang tetap memuat kata "queue" dan "menu";
+  - `.segmented button` dan `.log li`;
+  - `#friend-id`, `#dev-username`, `#dev-password`.
+- **Direncanakan berubah** (bersama skripnya):
+  - "Dark theme: off/on" menjadi "Dark theme" + `aria-pressed`;
+  - "Buy" diikuti konfirmasi modal;
+  - baris "Status" diganti headline `[data-role="match-status"]`;
+  - klik di layar yang tidak aktif didahului helper `openScreen`.
+- **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
+
+## 11. Verifikasi setiap perubahan UI
+
+- `pnpm typecheck`, `pnpm test`, dan `node scripts/e2e-all.mjs` (dev server harus berjalan).
+- Kontras setiap pasangan warna baru dihitung dengan skrip di bagian 2.
+- Probe layout di 1280, 960, 768, 375, dan 320 untuk kedua tema. Yang dicek:
+  - tidak ada overflow;
+  - status bar ≤ 56 px di ponsel;
+  - aksi utama terlihat di 320×568;
+  - bar bawah tidak menutup konten.
+- Keyboard: Tab ke nav dan isi layar, Escape menutup modal, dan fokus selalu terlihat.
+- Emulasi `forced-colors: active` dan `prefers-reduced-motion: reduce`.
+- Laporan Delivery Gate antislop (core + human, ui, layoutmobile, copywriting) sebelum setiap checkpoint.

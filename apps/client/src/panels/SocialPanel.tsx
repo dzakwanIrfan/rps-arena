@@ -12,7 +12,7 @@ import {
 } from '../ags/lobby';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
-import { ScoreRow } from './ScoreRow';
+import { ScoreRow } from '../components/ui/ScoreRow';
 
 const ACTIVITIES: Activity[] = ['menu', 'queue', 'match'];
 

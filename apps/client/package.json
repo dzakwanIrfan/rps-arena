@@ -19,6 +19,9 @@
     "@accelbyte/sdk-platform": "6.3.7",
     "@accelbyte/sdk-session": "5.3.7",
     "@accelbyte/sdk-social": "6.3.7",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@fontsource/press-start-2p": "5.3.0",
+    "@fontsource/silkscreen": "5.3.0",
     "@rps-arena/shared": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

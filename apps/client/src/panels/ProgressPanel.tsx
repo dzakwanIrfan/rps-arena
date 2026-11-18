@@ -4,7 +4,7 @@ import { myAchievements, myRank, myStats, topWinners, type AchievementView, type
 import { displayNameOf, resolveDisplayNames } from '../ags/users';
 import { useAuth } from '../useAuth';
 import { useMatch } from '../useMatch';
-import { ScoreRow } from './ScoreRow';
+import { ScoreRow } from '../components/ui/ScoreRow';
 
 interface Progress {
   stats: StatValues;

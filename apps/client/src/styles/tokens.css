@@ -1,0 +1,104 @@
+/* UI v2 tokens. Values and their measured contrast live in .claude/rules/ui-design.md; change both in one commit. */
+:root {
+  color-scheme: light;
+  /* Parchment (light) */
+  --bg: #dcd3bf;
+  --surface: #e9e2d0;
+  --raised: #f1ecdf;
+  --sunken: #e2dac6;
+  --line: #c9bea6;
+  --edge: #7e745f;
+  --shadow: #b9ae96;
+  --ink: #35322c;
+  --ink-muted: #5e574a;
+  --terracotta: #c8826a;
+  --terracotta-hover: #d3927b;
+  --on-terracotta: #2e2a25;
+  --terracotta-ink: #8e4c36;
+  --sage: #a3b49a;
+  --on-sage: #2e2a25;
+  --sage-ink: #4a6043;
+  --ochre: #d6b36a;
+  --on-ochre: #2e2a25;
+  --ochre-ink: #735519;
+  --ash: #b7ae9e;
+  --on-ash: #2e2a25;
+  --ash-ink: #5c564c;
+
+  --font-display: 'Press Start 2P', ui-monospace, monospace;
+  --font-ui: 'Silkscreen', ui-monospace, monospace;
+  --font-text: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Sharp corners everywhere: the project has no Tailwind, so this token is its rounded-none. */
+  --radius: 0;
+  /* The notched pixel frame: four 3 px shadows leave each corner pixel empty. */
+  --frame: 3px;
+  --frame-ring:
+    0 calc(-1 * var(--frame)) 0 0 var(--edge), 0 var(--frame) 0 0 var(--edge), calc(-1 * var(--frame)) 0 0 0 var(--edge),
+    var(--frame) 0 0 0 var(--edge);
+  /* Hard elevation, reserved for the Arena card and the modal (R-12). */
+  --lift: 6px 6px 0 0 var(--shadow);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+}
+
+/* Slate (dark). Kept in two blocks because CSS cannot share one rule between a media query and an attribute selector. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #1f2329;
+    --surface: #282d34;
+    --raised: #30363e;
+    --sunken: #23272d;
+    --line: #3a414a;
+    --edge: #7c8591;
+    --shadow: #15181c;
+    --ink: #e2dacb;
+    --ink-muted: #aea694;
+    --terracotta: #cf8c72;
+    --terracotta-hover: #da9e86;
+    --on-terracotta: #1f2329;
+    --terracotta-ink: #e0a189;
+    --sage: #93a68a;
+    --on-sage: #1f2329;
+    --sage-ink: #a7bd9c;
+    --ochre: #d3b26b;
+    --on-ochre: #1f2329;
+    --ochre-ink: #dcc07f;
+    --ash: #4f565f;
+    --on-ash: #e2dacb;
+    --ash-ink: #b3aca0;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1f2329;
+  --surface: #282d34;
+  --raised: #30363e;
+  --sunken: #23272d;
+  --line: #3a414a;
+  --edge: #7c8591;
+  --shadow: #15181c;
+  --ink: #e2dacb;
+  --ink-muted: #aea694;
+  --terracotta: #cf8c72;
+  --terracotta-hover: #da9e86;
+  --on-terracotta: #1f2329;
+  --terracotta-ink: #e0a189;
+  --sage: #93a68a;
+  --on-sage: #1f2329;
+  --sage-ink: #a7bd9c;
+  --ochre: #d3b26b;
+  --on-ochre: #1f2329;
+  --ochre-ink: #dcc07f;
+  --ash: #4f565f;
+  --on-ash: #e2dacb;
+  --ash-ink: #b3aca0;
+}

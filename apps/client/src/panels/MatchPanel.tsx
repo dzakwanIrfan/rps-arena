@@ -21,7 +21,7 @@ import {
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
-import { ScoreRow } from './ScoreRow';
+import { ScoreRow } from '../components/ui/ScoreRow';
 
 const nameOf = (userId: string): string => displayNameOf(userId) ?? userId;
 const shortId = (id: string): string => (id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);

@@ -1,0 +1,109 @@
+import { useState, type ReactNode } from 'react';
+import { Field } from '../components/ui/Field';
+import { Notice } from '../components/ui/Notice';
+import { PixelBadge } from '../components/ui/PixelBadge';
+import { PixelButton } from '../components/ui/PixelButton';
+import { PixelCard } from '../components/ui/PixelCard';
+import { PixelModal } from '../components/ui/PixelModal';
+import { RowList } from '../components/ui/RowList';
+import { ScoreRow } from '../components/ui/ScoreRow';
+import { applyTheme, type Theme } from '../theme';
+
+// Dev-only review page at #__ui (never in the navigation): every primitive and sprite in both themes, for the
+// design review and the screenshots that back each Delivery Gate report.
+export function Gallery({ extra }: { extra?: ReactNode }) {
+  const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'));
+  const [modalOpen, setModalOpen] = useState(false);
+  const [pressed, setPressed] = useState(true);
+  const switchTheme = (next: Theme) => {
+    applyTheme(next, { remember: false });
+    setTheme(next);
+  };
+
+  return (
+    <main className="gallery">
+      <h1 className="gallery__title">UI gallery (dev only)</h1>
+      <div className="px-actions">
+        <PixelButton pressed={theme === 'light'} onClick={() => switchTheme('light')}>
+          Parchment
+        </PixelButton>
+        <PixelButton pressed={theme === 'dark'} onClick={() => switchTheme('dark')}>
+          Slate
+        </PixelButton>
+      </div>
+
+      {extra}
+
+      <PixelCard titleId="g-buttons" title="Buttons">
+        <div className="px-actions">
+          <PixelButton variant="primary">Find a Quick Match</PixelButton>
+          <PixelButton>Create a party</PixelButton>
+          <PixelButton variant="ghost">Cancel</PixelButton>
+          <PixelButton size="lg" variant="primary">
+            Sign in with AccelByte
+          </PixelButton>
+          <PixelButton disabled>Start a Private Duel</PixelButton>
+          <PixelButton pressed={pressed} onClick={() => setPressed((p) => !p)}>
+            Equip
+          </PixelButton>
+        </div>
+      </PixelCard>
+
+      <PixelCard titleId="g-cards" title="Cards and badges" variant="raised">
+        <div className="px-actions">
+          <PixelBadge>Idle</PixelBadge>
+          <PixelBadge tone="win">You win</PixelBadge>
+          <PixelBadge tone="lose">You lose</PixelBadge>
+          <PixelBadge tone="draw">Draw</PixelBadge>
+          <PixelBadge tone="coin">90 RPSC</PixelBadge>
+          <PixelBadge tone="info">2 invites</PixelBadge>
+        </div>
+        <dl className="score">
+          <ScoreRow label="Wins" value="5" />
+          <ScoreRow label="User ID" value="1dba9fa312fc4e448733b846b2904af3" />
+        </dl>
+      </PixelCard>
+
+      <PixelCard titleId="g-forms" title="Field and notices" variant="sunken">
+        <Field id="g-friend" label="Friend's user ID" hint="32 hexadecimal characters" error="That is not a user ID. Copy it from your friend's Account screen.">
+          <input defaultValue="not-an-id" spellCheck={false} />
+        </Field>
+        <Notice>Matchmaking canceled.</Notice>
+        <Notice tone="error" action={<a href="#store">Open the Store</a>} onDismiss={() => undefined}>
+          The referee refused the move: You do not own that skin.
+        </Notice>
+      </PixelCard>
+
+      <PixelCard titleId="g-list" title="Rows">
+        <RowList
+          title="Friends"
+          empty="No friends yet."
+          rows={[
+            { key: 'a', name: 'RPS Tester 2', meta: 'Online, in menu', actions: <PixelButton>Challenge</PixelButton> },
+            { key: 'b', name: 'RPS Tester 3', meta: 'Offline', current: true },
+          ]}
+        />
+        <RowList title="Requests" empty="No pending requests." rows={[]} />
+        <div className="px-actions">
+          <PixelButton onClick={() => setModalOpen(true)}>Open the modal</PixelButton>
+        </div>
+      </PixelCard>
+
+      <PixelModal
+        open={modalOpen}
+        title="Buy the skin?"
+        onClose={() => setModalOpen(false)}
+        actions={
+          <>
+            <PixelButton onClick={() => setModalOpen(false)}>Keep my coins</PixelButton>
+            <PixelButton variant="primary" onClick={() => setModalOpen(false)}>
+              Buy · 50 RPSC
+            </PixelButton>
+          </>
+        }
+      >
+        <p>Gold rock costs 50 RPSC. You have 90 RPSC.</p>
+      </PixelModal>
+    </main>
+  );
+}
