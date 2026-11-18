@@ -60,6 +60,68 @@ export const SCISSORS = defineSprite('scissors', [
   '................',
 ]);
 
+// Skins with their own drawing (ADR 006). Recolour skins reuse ROCK, PAPER, and SCISSORS with another palette.
+
+// Jade Geode: the rock's outline cut open: a light crystal rim around a dark cavity with a few glints.
+export const GEODE = defineSprite('geode', [
+  '................',
+  '................',
+  '......oooo......',
+  '....ooffffoo....',
+  '...offffffffo...',
+  '..offhhhhhhffo..',
+  '.offhssshsshffo.',
+  '.ofhsshsssshsfo.',
+  '.ofhsssshssshfo.',
+  '.offhshsssshffo.',
+  '..offhhhhhhffo..',
+  '...offffffffo...',
+  '....oooooooo....',
+  '................',
+  '................',
+  '................',
+]);
+
+// Paper Plane: a dart flying right, a filled upper wing over the shaded keel, so it holds up on dark backgrounds.
+export const PLANE = defineSprite('plane', [
+  '................',
+  '................',
+  '................',
+  '.oo.............',
+  '.ofoo...........',
+  '.offfoo.........',
+  '..offffoo.......',
+  '..offffffoo.....',
+  '...offffffffoo..',
+  '...oooossssssoo.',
+  '.....osssssoo...',
+  '......ossoo.....',
+  '.......oo.......',
+  '................',
+  '................',
+  '................',
+]);
+
+// Crab Claw: a pincer opening to the right, the way scissors open.
+export const CLAW = defineSprite('claw', [
+  '................',
+  '....oooooo......',
+  '..ooffffffoo....',
+  '.offfhhffffoo...',
+  '.offhffoooofffo.',
+  'offffo....ooffo.',
+  'offfo.......oo..',
+  'offfo...........',
+  'offffo.....oo...',
+  '.offffoooooffo..',
+  '.offfffffffffo..',
+  '..offfffffffso..',
+  '...ossfffffsso..',
+  '....oossssoo....',
+  '......oooo......',
+  '................',
+]);
+
 // Screen icons.
 export const ICON_ARENA = defineSprite('icon-arena', [
   '................',
@@ -278,6 +340,9 @@ export const ALL_SPRITES = [
   ROCK,
   PAPER,
   SCISSORS,
+  GEODE,
+  PLANE,
+  CLAW,
   ICON_ARENA,
   ICON_FRIENDS,
   ICON_PROGRESS,

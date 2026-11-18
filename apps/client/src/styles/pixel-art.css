@@ -32,6 +32,53 @@
   --px-h: var(--mat-ochre-hi);
 }
 
+/* ADR 006 skins. Recolours reuse the move's drawing; geode, plane, and claw have their own. All colours are
+   sprite materials (styles/tokens.css), so the muted palette holds. */
+.px-skin-moss {
+  --px-f: var(--mat-sage);
+  --px-s: var(--mat-sage-shade);
+  --px-h: var(--mat-stone-hi);
+}
+
+.px-skin-geode {
+  --px-f: var(--mat-stone);
+  --px-s: var(--mat-sage-shade);
+  --px-h: var(--mat-sage);
+}
+
+.px-skin-map {
+  --px-f: var(--mat-ochre-hi);
+  --px-s: var(--mat-ochre-shade);
+}
+
+.px-skin-leaf {
+  --px-f: var(--mat-sage);
+  --px-s: var(--mat-sage-shade);
+}
+
+.px-skin-plane {
+  --px-f: var(--mat-paper);
+  --px-s: var(--mat-paper-line);
+}
+
+.px-skin-garden {
+  --px-f: var(--mat-sage);
+  --px-s: var(--mat-sage-shade);
+  --px-h: var(--mat-steel);
+}
+
+.px-skin-gold-scissors {
+  --px-f: var(--mat-ochre);
+  --px-s: var(--mat-ochre-shade);
+  --px-h: var(--mat-ochre-hi);
+}
+
+.px-skin-crab {
+  --px-f: var(--mat-terracotta);
+  --px-s: var(--mat-terracotta-shade);
+  --px-h: var(--mat-ochre-hi);
+}
+
 /* A losing move fades to ash; the "You lose" label next to it carries the meaning. */
 .px-lose {
   --px-f: var(--mat-ash);

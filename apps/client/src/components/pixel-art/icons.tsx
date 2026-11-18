@@ -1,9 +1,9 @@
-import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import type { Move } from '@rps-arena/shared/types';
 import type { Connection } from '../../ags/lobby';
 import type { ScreenId } from '../../shell/screens';
 import { cx } from '../ui/cx';
 import { PixelSprite, type PixelSpriteProps } from './PixelSprite';
+import { skinArtFor } from './skins';
 import type { Sprite } from './sprite';
 import {
   COIN,
@@ -28,19 +28,16 @@ type Scale = PixelSpriteProps['scale'];
 
 const MOVE_SPRITES: Record<Move, Sprite> = { rock: ROCK, paper: PAPER, scissors: SCISSORS };
 
-// Which skin repaints which move. The SKU comes from ags-config; only the rock has a skin today.
-const SKIN_CLASS: Record<string, { move: Move; className: string }> = {
-  [AGS_CONFIG.itemSkus.skinRockGold]: { move: 'rock', className: 'px-skin-gold' },
-};
-
+// A move, optionally wearing a skin (ADR 006): its own drawing or the move's drawing in another palette. A skin for
+// another move is ignored. Losing fades any skin to ash; the "You lose" text carries the meaning.
 export function MoveIcon({ move, skin, lose = false, scale = 3, title }: { move: Move; skin?: string | null; lose?: boolean; scale?: Scale; title?: string }) {
-  const skinned = skin ? SKIN_CLASS[skin] : undefined;
+  const art = skinArtFor(move, skin);
   return (
     <PixelSprite
-      sprite={MOVE_SPRITES[move]}
+      sprite={art?.sprite ?? MOVE_SPRITES[move]}
       scale={scale}
       title={title}
-      className={cx(`px-${move}`, skinned?.move === move && skinned.className, lose && 'px-lose')}
+      className={cx(`px-${move}`, art?.className, lose && 'px-lose')}
     />
   );
 }

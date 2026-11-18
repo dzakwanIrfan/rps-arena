@@ -1,5 +1,5 @@
 import { MOVES } from '@rps-arena/shared/types';
-import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
+import { SKIN_SKUS, skinMove } from '@rps-arena/shared/skins';
 import { PixelCard } from '../components/ui/PixelCard';
 import { CoinIcon, ConnectionIcon, InviteIcon, Logo, MoveIcon, ScreenIcon, TrophyIcon } from '../components/pixel-art/icons';
 import { SCREENS } from '../shell/screens';
@@ -43,10 +43,23 @@ export function SpriteSheet() {
               <figcaption>{move}, losing</figcaption>
             </figure>
           ))}
-          <figure>
-            <MoveIcon move="rock" skin={AGS_CONFIG.itemSkus.skinRockGold} />
-            <figcaption>rock, gold skin</figcaption>
-          </figure>
+        </div>
+      </PixelCard>
+
+      <PixelCard titleId="g-skins" title="Skins (ADR 006): normal and losing">
+        <div className="sheet">
+          {SKIN_SKUS.map((sku) => {
+            const move = skinMove(sku) ?? 'rock';
+            return (
+              <figure key={sku}>
+                <div className="sheet__row">
+                  <MoveIcon move={move} skin={sku} />
+                  <MoveIcon move={move} skin={sku} lose />
+                </div>
+                <figcaption>{sku}</figcaption>
+              </figure>
+            );
+          })}
         </div>
       </PixelCard>
 
