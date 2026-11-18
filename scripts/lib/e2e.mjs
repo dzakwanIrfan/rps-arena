@@ -55,3 +55,17 @@ export function watchLobbySockets(page) {
   });
   return seen;
 }
+
+/**
+ * 404s the client handles as "nothing yet" (it shows an empty state instead of an error). The browser still logs every
+ * 4xx as a console error, so the checks drop exactly these and nothing else.
+ */
+const EXPECTED_NOT_FOUND = [
+  { path: /\/cloudsave\/v1\/namespaces\/[^/]+\/users\/[^/]+\/records\/rps-settings\]$/, why: 'the player never saved settings' },
+  { path: /\/leaderboard\/v3\/public\/namespaces\/[^/]+\/leaderboards\/rps-wins-alltime\/users\/[^/]+\]$/, why: 'the player has no win yet, so no rank' },
+  { path: /\/leaderboard\/v3\/public\/namespaces\/[^/]+\/leaderboards\/rps-wins-alltime\/alltime\]$/, why: 'nobody has a win yet (errorCode 71235)' },
+  { path: /\/platform\/public\/namespaces\/[^/]+\/users\/me\/wallets\/RPSC\]$/, why: 'no wallet until the first credit' },
+];
+
+export const unexpectedProblems = (problems) =>
+  problems.filter((p) => !(p.includes('status of 404') && EXPECTED_NOT_FOUND.some((e) => e.path.test(p))));

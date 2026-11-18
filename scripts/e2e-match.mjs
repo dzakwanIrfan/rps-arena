@@ -4,7 +4,7 @@
 // Exit code 2 means BLOCKED: AGS reports missing configuration, so the run proves nothing about the code yet.
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
-import { reporter, rowsExpr, signInDev, signOut } from './lib/e2e.mjs';
+import { reporter, rowsExpr, signInDev, signOut, unexpectedProblems } from './lib/e2e.mjs';
 
 const phaseIs = (phase) => `document.querySelector('[data-match-phase]')?.dataset.matchPhase === ${JSON.stringify(phase)}`;
 const matchError = `(document.querySelector('[data-match-phase] .error')?.textContent ?? '')`;
@@ -60,12 +60,21 @@ run(async () => {
     const verdictB = await b.page.waitFor(`document.querySelector('.verdict')?.textContent`, { label: 'B verdict', timeoutMs: 30_000 }).catch(() => null);
     report('the referee decides: rock beats scissors on both screens', verdictA === 'You win' && verdictB === 'You lose', `${verdictA} / ${verdictB}`);
 
-    report('no console errors on A', a.page.problems.length === 0, a.page.problems.join(' | '));
-    report('no console errors on B', b.page.problems.length === 0, b.page.problems.join(' | '));
+    for (const [name, page] of [['A', a.page], ['B', b.page]]) {
+      const problems = unexpectedProblems(page.problems);
+      report(`no console errors on ${name}`, problems.length === 0, problems.join(' | '));
+    }
     for (const page of [a.page, b.page]) {
       if (await page.evaluate(`document.body.innerText.includes('Leave the match')`)) await page.click('button', 'Leave the match');
       await signOut(page);
     }
+  } catch (err) {
+    // Leave evidence for flaky runs: each player's match phase and on-screen error (no tokens, no IDs beyond the page text).
+    for (const [name, side] of [['A', a], ['B', b]]) {
+      const state = await side.page.evaluate(`JSON.stringify({ phase: document.querySelector('[data-match-phase]')?.dataset.matchPhase, error: document.querySelector('[data-match-phase] .error')?.textContent ?? null })`).catch(() => '?');
+      console.log(`[STATE] ${name}: ${state}`);
+    }
+    throw err;
   } finally {
     await a.close();
     await b.close();

@@ -41,6 +41,36 @@ run(async () => {
       return;
     }
     report('skin offer listed by SKU', offer === 'skin-rock-gold', offer);
+
+    // Buy once (Platform charges the catalog price and grants the entitlement), then equip it in rps-settings.
+    const row = `document.querySelector('[data-sku="skin-rock-gold"]')`;
+    const rowText = `(${row}?.innerText ?? '')`;
+    const coins = () => page.evaluate(`Number(${rowsExpr}['Coins (RPSC)'])`);
+    if (!(await page.evaluate(`${rowText}.includes('owned')`))) {
+      const before = await coins();
+      if (before < 50) {
+        console.log(`[BLOCKED] player 1 has ${before} RPSC; win ${Math.ceil((50 - before) / 10)} more match(es) with \`node scripts/e2e-match.mjs\``);
+        process.exitCode = 2;
+        return;
+      }
+      await page.click('[data-sku="skin-rock-gold"] button', 'Buy');
+      await page.waitFor(`${rowText}.includes('owned')`, { label: 'skin owned', timeoutMs: 20_000 });
+      const after = await coins();
+      report('buying charges the catalog price', before - after === 50, `${before} -> ${after} RPSC`);
+    } else {
+      report('skin already owned from an earlier run', true);
+    }
+    report('the skin can be bought only once', !(await page.evaluate(`[...${row}.querySelectorAll('button')].some((b) => b.textContent.includes('Buy'))`)));
+
+    if ((await page.evaluate(rowsExpr))['Equipped skin'] !== 'skin-rock-gold') {
+      await page.click('[data-sku="skin-rock-gold"] button', 'Equip');
+      await page.waitFor(`${rowsExpr}['Equipped skin'] === 'skin-rock-gold'`, { label: 'skin equipped', timeoutMs: 20_000 });
+    }
+    // Reload (signInDev navigates again): the equipped skin must come back from Cloud Save, not from page memory.
+    await signInDev(page, 1);
+    const equipped = await page.waitFor(`${storeState} === 'ready' ? ${rowsExpr}['Equipped skin'] : null`, { label: 'store after reload' });
+    report('equipped skin survives a reload (rps-settings)', equipped === 'skin-rock-gold', equipped);
+    if (shots) await page.screenshot(join(shots, 'store-owned-1280.png'));
     if (results.failures > 0) throw new ScriptError(`${results.failures} check(s) failed`);
   } finally {
     await close();

@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
-import { reporter, rowsExpr, signInDev, signOut, watchLobbySockets } from './lib/e2e.mjs';
+import { reporter, rowsExpr, signInDev, signOut, unexpectedProblems, watchLobbySockets } from './lib/e2e.mjs';
 
 const shotsIndex = process.argv.indexOf('--shots');
 const shots = shotsIndex > -1 ? process.argv[shotsIndex + 1] : null;
@@ -94,9 +94,10 @@ run(async () => {
 
     // Failed loads while offline are expected; anything outside that window is a defect.
     const dropWindowEnd = a.page.problems.length;
-    const problemsA = [...a.page.problems.slice(0, problemsBeforeDrop), ...a.page.problems.slice(dropWindowEnd)];
+    const problemsA = unexpectedProblems([...a.page.problems.slice(0, problemsBeforeDrop), ...a.page.problems.slice(dropWindowEnd)]);
+    const problemsB = unexpectedProblems(b.page.problems);
     report('no console errors on A outside the drop window', problemsA.length === 0, problemsA.join(' | '));
-    report('no console errors on B', b.page.problems.length === 0, b.page.problems.join(' | '));
+    report('no console errors on B', problemsB.length === 0, problemsB.join(' | '));
 
     await signOut(a.page);
     await signOut(b.page);
