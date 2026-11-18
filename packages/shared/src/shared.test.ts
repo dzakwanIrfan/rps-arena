@@ -13,6 +13,17 @@ describe('AGS_CONFIG', () => {
       achievements: { firstWin: 'first-win', tenWins: 'ten-wins' },
       currencies: { coin: 'RPSC' },
       itemSkus: { skinRockGold: 'skin-rock-gold' },
+      skins: {
+        'skin-rock-gold': 'rock',
+        'skin-rock-moss': 'rock',
+        'skin-rock-geode': 'rock',
+        'skin-paper-map': 'paper',
+        'skin-paper-leaf': 'paper',
+        'skin-paper-plane': 'paper',
+        'skin-scissors-garden': 'scissors',
+        'skin-scissors-gold': 'scissors',
+        'skin-scissors-crab': 'scissors',
+      },
       records: { history: 'rps-history', settings: 'rps-settings', integrity: 'rps-integrity' },
       lobbyTopics: { matchResolved: 'rps_match_resolved' },
     });
