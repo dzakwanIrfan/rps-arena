@@ -50,7 +50,8 @@ export async function myRank(userId: string): Promise<{ rank: number; point: num
   }
 }
 
-// AGS: achievements unlock themselves when rps-wins reaches the goal. VERIFY: status 2 means unlocked.
+// AGS: achievements unlock themselves when rps-wins reaches the goal. Verified live: status 2 = unlocked (first-win after
+// one win), status 1 = in progress (ten-wins with latestValue 1).
 export async function myAchievements(userId: string): Promise<AchievementView[]> {
   const { data } = await UserAchievementsApi(sdk).getAchievements_ByUserId(userId, { limit: 20 });
   return data.data.map((a) => ({ code: a.achievementCode, unlocked: a.status === 2 || Boolean(a.achievedAt), progress: a.latestValue }));

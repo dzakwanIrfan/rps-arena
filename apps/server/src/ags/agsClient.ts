@@ -119,8 +119,8 @@ export function createAgsClient(agsFetch: AgsFetch, namespace: string): AgsClien
       await agsFetch(adminRecord, { method: 'PUT', params: { userId, key }, body: value });
     },
     async getGameSession(sessionId) {
-      // AGS: needs NAMESPACE:{namespace}:SESSION:GAME [READ] on rps-backend. VERIFY: a client token may read any
-      // session through this public endpoint (the pattern dedicated servers use).
+      // AGS: needs NAMESPACE:{namespace}:SESSION:GAME [READ] on rps-backend (module Session / Game Session). Verified live
+      // 2026-11-18: with that permission a client token reads any session here, member or not (the dedicated-server pattern).
       const path = '/session/v1/public/namespaces/{namespace}/gamesessions/{sessionId}';
       return parseSessionMembers(await agsFetch(path, { params: { sessionId } }), `GET ${path}`);
     },

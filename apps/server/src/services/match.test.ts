@@ -72,4 +72,19 @@ describe('match service', () => {
     expect(verify).toHaveBeenCalledWith('alice', 'skin-rock-gold');
     expect((await service.status('s-1', 'alice')).youMoved).toBe(false);
   });
+
+  // Found live in Phase 8: the skin refusal skipped onRejected, so rps-integrity never recorded it.
+  it('records a refused skin like any other refusal', async () => {
+    const rejected: string[] = [];
+    const service = createMatchService({
+      ags: { getGameSession: async () => duel(['alice', 'bob']) },
+      onResolved: () => undefined,
+      verifyEquippedSkin: async () => {
+        throw new HttpError(403, 'skin_not_owned', 'nope');
+      },
+      onRejected: (userId, code) => void rejected.push(`${userId}:${code}`),
+    });
+    await codeOf(service.submitMove('s-1', 'alice', 'rock', 'skin-rock-gold'));
+    expect(rejected).toEqual(['alice:skin_not_owned']);
+  });
 });

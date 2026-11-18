@@ -17,7 +17,8 @@ export interface SessionView {
   members: { userId: string; status: string }[];
 }
 
-// AGS: members stay in the list after they leave; only these statuses mean "in the session now". VERIFY: status names.
+// AGS: members stay in the list after they leave; only these statuses mean "in the session now". JOINED verified live;
+// VERIFY: CONNECTED, which a dedicated server would set.
 const ACTIVE_STATUSES = new Set(['JOINED', 'CONNECTED']);
 
 export const isActiveStatus = (status: string): boolean => ACTIVE_STATUSES.has(status);

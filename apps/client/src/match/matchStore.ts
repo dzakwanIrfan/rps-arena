@@ -121,11 +121,19 @@ async function enterDuel(sessionId: string): Promise<void> {
 async function adoptActiveDuel(): Promise<boolean> {
   const me = myUserId();
   if (!me) return false;
-  const active = (await myDuels('JOINED')).find((s) => isActiveMember(s, me));
-  if (!active) return false;
-  set({ duel: await withNames(active) });
-  dispatchMatch({ type: 'SESSION_JOINED', sessionId: active.id });
-  return true;
+  for (const duel of (await myDuels('JOINED')).filter((s) => isActiveMember(s, me))) {
+    // AGS keeps a player JOINED in a finished duel until they leave or it times out (found live: closing the tab after
+    // a match made the next queue adopt the old duel). The referee knows which duels are over; leave those instead.
+    const status = await fetchMatchStatus(duel.id).catch(() => null);
+    if (status?.status === 'resolved') {
+      await leaveGameSession(duel.id).catch(ignore404);
+      continue;
+    }
+    set({ duel: await withNames(duel) });
+    dispatchMatch({ type: 'SESSION_JOINED', sessionId: duel.id });
+    return true;
+  }
+  return false;
 }
 
 function applyStatus(status: MatchStatusResponse): void {

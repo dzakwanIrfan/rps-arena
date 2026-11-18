@@ -4,7 +4,8 @@ import type { MatchResult, MatchStatusResponse, Move } from '@rps-arena/shared/t
 import type { AgsClient } from '../ags/agsClient.js';
 import { HttpError } from '../errors.js';
 
-// AGS: members stay listed after leaving; only these statuses count as "in the session". VERIFY: status names.
+// AGS: members stay listed after leaving; only these statuses count as "in the session". JOINED is verified live
+// (Auto Join puts both Quick Match players in JOINED). VERIFY: CONNECTED, which a dedicated server would set.
 const ACTIVE_STATUSES = new Set(['JOINED', 'CONNECTED']);
 
 interface MatchEntry {
@@ -76,7 +77,13 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
   return {
     async submitMove(sessionId, userId, move, equippedSkin) {
       await assertMember(sessionId, userId);
-      if (equippedSkin && verifyEquippedSkin) await verifyEquippedSkin(userId, equippedSkin);
+      if (equippedSkin && verifyEquippedSkin) {
+        // SECURITY: a refused skin is a cheat attempt too, so it goes through the same onRejected record as refuse().
+        await verifyEquippedSkin(userId, equippedSkin).catch((err: unknown) => {
+          if (err instanceof HttpError) onRejected?.(userId, err.code);
+          throw err;
+        });
+      }
       // No await from here on: two requests cannot interleave between these checks and the write.
       let entry = matches.get(sessionId);
       if (!entry) {
