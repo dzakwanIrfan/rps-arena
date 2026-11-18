@@ -39,6 +39,25 @@
   /* Hard elevation, reserved for the Arena card and the modal (R-12). */
   --lift: 6px 6px 0 0 var(--shadow);
 
+  /* Sprite materials: one muted sprite sheet for both themes, so a sheet of paper stays light on Slate too.
+     Dark outlines frame every sprite; icons always sit next to a text label, so these are not text pairs. */
+  --mat-outline: #2e2a25;
+  --mat-stone: #a9a193;
+  --mat-stone-shade: #7a7366;
+  --mat-stone-hi: #cfc8b8;
+  --mat-paper: #f3eee1;
+  --mat-paper-line: #a39883;
+  --mat-steel: #dad4c6;
+  --mat-terracotta: #c8826a;
+  --mat-terracotta-shade: #8e4c36;
+  --mat-sage: #a3b49a;
+  --mat-sage-shade: #5f7558;
+  --mat-ochre: #d6b36a;
+  --mat-ochre-shade: #8a6a26;
+  --mat-ochre-hi: #ebd49a;
+  --mat-ash: #9e978a;
+  --mat-ash-shade: #6b655b;
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;

@@ -1,0 +1,111 @@
+/* Sprite palettes. A sprite's state is a palette swap: the class changes which material each role paints. */
+.px-sprite {
+  display: block;
+  flex: none;
+  --px-o: var(--mat-outline);
+  --px-f: var(--mat-paper);
+  --px-s: var(--mat-paper-line);
+  --px-h: var(--mat-stone-hi);
+}
+
+.px-rock {
+  --px-f: var(--mat-stone);
+  --px-s: var(--mat-stone-shade);
+  --px-h: var(--mat-stone-hi);
+}
+
+.px-paper {
+  --px-f: var(--mat-paper);
+  --px-s: var(--mat-paper-line);
+}
+
+.px-scissors {
+  --px-f: var(--mat-terracotta);
+  --px-s: var(--mat-terracotta-shade);
+  --px-h: var(--mat-steel);
+}
+
+/* The skin-rock-gold item: the same rock, repainted in gold. */
+.px-skin-gold {
+  --px-f: var(--mat-ochre);
+  --px-s: var(--mat-ochre-shade);
+  --px-h: var(--mat-ochre-hi);
+}
+
+/* A losing move fades to ash; the "You lose" label next to it carries the meaning. */
+.px-lose {
+  --px-f: var(--mat-ash);
+  --px-s: var(--mat-ash-shade);
+  --px-h: var(--mat-ash);
+}
+
+.px-icon-arena {
+  --px-f: var(--mat-ochre);
+  --px-s: var(--mat-ochre-shade);
+}
+
+.px-icon-friends {
+  --px-f: var(--mat-sage);
+  --px-s: var(--mat-stone-hi);
+}
+
+.px-icon-progress {
+  --px-f: var(--mat-sage);
+}
+
+.px-icon-store,
+.px-coin,
+.px-trophy {
+  --px-f: var(--mat-ochre);
+  --px-s: var(--mat-ochre-shade);
+  --px-h: var(--mat-ochre-hi);
+}
+
+.px-icon-account {
+  --px-f: var(--mat-paper);
+  --px-s: var(--mat-paper-line);
+  --px-h: var(--mat-ochre-hi);
+}
+
+.px-icon-log {
+  --px-f: var(--mat-paper);
+  --px-s: var(--mat-paper-line);
+  --px-h: var(--mat-ochre);
+}
+
+.px-signal-online {
+  --px-f: var(--mat-sage);
+}
+
+.px-signal-connecting {
+  --px-f: var(--mat-ochre);
+  --px-s: var(--mat-ash);
+}
+
+.px-signal-offline {
+  --px-o: var(--mat-ash-shade);
+  --px-s: var(--mat-ash);
+}
+
+.px-envelope {
+  --px-f: var(--mat-ochre-hi);
+}
+
+.px-logo {
+  --px-f: var(--mat-terracotta);
+  --px-s: var(--mat-sage);
+  --px-h: var(--mat-ochre-hi);
+}
+
+/* Visually hidden but still read by screen readers and kept in innerText (used for the h1 "RPS Arena"). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

@@ -105,7 +105,22 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 - **Warna per peran:** `o` outline, `f` fill, `s` shade, `h` highlight, dibaca lewat `var(--px-o)`, `var(--px-f)`, dan seterusnya.
   - Maksimal 4 warna termasuk outline.
   - Tanpa gradien.
-  - Semua nilai berasal dari token.
+  - Semua nilai berasal dari token material di bawah. Kelas palet ada di `apps/client/src/styles/pixel-art.css`.
+- **Material sprite:** satu sprite sheet yang sama untuk kedua tema, sehingga kertas tetap terang di tema Slate.
+  - Outline selalu gelap.
+  - Ikon selalu ditemani label teks, jadi material ini bukan pasangan teks dan tidak diukur 4,5:1.
+  - Warna material lain tidak boleh dibuat di luar tabel ini.
+
+  | Token | Nilai | Pakai |
+  | --- | --- | --- |
+  | `--mat-outline` | #2E2A25 | outline semua sprite |
+  | `--mat-stone` / `-shade` / `-hi` | #A9A193 / #7A7366 / #CFC8B8 | rock |
+  | `--mat-paper` / `--mat-paper-line` | #F3EEE1 / #A39883 | paper, kartu ID, gulungan Log |
+  | `--mat-steel` | #DAD4C6 | bilah gunting |
+  | `--mat-terracotta` / `-shade` | #C8826A / #8E4C36 | gagang gunting, isi logo |
+  | `--mat-sage` / `-shade` | #A3B49A / #5F7558 | Friends, Progress, sinyal online, "ARENA" di logo |
+  | `--mat-ochre` / `-shade` / `-hi` | #D6B36A / #8A6A26 / #EBD49A | koin, piala, Store, skin emas, highlight logo |
+  | `--mat-ash` / `-shade` | #9E978A / #6B655B | move kalah, sinyal offline |
 - **Skala:** bilangan bulat saja (1×, 2×, 3×).
 - **State** berupa palette swap lewat kelas CSS, bukan sprite baru:
   - move: idle (palet asli), hover (isi lebih terang), selected (bingkai terracotta), win (bingkai sage + badge), lose (palet ash + badge), draw (bingkai ochre + badge);

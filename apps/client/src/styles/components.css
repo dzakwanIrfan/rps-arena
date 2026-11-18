@@ -336,3 +336,29 @@
   align-items: center;
   gap: 12px;
 }
+
+/* Dev gallery sprite sheet. */
+.sheet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 24px 32px;
+}
+
+.sheet figure {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 0;
+}
+
+.sheet figcaption {
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.sheet__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}

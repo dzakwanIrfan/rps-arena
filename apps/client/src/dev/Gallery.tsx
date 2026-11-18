@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Field } from '../components/ui/Field';
 import { Notice } from '../components/ui/Notice';
 import { PixelBadge } from '../components/ui/PixelBadge';
@@ -8,10 +8,11 @@ import { PixelModal } from '../components/ui/PixelModal';
 import { RowList } from '../components/ui/RowList';
 import { ScoreRow } from '../components/ui/ScoreRow';
 import { applyTheme, type Theme } from '../theme';
+import { SpriteSheet } from './SpriteSheet';
 
 // Dev-only review page at #__ui (never in the navigation): every primitive and sprite in both themes, for the
 // design review and the screenshots that back each Delivery Gate report.
-export function Gallery({ extra }: { extra?: ReactNode }) {
+export function Gallery() {
   const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'));
   const [modalOpen, setModalOpen] = useState(false);
   const [pressed, setPressed] = useState(true);
@@ -32,7 +33,7 @@ export function Gallery({ extra }: { extra?: ReactNode }) {
         </PixelButton>
       </div>
 
-      {extra}
+      <SpriteSheet />
 
       <PixelCard titleId="g-buttons" title="Buttons">
         <div className="px-actions">

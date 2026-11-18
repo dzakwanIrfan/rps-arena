@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/700.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
+import './styles/pixel-art.css';
 import './styles.css';
 import { applyTheme, initialTheme } from './theme';
 
