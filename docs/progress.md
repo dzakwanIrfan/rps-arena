@@ -10,7 +10,7 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 | 3 | Party, matchmaking, game session | IN PROGRESS | Kode party, Quick Match, Private Duel, dan notifikasi selesai; mesin state teruji (7 tes); `e2e-match.mjs` BLOCKED: AGS `errorCode 520003` (pool `rps-quick` tidak ada) dan `20045` (template `rps-party` tidak ada). Jalankan ulang setelah checklist Portal Phase 3 |
 | 4 | Gameplay otoritatif + telemetry | IN PROGRESS | Wasit selesai dan teruji lewat HTTP (33 tes server, 9 kombinasi `resolveMatch`): bukan member 403, move ganda 409, `userId` selundupan diabaikan, move lawan tidak bocor sebelum resolve; tanpa token / token palsu 401. Live: AGS menolak `rps-backend` (403, `errorCode 20013`) dan backend menjawab 502 `ags_forbidden`. E2E match BLOCKED sampai konfigurasi Phase 3 dan permission Phase 4 ada |
 | 5 | Progression | IN PROGRESS | Backend: `statUpdatesFor` + satu bulk increment, idempotent per sessionId (memori + `rps-history` di Cloud Save, `set_by` SERVER), penolakan move tercatat di admin record `rps-integrity`; 39 tes server. Client: panel Progress. Live: AGS `errorCode 12243` (stat belum ada); uji curang stat dengan token pemain ditolak tetapi karena stat belum ada (`12241`), jadi belum membuktikan "Set By Server" |
-| 6 | Ekonomi | TODO | |
+| 6 | Ekonomi | IN PROGRESS | Backend: kredit `RPSC` ke pemenang hanya untuk match yang baru dihitung (idempotensi ikut stat), skin di move dicek ke entitlement AGS (403 `skin_not_owned`, tercatat di `rps-integrity`); 48 tes server. Client: panel Store (saldo, item, beli lewat order, equip di `rps-settings`). Live: `e2e-store.mjs` membaca wallet (0) dan settings dengan token pemain; item BLOCKED karena `skin-rock-gold` belum ada di published store |
 | 7 | Stretch: Extend, chat, AMS | TODO | |
 | 8 | Uji curang & refleksi | TODO | |
 
@@ -41,6 +41,9 @@ Status: `TODO` · `IN PROGRESS` · `DONE` · `CUT` (cut-line diambil). Diperbaru
 - Phase 5: idempotensi stat tidak atomik: kalau proses mati setelah increment tetapi sebelum `rps-history` tertulis, match itu bisa terhitung dua kali saat diulang. Versi produksi: Extend Event Handler dengan dedupe, atau request ID di AGS.
 - Phase 5: arti `status` achievement (2 = unlocked) masih `VERIFY`.
 - Phase 4: `rps-backend` membaca game session lewat endpoint public dengan token client (pola dedicated server) dan mengirim telemetry dengan token client; keduanya `VERIFY` setelah permission Phase 4 diberikan.
+- Phase 6: kredit hadiah mengikuti idempotensi stat, jadi mewarisi celah non-atomiknya: kalau proses mati di antara increment dan kredit, kemenangan itu tidak pernah dibayar (bukan dibayar dua kali). Versi produksi: kredit dengan kunci idempotensi `sessionId` di sisi AGS atau lewat Extend Event Handler.
+- Phase 6: skin hanya kosmetik di sisi wasit (dicek kepemilikannya, tidak memengaruhi hasil); UI belum menggambar skin di kartu verdict.
+- Phase 6: harga order dibaca dari katalog lalu dikirim ulang; Platform yang menolak harga palsu. Uji curang harga ada di Phase 8.
 
 ## Pertanyaan terbuka
 

@@ -242,3 +242,48 @@ Hasil yang benar: item `success: false` karena stat bertanda "Set By Server" (bu
 1. Kenapa backend tidak pernah memanggil API leaderboard atau achievement untuk "menulis"?
 2. Di mana kamu menyimpan: setting audio, riwayat match, jumlah percobaan curang? Kenapa?
 3. Apa yang membuat increment stat aman diulang, dan di titik mana jaminan itu masih bocor?
+
+## Phase 6: Ekonomi
+
+```text
+Layanan AGS : Platform (virtual currency, wallet, store, order, entitlement), Cloud Save
+Alur        : backend (setelah stat dihitung) -> kredit 10 RPSC ke pemenang (source REWARD)
+              client -> baca saldo, item skin-rock-gold dari published store -> order (AGS memotong saldo
+              dan memberi entitlement) -> equip disimpan di rps-settings
+              client -> move + equippedSkin -> backend cek entitlement ACTIVE milik sub -> terima / 403
+Zona & token: backend = token server (kredit wallet, baca entitlement siapa pun) | client = token pemain (order atas namanya sendiri)
+Jebakan     : 1) item draft tidak terlihat oleh pemain; hanya published store  2) harga dari client hanya "konfirmasi", bukan keputusan
+```
+
+**Peta file**
+
+1. `apps/server/src/services/economy.ts` dan tesnya: `ownsActiveSkin`, `assertOwnsSkin`, `rewardWinner`.
+2. `apps/server/src/ags/agsClient.ts`: `creditWallet` dan `userEntitlements`.
+3. `apps/server/src/index.ts`: urutan `progression.apply(result).then(counted => economy.rewardWinner(result, counted))`.
+4. `apps/client/src/ags/commerce.ts` dan `panels/StorePanel.tsx`; `match/matchStore.ts` mengirim `equippedSkin`.
+
+**Keputusan penting**
+
+- Hadiah hanya dibayar untuk pemain yang **baru** dihitung oleh progression. Match yang diproses ulang tidak membayar dua kali, karena keputusan "sudah dihitung" hanya ada di satu tempat.
+- Client boleh membuat order sendiri: AGS mencocokkan harga dengan katalog, memotong wallet, lalu memberi entitlement. Backend tidak ikut campur, karena tidak ada keputusan yang perlu dibuatnya.
+- Skin dicek setiap move, bukan disimpan sebagai "sudah dicek". Entitlement bisa dicabut (refund, revoke) kapan saja.
+- Wallet yang belum pernah dibuat menjawab 404; client menampilkannya sebagai 0. Wallet dibuat AGS saat kredit pertama.
+
+**Jebakan yang benar-benar terjadi**
+
+- `ItemApi.getItemsBySku` versi public menerima `region`, bukan `activeOnly`, dan `regionData`-nya array untuk satu region. Versi admin punya bentuk lain. Typecheck yang menangkapnya, bukan runtime.
+- Endpoint public entitlement tidak punya filter `activeOnly`, jadi filter `status === 'ACTIVE'` ada di kode.
+
+**Giliranmu (latihan)**
+
+Tulis ulang `ownsActiveSkin` sampai tesnya hijau: entitlement milik user lain, status `REVOKED`, dan SKU lain harus ditolak.
+
+**Cek sendiri**
+
+Setelah checklist Phase 6: `node scripts/e2e-store.mjs`, menangkan satu match, lalu lihat saldo naik 10. Coba juga kirim move dengan `equippedSkin: "skin-rock-gold"` dari akun yang belum membelinya; jawaban yang benar adalah 403 `skin_not_owned`.
+
+**Teach-back**
+
+1. Kenapa client boleh membuat order sendiri, tetapi tidak boleh mengkredit wallet sendiri?
+2. Apa yang terjadi pada saldo kalau backend restart di tengah `afterMatch`? Dibayar dua kali, nol kali, atau tepat sekali?
+3. Kenapa skin dicek setiap move, padahal pemain jarang berganti skin?

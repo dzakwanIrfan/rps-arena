@@ -1,5 +1,8 @@
 import type { Move } from './types.js';
 
+// RPSC credited to the winner of a match by the backend (never by the client).
+export const RPS_WIN_REWARD = 10;
+
 // Each move beats exactly one other move.
 const BEATS: Readonly<Record<Move, Move>> = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
 

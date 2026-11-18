@@ -47,15 +47,15 @@ export function createProgression(ags: ProgressionAgs) {
 
   return {
     // Idempotent per sessionId: an in-memory guard for this process, then each player's rps-history (durable, in AGS)
-    // is checked so a match already counted for that player is never counted again.
-    async apply(result: MatchResult): Promise<void> {
-      if (applied.has(result.sessionId)) return;
+    // is checked so a match already counted for that player is never counted again. Returns the players counted now.
+    async apply(result: MatchResult): Promise<string[]> {
+      if (applied.has(result.sessionId)) return [];
       applied.add(result.sessionId);
       try {
         const players = Object.keys(result.moves);
         const histories = await Promise.all(players.map((id) => ags.getPlayerRecord(id, historyKey)));
         const pending = players.filter((_, i) => !entriesOf(histories[i] ?? null).some((m) => m.sessionId === result.sessionId));
-        if (!pending.length) return;
+        if (!pending.length) return [];
         await ags.incrementStats(statUpdatesFor(result).filter((u) => pending.includes(u.userId)));
         await Promise.all(
           pending.map((id) => {
@@ -63,6 +63,7 @@ export function createProgression(ags: ProgressionAgs) {
             return ags.putServerPlayerRecord(id, historyKey, { matches: [historyEntryFor(result, id), ...previous].slice(0, HISTORY_LIMIT) });
           }),
         );
+        return pending;
       } catch (err) {
         applied.delete(result.sessionId);
         throw err;

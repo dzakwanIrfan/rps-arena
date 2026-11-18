@@ -41,8 +41,8 @@ describe('progression', () => {
 
   it('counts a match once, even when apply runs again or in a new process', async () => {
     const { ags, increments, records } = fakeAgs();
-    await createProgression(ags).apply(win);
-    await createProgression(ags).apply(win);
+    expect(await createProgression(ags).apply(win)).toEqual(['alice', 'bob']);
+    expect(await createProgression(ags).apply(win)).toEqual([]);
     expect(increments).toHaveLength(1);
     expect(records.get('alice/rps-history')).toMatchObject({ matches: [{ sessionId: 's-1', outcome: 'win' }] });
   });

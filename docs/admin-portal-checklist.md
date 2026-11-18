@@ -48,6 +48,7 @@ Permission IAM client `rps-backend`:
 
 - [ ] Virtual currency `RPSC` (desimal 0).
 - [ ] Draft store → daftarkan App bertipe **Game** (syarat In-Game Item) → kategori `/skins` → item `skin-rock-gold`: In-Game Item, **Durable**, purchase limit **1**, harga **50 RPSC** → **Publish**. ID published store berbeda dari draft.
+- [ ] Harga RPSC diisi di **region default** store (client tidak mengirim `region`, jadi lookup item dan order memakai region default). Cek: `node scripts/e2e-store.mjs` menampilkan `skin offer listed by SKU`.
 
 Permission IAM client `rps-backend`:
 

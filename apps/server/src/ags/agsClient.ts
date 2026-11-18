@@ -19,6 +19,12 @@ export interface StatIncrement {
 
 export type JsonRecord = Record<string, unknown>;
 
+export interface EntitlementView {
+  userId: string | null;
+  sku: string | null;
+  status: string;
+}
+
 // The AGS calls the backend makes as rps-backend. Permissions each one needs: docs/admin-portal-checklist.md.
 export interface AgsClient {
   getGameSession(sessionId: string): Promise<SessionMembers>;
@@ -29,6 +35,8 @@ export interface AgsClient {
   putServerPlayerRecord(userId: string, key: string, value: JsonRecord): Promise<void>;
   getAdminRecord(userId: string, key: string): Promise<JsonRecord | null>;
   putAdminRecord(userId: string, key: string, value: JsonRecord): Promise<void>;
+  creditWallet(userId: string, currencyCode: string, amount: number, reason: string, metadata: JsonRecord): Promise<void>;
+  userEntitlements(userId: string): Promise<EntitlementView[]>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -86,6 +94,25 @@ export function createAgsClient(agsFetch: AgsFetch, namespace: string): AgsClien
     },
     async getAdminRecord(userId, key) {
       return recordValue(await readOrNull(() => agsFetch(adminRecord, { params: { userId, key } })), `GET ${adminRecord}`);
+    },
+    async creditWallet(userId, currencyCode, amount, reason, metadata) {
+      // AGS: needs ADMIN:NAMESPACE:{namespace}:USER:{userId}:WALLET [UPDATE]. The API has no idempotency key, so the
+      // caller guarantees one credit per match.
+      const path = '/platform/admin/namespaces/{namespace}/users/{userId}/wallets/{currencyCode}/credit';
+      await agsFetch(path, { method: 'PUT', params: { userId, currencyCode }, body: { amount, source: 'REWARD', origin: 'System', reason, metadata } });
+    },
+    async userEntitlements(userId) {
+      // AGS: needs ADMIN:NAMESPACE:{namespace}:USER:{userId}:ENTITLEMENT [READ]. All statuses are fetched on purpose:
+      // the ownership rule below decides, so the decision does not depend on one query flag.
+      const path = '/platform/admin/namespaces/{namespace}/users/{userId}/entitlements?activeOnly=false&limit=100';
+      const body = await agsFetch(path, { params: { userId } });
+      if (!isRecord(body)) throw shapeError(`GET ${path}`);
+      const data = Array.isArray(body.data) ? body.data : [];
+      return data.filter(isRecord).map((e) => ({
+        userId: typeof e.userId === 'string' ? e.userId : null,
+        sku: typeof e.sku === 'string' ? e.sku : null,
+        status: typeof e.status === 'string' ? e.status : 'UNKNOWN',
+      }));
     },
     async putAdminRecord(userId, key, value) {
       // AGS: admin records belong to a player but are never visible to that player.

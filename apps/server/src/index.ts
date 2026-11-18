@@ -8,12 +8,14 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { remoteJwks } from './plugins/auth.js';
 import { createMatchService } from './services/match.js';
+import { createEconomy } from './services/economy.js';
 import { createProgression } from './services/progression.js';
 
 const config = loadConfig();
 const serverToken = createServerTokenSource(config);
 const ags = createAgsClient(createAgsFetch(config, serverToken), config.namespace);
 const progression = createProgression(ags);
+const economy = createEconomy(ags);
 
 // Side effects after the referee decides. Each one is best-effort: a failed notification never undoes a result.
 function afterMatch(result: MatchResult, durationMs: number): void {
@@ -28,7 +30,8 @@ function afterMatch(result: MatchResult, durationMs: number): void {
     ...Object.keys(result.moves).map((userId) => ags.notifyUser(userId, AGS_CONFIG.lobbyTopics.matchResolved, JSON.stringify({ sessionId: result.sessionId }))),
     ags.sendTelemetry([{ name: TELEMETRY_EVENTS.matchResolved, payload: { ...telemetry } }]),
     // AGS: stats are the event source; the leaderboard and achievements react to them without our code.
-    progression.apply(result),
+    // The win reward follows the same once-per-match guarantee as the stats.
+    progression.apply(result).then((counted) => economy.rewardWinner(result, counted)),
   ];
   void Promise.allSettled(effects).then((outcomes) => {
     for (const outcome of outcomes) if (outcome.status === 'rejected') app.log.warn({ err: outcome.reason }, 'post-match side effect failed');
@@ -43,6 +46,7 @@ const app = buildApp(
     matches: createMatchService({
       ags,
       onResolved: afterMatch,
+      verifyEquippedSkin: (userId, sku) => economy.assertOwnsSkin(userId, sku),
       onRejected: (userId, code) => void progression.recordRejection(userId, code).catch((err: unknown) => app.log.warn({ err }, 'integrity record failed')),
     }),
   },
