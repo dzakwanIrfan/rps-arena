@@ -69,10 +69,13 @@ run(async () => {
   const imageName = arg('image') ?? packaged.sort((a, b) => statSync(join(root, b)).mtimeMs - statSync(join(root, a)).mtimeMs)[0];
   const images = ags(['ams', 'images', 'list']);
   if (images.code !== 0) throw new ScriptError(`ags ams images list failed: ${JSON.stringify(images.data ?? images.stderr).slice(0, 300)}`);
-  const image = list(images).find((i) => i.name === imageName);
-  if (!image) throw new ScriptError(`image ${imageName} is not in AMS yet: run pnpm ams:upload --confirm`);
-  // AMS reports a finished upload as "complete" (seen 2026-11-19); "uploading" means it never finished.
-  if (!['COMPLETE', 'READY'].includes(String(image.status).toUpperCase())) throw new ScriptError(`image ${imageName} is ${image.status}; wait until it is complete`);
+  // AMS reports a finished upload as "complete" (seen 2026-11-19); "uploading" means it never finished. A failed
+  // upload leaves an incomplete image under the same name, so the complete one is picked among namesakes.
+  const namesakes = list(images).filter((i) => i.name === imageName);
+  if (namesakes.length === 0) throw new ScriptError(`image ${imageName} is not in AMS yet: run pnpm ams:upload --confirm`);
+  const image = namesakes.find((i) => ['COMPLETE', 'READY'].includes(String(i.status).toUpperCase()));
+  if (!image) throw new ScriptError(`image ${imageName} is ${namesakes.map((i) => i.status).join(', ')}; wait until an upload completes`);
+  for (const stale of namesakes.filter((i) => i !== image)) console.log(`Note: incomplete image ${stale.id} has the same name; mark it for deletion.`);
 
   const body = {
     name,
