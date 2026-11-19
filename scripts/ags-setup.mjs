@@ -102,7 +102,7 @@ run(async () => {
   if (!R.region) {
     console.log(`[SKIP]    session template ${T.duelAms} and pool ${M.poolAms}: set AGS_CONFIG.ams.region first (needs the AMS account)`);
   } else {
-    ensure(`session template ${T.duelAms}`, ['session', 'templates', 'get', '--name', T.duelAms], ['session', 'templates', 'create'], {
+    const duelAms = {
       ...template,
       name: T.duelAms,
       type: 'DS',
@@ -115,7 +115,14 @@ run(async () => {
       minPlayers: 2,
       maxPlayers: 2,
       autoJoin: true,
-    });
+    };
+    const current = read(['session', 'templates', 'get', '--name', T.duelAms]);
+    if (!current) mutate(`session template ${T.duelAms}`, ['session', 'templates', 'create'], duelAms);
+    // Unlike the other resources, this one is also corrected in place: its region and claim key follow ags-config.ts
+    // (the region moved once already, when the account's allowedRegions turned out to be us-east-1 only).
+    else if (JSON.stringify(current.requestedRegions) !== JSON.stringify(duelAms.requestedRegions) || JSON.stringify(current.preferredClaimKeys) !== JSON.stringify(duelAms.preferredClaimKeys)) {
+      mutate(`session template ${T.duelAms}: regions ${duelAms.requestedRegions}, claim keys ${duelAms.preferredClaimKeys}`, ['session', 'templates', 'update', '--name', T.duelAms], duelAms);
+    } else console.log(`[EXISTS]  session template ${T.duelAms}`);
   }
   ensure(`ruleset ${M.ruleset}`, ['matchmaking', 'rule-sets', 'get', '--ruleset', M.ruleset], ['matchmaking', 'rule-sets', 'create'], {
     name: M.ruleset,

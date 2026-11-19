@@ -40,7 +40,11 @@ run(async () => {
   loadEnv();
   NS = env('AB_NAMESPACE');
   const { fleet: name, claimKey, region } = AGS_CONFIG.ams;
-  if (!region) throw new ScriptError('AGS_CONFIG.ams.region is empty: pick one from `ags ams info list-regions` first');
+  if (!region) throw new ScriptError('AGS_CONFIG.ams.region is empty: pick one the AMS account allows first');
+  // AMS: list-regions shows the platform's regions; only the account's Limits say where this account may run VMs.
+  const account = ags(['ams', 'account', 'get']);
+  const allowed = account.data?.Limits?.allowedRegions ?? [];
+  if (allowed.length && !allowed.includes(region)) throw new ScriptError(`region ${region} is not in this AMS account's allowedRegions (${allowed.join(', ')})`);
 
   const fleets = ags(['ams', 'fleets', 'list']);
   if (fleets.code !== 0) throw new ScriptError(`ags ams fleets list failed: ${JSON.stringify(fleets.data ?? fleets.stderr).slice(0, 300)}`);
