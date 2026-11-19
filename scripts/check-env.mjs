@@ -70,7 +70,20 @@ run(async () => {
   }
   add('AB_TEST_USER_*', users >= 2 ? 'OK' : 'WARN', `${users} akun uji lengkap (butuh minimal 2 untuk uji multiplayer)`);
 
-  // 7. .env must be ignored by git
+  // 7. AMS (ADR 007, optional until Phase 9): rps-ds runs on AMS VMs, rps-ams-tools uploads and registers local servers.
+  for (const [label, prefix] of [
+    ['rps-ds', 'AB_DS_CLIENT'],
+    ['rps-ams-tools', 'AB_AMS_TOOLS_CLIENT'],
+  ]) {
+    const id = v(`${prefix}_ID`);
+    const secret = v(`${prefix}_SECRET`);
+    if (!id && !secret) add(`${prefix}_*`, 'WARN', `kosong: ${label} belum dibuat (hanya dibutuhkan untuk AMS)`);
+    else if (!id || !secret) add(`${prefix}_*`, 'ERROR', 'ID dan secret harus terisi berdua');
+    else if ([publicId, backendId].includes(id)) add(`${prefix}_ID`, 'ERROR', `${label} harus IAM client terpisah dari rps-web dan rps-backend`);
+    else add(`${prefix}_*`, 'OK', `confidential client ${mask(id)}, secret terisi (tidak ditampilkan)`);
+  }
+
+  // 8. .env must be ignored by git
   try {
     execFileSync('git', ['check-ignore', '-q', '.env'], { cwd: ROOT, stdio: 'ignore' });
     add('.gitignore', 'OK', '.env diabaikan git');

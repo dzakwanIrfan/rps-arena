@@ -85,3 +85,39 @@ Permission IAM client `rps-backend`:
 Modul terpasang: Platform Store / Wallet [Update] · Platform Store / Entitlement [Read]. Grup Wallet dengan Update ikut mencakup `WALLET:CONFIG`; ini lebih luas dari kebutuhan dan tidak bisa dipersempit di model modul.
 
 Tidak perlu permission tambahan untuk telemetry: endpoint `POST /game-telemetry/v1/protected/events` hanya butuh token yang valid.
+
+## Phase 9: AMS (ADR 007)
+
+Dikerjakan user. Saya memverifikasi read-only dan menjalankan dry-run. Urutannya penting.
+
+- [ ] **AMS account.** Admin Portal → namespace game `dzakwan-rpsarena` → AMS → isi nama akun (misalnya `rps-arena`) → Create. Kalau menu AMS tidak muncul, aktifkan dulu di namespace studio `dzakwan` (AMS → Start Free Trial). Cek: `ags ams account get --namespace dzakwan-rpsarena`.
+- [ ] **IAM client `rps-ds`**, untuk dedicated server di VM AMS:
+  - type **Confidential**, grant **Client Credentials** saja;
+  - permission tidak perlu dipilih manual: `pnpm ags:setup --apply` memasang modul yang sama persis dengan `rps-backend`.
+- [ ] **IAM client `rps-ams-tools`**, hanya untuk mesin dev:
+  - type **Confidential**, grant **Client Credentials**;
+  - `ags:setup` memasang modul AMS / Dedicated Server Toolkit [Create, Update] untuk upload, ditambah AMS / Watchdogs [Create] untuk registrasi `amssim`;
+  - di model modul, Toolkit [Create, Update] ikut mencakup pembuatan dan perubahan fleet. Itu lebih luas dari `AMS:UPLOAD` saja, sama seperti kasus Wallet di Phase 6.
+- [ ] **File env lokal**: tambahkan `AB_DS_CLIENT_ID`, `AB_DS_CLIENT_SECRET`, `AB_AMS_TOOLS_CLIENT_ID`, `AB_AMS_TOOLS_CLIENT_SECRET`, **tanpa** prefiks `VITE_`. Secret hanya muncul sekali di Admin Portal, jadi salin langsung ke file env. Cek: `pnpm check:env`.
+- [ ] **Template dan pool:** `pnpm ags:setup` (dry-run), lalu `pnpm ags:setup --apply --namespace dzakwan-rpsarena`. Yang dibuat:
+  - template `rps-duel-ams` (DS, sumber AMS, claim key `rps-arena-v1`, region yang dipilih);
+  - pool `rps-quick-ams`;
+  - permission modul kedua client baru.
+- [ ] **QoS** aktif untuk region fleet: AMS → QoS. Perintahnya disiapkan setelah `ags ams info list-regions`.
+- [ ] **Upload:** `pnpm ams:package`, lalu `pnpm ams:upload`. Image `rps-arena-ds-<versi>-<sha>` muncul di AMS → Images.
+- [ ] **Fleet `rps-arena-ds`** (production):
+  - 1 region, instance terkecil, min 0, buffer 1, max 2;
+  - satu port **TCP** bernama `default`;
+  - command line `-dsid=${dsid} -port=${default_port} -watchdog_url=${watchdog_url}`;
+  - claim key `rps-arena-v1`;
+  - timeout: creation 120 s, session 600 s, unresponsive 60 s;
+  - sampling log: sukses 100%, crash 100%.
+
+  Payload disiapkan oleh `pnpm ams:fleet` (dry-run).
+- [ ] **Setelah E2E cloud lulus:** nonaktifkan fleet (keputusan biaya). Image tetap disimpan agar fleet bisa diaktifkan lagi.
+
+Batas yang perlu diingat:
+
+- Buffer 0 dan min 0 berarti tidak ada server siap, sehingga setiap klaim gagal.
+- Fleet yang aktif dengan buffer 1 berarti satu VM menyala dan ditagih.
+- Satu namespace hanya boleh punya 10 registrasi DS lokal.

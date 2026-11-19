@@ -1,6 +1,6 @@
 # ADR 003: Wasit DS-lite tetap HTTP; peta ke alur klaim dedicated server AMS
 
-- Tanggal: 2026-11-18 · Phase: 7 · Status: diterima
+- Tanggal: 2026-11-18 · Phase: 7 · Status: keputusan "AMS tidak dipasang" digantikan oleh ADR 007 (2026-11-19); pemetaan dan alur klaim di bawah tetap berlaku
 
 ## Konteks
 
