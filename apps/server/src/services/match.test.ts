@@ -23,6 +23,30 @@ function setup(session: SessionMembers = duel(['alice', 'bob'])) {
 const codeOf = (promise: Promise<unknown>) => promise.then(() => 'ok', (err: unknown) => (err instanceof HttpError ? `${err.statusCode} ${err.code}` : String(err)));
 
 describe('match service', () => {
+  // ADR 007: an AMS dedicated server referees rps-duel-ams sessions, and only the one that claimed it.
+  it('referees the AMS duel template the same way', async () => {
+    const { service, resolved } = setup(duel(['alice', 'bob'], 'rps-duel-ams'));
+    await service.submitMove('s-1', 'alice', 'paper');
+    expect((await service.submitMove('s-1', 'bob', 'rock')).result).toMatchObject({ winnerUserId: 'alice' });
+    expect(resolved).toHaveLength(1);
+  });
+
+  it('refuses a session other than the one this server accepts, before asking AGS', async () => {
+    const getGameSession = vi.fn(async () => duel(['alice', 'bob']));
+    const rejected: string[] = [];
+    const service = createMatchService({
+      ags: { getGameSession },
+      onResolved: () => undefined,
+      onRejected: (userId, code) => rejected.push(`${userId}:${code}`),
+      acceptSession: (sessionId) => sessionId === 'claimed',
+    });
+    expect(await codeOf(service.submitMove('other', 'alice', 'rock'))).toBe('403 wrong_server');
+    expect(await codeOf(service.status('other', 'alice'))).toBe('403 wrong_server');
+    expect(getGameSession).not.toHaveBeenCalled();
+    expect(rejected).toEqual(['alice:wrong_server', 'alice:wrong_server']);
+    expect(await codeOf(service.submitMove('claimed', 'alice', 'rock'))).toBe('ok');
+  });
+
   it('keeps the first move hidden and waits for the second', async () => {
     const { service } = setup();
     expect(await service.submitMove('s-1', 'alice', 'rock')).toEqual({ sessionId: 's-1', status: 'waiting', youMoved: true, opponentMoved: false, result: null });

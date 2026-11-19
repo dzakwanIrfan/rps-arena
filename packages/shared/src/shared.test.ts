@@ -6,8 +6,9 @@ describe('AGS_CONFIG', () => {
   // AGS: a failure means a name changed in code; change it in Admin Portal too (templates cannot be renamed).
   it('matches the names configured in Admin Portal', () => {
     expect(AGS_CONFIG).toEqual({
-      sessionTemplates: { party: 'rps-party', duel: 'rps-duel' },
-      matchmaking: { pool: 'rps-quick', ruleset: 'rps-1v1' },
+      sessionTemplates: { party: 'rps-party', duel: 'rps-duel', duelAms: 'rps-duel-ams' },
+      matchmaking: { pool: 'rps-quick', poolAms: 'rps-quick-ams', ruleset: 'rps-1v1' },
+      ams: { fleet: 'rps-arena-ds', claimKey: 'rps-arena-v1', imagePrefix: 'rps-arena-ds' },
       stats: { wins: 'rps-wins', matches: 'rps-matches' },
       leaderboards: { winsAllTime: 'rps-wins-alltime' },
       achievements: { firstWin: 'first-win', tenWins: 'ten-wins' },

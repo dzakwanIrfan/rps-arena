@@ -8,6 +8,8 @@ import { HttpError } from '../errors.js';
 // AGS: members stay listed after leaving; only these statuses count as "in the session". JOINED is verified live
 // (Auto Join puts both Quick Match players in JOINED). VERIFY: CONNECTED, which a dedicated server would set.
 const ACTIVE_STATUSES = new Set(['JOINED', 'CONNECTED']);
+// Both duel templates are the same game; rps-duel-ams only differs in who referees it (an AMS server, ADR 007).
+const DUEL_TEMPLATES = new Set<string>([AGS_CONFIG.sessionTemplates.duel, AGS_CONFIG.sessionTemplates.duelAms]);
 
 interface MatchEntry {
   // SECURITY: moves live only in this process's memory until the match resolves, never in session attributes,
@@ -32,10 +34,12 @@ export interface MatchServiceOptions {
   verifyEquippedSkin?: (userId: string, sku: string) => Promise<void>;
   // Phase 5: every refused move (outsider, repeat, late) is reported for the rps-integrity record; must not throw.
   onRejected?: (userId: string, code: string) => void;
+  // ADR 007: a dedicated server referees only the game session that claimed it. The local backend accepts all.
+  acceptSession?: (sessionId: string) => boolean;
   now?: () => number;
 }
 
-export function createMatchService({ ags, onResolved, verifyEquippedSkin, onRejected, now = Date.now }: MatchServiceOptions): MatchService {
+export function createMatchService({ ags, onResolved, verifyEquippedSkin, onRejected, acceptSession = () => true, now = Date.now }: MatchServiceOptions): MatchService {
   const matches = new Map<string, MatchEntry>();
 
   function refuse(userId: string, statusCode: number, code: string, message: string): never {
@@ -46,8 +50,10 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
   // SECURITY: the token says who the caller is; this check, made against AGS with the server token, says whether
   // that player may act in this session at all.
   async function assertMember(sessionId: string, userId: string): Promise<void> {
+    // SECURITY: checked before any AGS call, so a server cannot be pointed at another session's match.
+    if (!acceptSession(sessionId)) refuse(userId, 403, 'wrong_server', 'This server referees a different game session.');
     const session = await ags.getGameSession(sessionId);
-    if (session.template !== AGS_CONFIG.sessionTemplates.duel) refuse(userId, 403, 'not_a_duel', 'This game session is not an RPS duel.');
+    if (!DUEL_TEMPLATES.has(session.template)) refuse(userId, 403, 'not_a_duel', 'This game session is not an RPS duel.');
     if (!session.members.some((m) => m.userId === userId && ACTIVE_STATUSES.has(m.status))) {
       refuse(userId, 403, 'not_a_member', 'You are not a member of this game session.');
     }

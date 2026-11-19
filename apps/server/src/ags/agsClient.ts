@@ -28,6 +28,8 @@ export interface EntitlementView {
 // The AGS calls the backend makes as rps-backend. Permissions each one needs: docs/admin-portal-checklist.md.
 export interface AgsClient {
   getGameSession(sessionId: string): Promise<SessionMembers>;
+  // ADR 007: the game session that claimed the dedicated server named podName, or null while none has.
+  gameSessionByServer(podName: string): Promise<{ sessionId: string; template: string } | null>;
   notifyUser(userId: string, topic: string, message: string): Promise<void>;
   sendTelemetry(events: TelemetryEvent[]): Promise<void>;
   incrementStats(updates: StatIncrement[]): Promise<void>;
@@ -123,6 +125,17 @@ export function createAgsClient(agsFetch: AgsFetch, namespace: string): AgsClien
       // 2026-11-18: with that permission a client token reads any session here, member or not (the dedicated-server pattern).
       const path = '/session/v1/public/namespaces/{namespace}/gamesessions/{sessionId}';
       return parseSessionMembers(await agsFetch(path, { params: { sessionId } }), `GET ${path}`);
+    },
+    async gameSessionByServer(podName) {
+      // AGS: same Session / Game Session [READ] permission as getGameSession. 404 means no session has claimed it yet.
+      // VERIFY: for AMS the pod name is the dsid AMS passed on the command line (proved by the amssim and cloud runs).
+      const path = '/session/v1/public/namespaces/{namespace}/gamesessions/servers/{podName}';
+      const body = await readOrNull(() => agsFetch(path, { params: { podName } }));
+      if (body === null) return null;
+      if (!isRecord(body) || typeof body.id !== 'string' || !isRecord(body.configuration) || typeof body.configuration.name !== 'string') {
+        throw shapeError(`GET ${path}`);
+      }
+      return { sessionId: body.id, template: body.configuration.name };
     },
     async notifyUser(userId, topic, message) {
       // AGS: needs ADMIN:NAMESPACE:{namespace}:NOTIFICATION [CREATE]; the player receives it as a Lobby messageNotif.

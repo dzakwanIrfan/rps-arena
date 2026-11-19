@@ -18,6 +18,9 @@ CLAUDE.local.md
 # Extend templates keep their own .env
 **/extend-*/.env
 
+# Downloaded tools: Node for the AMS package, amssim (ADR 007)
+.tools/
+
 # OS / editor noise
 .DS_Store
 *.log

@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// ADR 007: builds the AMS upload folder for the dedicated server. Prints names and paths only; never a secret.
+// Usage: apps/server/node_modules/.bin/tsx scripts/ams-package.mjs   (pnpm ams:package)
+//
+// dist/ams/<image>/
+//   start.sh             entrypoint AMS runs (LF, 755): exec ./node rps-ds.mjs "$@"
+//   node                 official Node v22.22.1 linux-x64, SHA256-pinned below
+//   rps-ds.mjs           apps/server/src/ds/main.ts bundled by esbuild (no node_modules on the VM)
+//   ds-config.json       base URL, namespace, allowed browser origins (not secret)
+//   ds-credentials.json  rps-ds client ID and secret, mode 600. SECURITY: recorded exception to rule 1 (ADR 007)
+//   manifest.json        image name, git SHA, build time, bundle hash (not secret)
+//   LICENSE.node         Node's license, shipped with its binary
+//
+// The image name is <imagePrefix>-<server version>-<git sha>. A dirty working tree adds "-dirty"; such a build is
+// fine for amssim but `pnpm ams:upload` refuses it, so every cloud image maps to a commit.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { build } from 'esbuild';
+import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
+import { env, loadEnv, ROOT, run, ScriptError } from './lib/ags.mjs';
+
+const NODE_VERSION = 'v22.22.1';
+const NODE_TARBALL = `node-${NODE_VERSION}-linux-x64.tar.xz`;
+// From https://nodejs.org/dist/v22.22.1/SHASUMS256.txt (2026-11-19). A different file is refused, never trusted.
+const NODE_SHA256 = '9a6bc82f9b491279147219f6a18add1e18424dce90d41d2a5fcd69d4924ba3aa';
+
+const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+
+async function nodeBinary() {
+  const cache = join(ROOT, '.tools', 'node', NODE_VERSION);
+  const tarball = join(cache, NODE_TARBALL);
+  mkdirSync(cache, { recursive: true });
+  if (!existsSync(tarball) || sha256(tarball) !== NODE_SHA256) {
+    console.log(`Downloading ${NODE_TARBALL} from nodejs.org…`);
+    const res = await fetch(`https://nodejs.org/dist/${NODE_VERSION}/${NODE_TARBALL}`, { signal: AbortSignal.timeout(300_000) });
+    if (!res.ok) throw new ScriptError(`nodejs.org answered HTTP ${res.status}`);
+    writeFileSync(tarball, Buffer.from(await res.arrayBuffer()));
+  }
+  const actual = sha256(tarball);
+  if (actual !== NODE_SHA256) {
+    rmSync(tarball);
+    throw new ScriptError(`Node tarball SHA256 mismatch (got ${actual}); refusing to package it`);
+  }
+  const dir = `node-${NODE_VERSION}-linux-x64`;
+  execFileSync('tar', ['-xJf', tarball, '-C', cache, `${dir}/bin/node`, `${dir}/LICENSE`]);
+  return { node: join(cache, dir, 'bin', 'node'), license: join(cache, dir, 'LICENSE') };
+}
+
+run(async () => {
+  loadEnv();
+  const sha = git('rev-parse', '--short=8', 'HEAD');
+  const dirty = git('status', '--porcelain') !== '';
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'apps', 'server', 'package.json'), 'utf8'));
+  if (!version) throw new ScriptError('apps/server/package.json has no "version"');
+  const image = `${AGS_CONFIG.ams.imagePrefix}-${version}-${sha}${dirty ? '-dirty' : ''}`;
+  const out = join(ROOT, 'dist', 'ams', image);
+
+  // SECURITY: the credentials file only ever comes from the rps-ds client, never from rps-backend.
+  const clientId = env('AB_DS_CLIENT_ID', { required: false });
+  const clientSecret = env('AB_DS_CLIENT_SECRET', { required: false });
+  if (!clientId || !clientSecret) throw new ScriptError('AB_DS_CLIENT_ID / AB_DS_CLIENT_SECRET are empty: create the rps-ds IAM client first (docs/admin-portal-checklist.md, Phase 9)');
+  if (clientId === env('AB_BACKEND_CLIENT_ID')) throw new ScriptError('rps-ds must be its own IAM client, not rps-backend');
+
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+
+  await build({
+    entryPoints: [join(ROOT, 'apps', 'server', 'src', 'ds', 'main.ts')],
+    outfile: join(out, 'rps-ds.mjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'esm',
+    // Fastify and its dependencies are CommonJS; a require() shim lets the ESM bundle load them.
+    banner: { js: "import { createRequire as __rpsCreateRequire } from 'node:module'; const require = __rpsCreateRequire(import.meta.url);" },
+    legalComments: 'linked',
+    logLevel: 'warning',
+  });
+
+  const { node, license } = await nodeBinary();
+  copyFileSync(node, join(out, 'node'));
+  chmodSync(join(out, 'node'), 0o755);
+  copyFileSync(license, join(out, 'LICENSE.node'));
+
+  // AMS: the entrypoint; LF line endings and an executable bit, or the VM cannot start it.
+  writeFileSync(join(out, 'start.sh'), '#!/bin/sh\nset -e\ncd "$(dirname "$0")"\nexec ./node rps-ds.mjs "$@"\n');
+  chmodSync(join(out, 'start.sh'), 0o755);
+
+  const origin = new URL(env('VITE_AB_REDIRECT_URI')).origin;
+  writeFileSync(join(out, 'ds-config.json'), `${JSON.stringify({ baseUrl: env('AB_BASE_URL'), namespace: env('AB_NAMESPACE'), allowedOrigins: [origin] }, null, 2)}\n`);
+  writeFileSync(join(out, 'ds-credentials.json'), `${JSON.stringify({ clientId, clientSecret })}\n`, { mode: 0o600 });
+  chmodSync(join(out, 'ds-credentials.json'), 0o600);
+
+  const manifest = { image, version, gitSha: sha, dirty, builtAt: new Date().toISOString(), node: NODE_VERSION, bundleSha256: sha256(join(out, 'rps-ds.mjs')) };
+  writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
+  console.log(`\nPackaged ${image}`);
+  console.log(`  folder      dist/ams/${image}`);
+  console.log('  entrypoint  start.sh  (linux-x86_64)');
+  console.log(`  bundle      rps-ds.mjs sha256 ${manifest.bundleSha256.slice(0, 16)}…`);
+  console.log(`  allowed     ${origin}`);
+  console.log('  credentials ds-credentials.json (rps-ds, mode 600, not printed)');
+  if (dirty) console.log('\nWorking tree is dirty: fine for `pnpm ams:local`, refused by `pnpm ams:upload`. Commit first for a cloud image.');
+});

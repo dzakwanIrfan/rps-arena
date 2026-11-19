@@ -2,9 +2,13 @@
 // AGS: each value must match the Admin Portal name exactly; renaming it here does not rename it there.
 export const AGS_CONFIG = {
   // AGS: party and game session are both sessions; the template sets their rules and cannot be renamed later.
-  sessionTemplates: { party: 'rps-party', duel: 'rps-duel' },
-  // AGS: Matchmaking v2. The client queues into the pool; the pool points to the ruleset and the duel template.
-  matchmaking: { pool: 'rps-quick', ruleset: 'rps-1v1' },
+  // duelAms is the same duel with dsSource AMS: Session claims a dedicated server for it (ADR 007).
+  sessionTemplates: { party: 'rps-party', duel: 'rps-duel', duelAms: 'rps-duel-ams' },
+  // AGS: Matchmaking v2. The client queues into a pool; the pool points to the ruleset and a duel template.
+  // poolAms leads to rps-duel-ams, so its matches are refereed by a dedicated server on AMS.
+  matchmaking: { pool: 'rps-quick', poolAms: 'rps-quick-ams', ruleset: 'rps-1v1' },
+  // AMS (ADR 007): the fleet answers claims carrying claimKey; images are named <imagePrefix>-<version>-<git sha>.
+  ams: { fleet: 'rps-arena-ds', claimKey: 'rps-arena-v1', imagePrefix: 'rps-arena-ds' },
   // AGS: statistics configured as "Set By Server", so only the backend token can write them.
   stats: { wins: 'rps-wins', matches: 'rps-matches' },
   // AGS: Leaderboard v3 fed by rps-wins; nothing writes to it directly.
