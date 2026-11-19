@@ -55,8 +55,16 @@ run(async () => {
   // AMS: AGS CLI 0.5.4 sends an archive under 500 MiB as ONE PUT to a presigned S3 URL, with no resume, so the
   // whole ~42 MiB must go through in one go; a dropped link fails the image. --timeout is the CLI's global API
   // request limit (default 60 s). Failures seen 2026-11-19 on this link: ~60 s and ~126 s; one success took 39 s.
+  // AMS: the archive records each file's owner from the local filesystem. This machine's domain account has
+  // uid 358780503, far outside the 0-65535 range a container maps, and every image uploaded with that owner
+  // died 3-8 ms after launch on the fleet VM, even a two-line shell script (probe, 2026-11-19). `unshare -r`
+  // maps the current user to root in a user namespace (no privileges needed), so the archive says 0/0 like a
+  // build from a CI runner or a uid-1000 workstation. --keep-owner skips it.
+  const upload = ['ags', 'ams', 'upload', '--path', dir, '--executable', entrypoint, '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'];
+  const [command, ...commandArgs] = process.argv.includes('--keep-owner') ? upload : ['unshare', '-r', ...upload];
+  console.log(`Archive owner ${process.argv.includes('--keep-owner') ? `kept (uid ${process.getuid?.()})` : '0:0 (unshare -r)'}`);
   const started = Date.now();
-  const child = spawn('ags', ['ams', 'upload', '--path', dir, '--executable', entrypoint, '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'], {
+  const child = spawn(command, commandArgs, {
     stdio: ['ignore', 'pipe', 'pipe'],
     // SECURITY: a minimal environment; the child never sees the other secrets loadEnv() put in this process.
     env: { PATH: process.env.PATH, HOME: process.env.HOME, AGS_ACCESS_TOKEN: accessToken, AGS_BASE_URL: env('AB_BASE_URL') },
