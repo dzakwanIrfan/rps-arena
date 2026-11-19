@@ -72,7 +72,7 @@ Alternatif yang ditolak:
   - client memanggil `http://` di port acak. Produksi di halaman `https://` butuh TLS di depan DS (misalnya domain per region dengan terminator TLS). Itu di luar cakupan malam ini.
 - **Rollout versi berikutnya:**
   1. image baru `rps-arena-ds-<ver>-<sha>`;
-  2. fleet baru dengan claim key baru (`rps-arena-v2`), atau fleet yang sama dengan image baru;
+  2. fleet baru bernama sama dengan image-nya, dengan claim key yang sama, atau claim key baru (`rps-arena-v2`) bila dua versi harus berjalan berdampingan. Image fleet production tidak bisa diganti: AMS menjawab "Image IDs cannot be changed" (terbukti 2026-11-19);
   3. ubah `preferredClaimKeys` template;
   4. fleet lama di-drain. Server yang sedang memegang match menyelesaikannya dulu.
 - **Bukti:** lihat `docs/progress.md` (Phase 9).

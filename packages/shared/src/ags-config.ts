@@ -7,7 +7,9 @@ export const AGS_CONFIG = {
   // AGS: Matchmaking v2. The client queues into a pool; the pool points to the ruleset and a duel template.
   // poolAms leads to rps-duel-ams, so its matches are refereed by a dedicated server on AMS.
   matchmaking: { pool: 'rps-quick', poolAms: 'rps-quick-ams', ruleset: 'rps-1v1' },
-  // AMS (ADR 007): the fleet answers claims carrying claimKey; images are named <imagePrefix>-<version>-<git sha>.
+  // AMS (ADR 007): a fleet answers claims carrying claimKey; images are named <imagePrefix>-<version>-<git sha>, and
+  // each image gets its own fleet of the same name (production fleet images are immutable). `fleet` names the first
+  // one, created before that was known.
   // region: the one AMS region the fleet and the rps-duel-ams template use. It must be in the AMS account's Limits
   // (`ags ams account get`: allowedRegions ["us-east-1"] on the free trial, 2026-11-19), not merely in
   // `ags ams info list-regions`: a us-west-2 fleet stayed at 0 of 1 VMs for 30 minutes.

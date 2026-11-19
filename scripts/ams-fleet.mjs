@@ -1,10 +1,15 @@
 #!/usr/bin/env node
-// ADR 007: creates or updates the AMS fleet that referees rps-duel-ams matches, or switches it off.
+// ADR 007: creates the AMS fleet for one server image (or re-applies its settings), or switches a fleet off.
 // Usage (runs through tsx because it reads names from ags-config.ts; uses YOUR `ags auth login`, an admin):
-//   pnpm ams:fleet --instance <id>              dry-run: create the fleet, or point it at the newest image
-//   pnpm ams:fleet --instance <id> --apply      the user runs this; it changes AMS state and starts billing a VM
-//   pnpm ams:fleet --deactivate [--apply]       active=false: no servers, no VM cost; the image is kept
-//   --image <name>                              a specific uploaded image instead of the newest package
+//   pnpm ams:fleet --instance <id>                      dry-run: the fleet for the newest packaged image
+//   pnpm ams:fleet --instance <id> --apply              the user runs this; it changes AMS state and bills a VM
+//   pnpm ams:fleet --deactivate --fleet <name> [--apply] active=false: no servers, no VM cost; the image is kept
+//   --image <name>                                      a specific uploaded image instead of the newest package
+//
+// AMS: a production fleet's image cannot change ("Image IDs cannot be changed", 2026-11-19). So every image gets
+// its own fleet, named after it (<imagePrefix>-<version>-<sha>, dots as dashes), with the same claim key; a new
+// version means: deactivate the old fleet, create the new one. Only one fleet per claim key may be active here
+// (and this trial account allows a single VM in total).
 //
 // Sizing (user decision, ADR 007): production fleet, one region, min 0, buffer 1, max 2, one server per VM, one TCP
 // port. Buffer 1 is the floor that makes claims succeed; buffer 0 with min 0 means every claim fails.
@@ -39,7 +44,7 @@ const list = (res) => (Array.isArray(res.data) ? res.data : (res.data?.fleets ??
 run(async () => {
   loadEnv();
   NS = env('AB_NAMESPACE');
-  const { fleet: name, claimKey, region } = AGS_CONFIG.ams;
+  const { claimKey, region } = AGS_CONFIG.ams;
   if (!region) throw new ScriptError('AGS_CONFIG.ams.region is empty: pick one the AMS account allows first');
   // AMS: list-regions shows the platform's regions; only the account's Limits say where this account may run VMs.
   const account = ags(['ams', 'account', 'get']);
@@ -48,9 +53,11 @@ run(async () => {
 
   const fleets = ags(['ams', 'fleets', 'list']);
   if (fleets.code !== 0) throw new ScriptError(`ags ams fleets list failed: ${JSON.stringify(fleets.data ?? fleets.stderr).slice(0, 300)}`);
-  const existing = list(fleets).find((f) => f.name === name);
 
   if (process.argv.includes('--deactivate')) {
+    const name = arg('fleet');
+    if (!name) throw new ScriptError(`--fleet <name> is required; fleets: ${list(fleets).map((f) => `${f.name}${f.active ? ' (active)' : ''}`).join(', ') || 'none'}`);
+    const existing = list(fleets).find((f) => f.name === name);
     if (!existing) throw new ScriptError(`fleet ${name} does not exist`);
     const current = ags(['ams', 'fleets', 'get', '--fleet-id', existing.id]);
     const body = { ...current.data, active: false };
@@ -58,7 +65,7 @@ run(async () => {
     const res = ags(['ams', 'fleets', 'update', '--fleet-id', existing.id], { body, dryRun: !apply });
     console.log(`${apply ? '[UPDATED]' : '[DRY-RUN]'} fleet ${name}: active=false`);
     if (res.code !== 0) throw new ScriptError(`fleet update failed: ${JSON.stringify(res.data ?? res.stderr).slice(0, 400)}`);
-    if (!apply) console.log('\nNothing changed. Switch it off with: pnpm ams:fleet --deactivate --apply');
+    if (!apply) console.log(`\nNothing changed. Switch it off with: pnpm ams:fleet --deactivate --fleet ${name} --apply`);
     return;
   }
 
@@ -76,6 +83,14 @@ run(async () => {
   const image = namesakes.find((i) => ['COMPLETE', 'READY'].includes(String(i.status).toUpperCase()));
   if (!image) throw new ScriptError(`image ${imageName} is ${namesakes.map((i) => i.status).join(', ')}; wait until an upload completes`);
   for (const stale of namesakes.filter((i) => i !== image)) console.log(`Note: incomplete image ${stale.id} has the same name; mark it for deletion.`);
+
+  const name = imageName.replace(/\./g, '-');
+  const existing = list(fleets).find((f) => f.name === name);
+  // Two active fleets answering one claim key would split matches between versions, and this account has one VM.
+  const rivals = list(fleets).filter((f) => f.name !== name && f.active);
+  if (rivals.length) {
+    throw new ScriptError(`active fleet(s) ${rivals.map((f) => f.name).join(', ')} still answer claims; first: ${rivals.map((f) => `pnpm ams:fleet --deactivate --fleet ${f.name} --apply`).join(' && ')}`);
+  }
 
   const body = {
     name,
