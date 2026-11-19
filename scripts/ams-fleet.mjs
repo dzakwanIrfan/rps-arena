@@ -13,7 +13,7 @@
 //
 // Sizing (user decision, ADR 007): production fleet, one region, min 0, buffer 1, max 2, one server per VM, one TCP
 // port. Buffer 1 is the floor that makes claims succeed; buffer 0 with min 0 means every claim fails.
-// Timeouts are left to AMS defaults on create; their unit is read back from the created fleet before tuning (VERIFY).
+// Timeouts are always sent (seconds): AMS has no defaults for fleets created through the API.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -111,6 +111,13 @@ run(async () => {
       commandLine,
       // TCP: the browser speaks HTTP to the dedicated server.
       portConfigurations: [{ name: 'default', protocol: 'TCP' }],
+      // AMS: seconds (read back after the Admin Portal saved them, 2026-11-19). The API does NOT fill defaults:
+      // a fleet created without this object stores "timeout": {} and the watchdog kills every server within
+      // ~10 ms as CREATION_TIMEOUT, whatever the image contains. That cost every fleet attempt before this fix.
+      //   creation 300: room for the VM to fetch a new image and for the DS to get its token before ready
+      //   claim 3600, session 1800 (a match is capped at 3 min in the DS), drain 60 (= result grace),
+      //   unresponsive 60 (heartbeat every 15 s)
+      timeout: { creation: 300, claim: 3600, session: 1800, drain: 60, unresponsive: 60 },
     },
     regions: [{ region, minServerCount: 0, maxServerCount: 2, bufferSize: 1, dynamicBuffer: false }],
     // Low volume during development: keep every log; crashes always keep logs and core dumps.
