@@ -37,10 +37,16 @@ run sh -c 'env | cut -d= -f1 | sort | tr "\n" " "'
 run sh -c 'ls -la /lib64/ld-linux-x86-64.so.2 /bin/sh 2>&1; cat /etc/os-release 2>/dev/null | head -3'
 run ./probe-static
 run ./lib/ld-linux-x86-64.so.2 --version
-run ./lib/ld-linux-x86-64.so.2 --library-path ./lib ./node --version
-run ./node --version
-run ./lib/ld-linux-x86-64.so.2 --library-path ./lib ./node -e 'console.log("node ok, rss", process.memoryUsage().rss)'
-run ./lib/ld-linux-x86-64.so.2 --library-path ./lib ./node -e 'require("node:http").createServer().listen(0, function () { console.log("listen ok", this.address().port); this.close(); })'
+# The bundled loader and libc running one of the VM's own dynamic binaries: the same path node takes.
+run ./lib/ld-linux-x86-64.so.2 --library-path ./lib /bin/true
+if [ -f ./node ]; then
+  run ./lib/ld-linux-x86-64.so.2 --library-path ./lib ./node --version
+  run ./node --version
+  run ./lib/ld-linux-x86-64.so.2 --library-path ./lib ./node -e 'console.log("node ok, rss", process.memoryUsage().rss)'
+  run ./lib/ld-linux-x86-64.so.2 --library-path ./lib ./node -e 'require("node:http").createServer().listen(0, function () { console.log("listen ok", this.address().port); this.close(); })'
+else
+  out "probe: node steps skipped (lite probe: no ./node in this image)"
+fi
 out "probe: staying alive 45 s"
 sleep 45
 out "probe: done"
