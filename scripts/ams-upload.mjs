@@ -6,9 +6,10 @@
 //
 // SECURITY: authenticates as rps-ams-tools with a client_credentials token handed to `ags ams upload` through the
 // child's AGS_ACCESS_TOKEN only, so nothing is stored in the AGS CLI profile and no secret appears in argv or output.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { clientToken, env, errorSummary, loadEnv, ROOT, run, ScriptError } from './lib/ags.mjs';
 
 const arg = (name) => {
@@ -47,21 +48,25 @@ run(async () => {
 
   const { res, accessToken } = await clientToken('AB_AMS_TOOLS_CLIENT_ID', 'AB_AMS_TOOLS_CLIENT_SECRET');
   if (!accessToken) throw new ScriptError(`rps-ams-tools token failed: ${errorSummary(res)}`);
-  // The archive goes to a presigned S3 URL valid for 900 s. --timeout raises the CLI's API request limit, but the
-  // S3 transfer still failed after about 60 s on a 0.7 MB/s link (2026-11-19, twice); hence the stripped Node in
-  // ams-package and the timing printed below.
+  // AMS: AGS CLI 0.5.4 sends an archive under 500 MiB as ONE PUT to a presigned S3 URL, with no resume, so the
+  // whole ~42 MiB must go through in one go; a dropped link fails the image. --timeout is the CLI's global API
+  // request limit (default 60 s). Failures seen 2026-11-19 on this link: ~60 s and ~126 s; one success took 39 s.
   const started = Date.now();
-  const upload = spawnSync('ags', ['ams', 'upload', '--path', dir, '--executable', entrypoint, '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'], {
-    stdio: 'inherit',
+  const child = spawn('ags', ['ams', 'upload', '--path', dir, '--executable', entrypoint, '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
     // SECURITY: a minimal environment; the child never sees the other secrets loadEnv() put in this process.
     env: { PATH: process.env.PATH, HOME: process.env.HOME, AGS_ACCESS_TOKEN: accessToken, AGS_BASE_URL: env('AB_BASE_URL') },
   });
+  // SECURITY: the CLI prints the presigned S3 URL on failure, query string included (a temporary AWS session token
+  // and signature). Only scheme, host and path are kept.
+  const scrub = (line) => line.replace(/(https?:\/\/[^\s?"')]+)\?[^\s"')]+/g, '$1?<redacted>');
+  for (const stream of [child.stdout, child.stderr]) createInterface({ input: stream }).on('line', (line) => console.log(scrub(line)));
+  const status = await new Promise((resolve) => child.on('close', (code) => resolve(code ?? 1)));
   const seconds = Math.round((Date.now() - started) / 1000);
-  if (upload.status !== 0) {
-    // Evidence for the next attempt: a failure right around 60 s is the CLI's transfer limit, not the network.
-    console.log(`\nThe attempt took ${seconds} s.${seconds >= 50 && seconds <= 75 ? ' That is the AGS CLI transfer limit (~60 s): retry on a faster connection.' : ''}`);
+  if (status !== 0) {
+    console.log(`\nThe attempt took ${seconds} s. Exit 4 is a network error: the single PUT did not finish; retry on a steadier connection.`);
     console.log('The incomplete image stays in AMS; mark it for deletion (command above) before retrying.');
-    throw new ScriptError(`ags ams upload exited ${upload.status}`);
+    throw new ScriptError(`ags ams upload exited ${status}`);
   }
   console.log(`Upload took ${seconds} s.`);
   console.log(`\nUploaded ${image}. Next: pnpm ams:fleet (dry-run) to create or update the fleet with this image.`);
