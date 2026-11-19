@@ -40,13 +40,19 @@ Sebelum ready dikirim, DS harus sudah bisa menjalankan tugasnya: listener aktif,
 
 **Upload dan fleet:**
 
-- Upload memakai `ags ams upload` dengan client `rps-ams-tools` lewat env proses (`AGS_CLIENT_ID`/`AGS_CLIENT_SECRET`), bukan flag `-s`.
+- Upload memakai `ags ams upload` dengan token `rps-ams-tools` (client_credentials) lewat env proses `AGS_ACCESS_TOKEN`, bukan flag `-s`.
+  - Arsip dibuat di dalam `unshare -r` agar pemilik file 0:0, bukan uid akun domain mesin ini.
+  - Ubuntu membatasi user namespace di terminal biasa, jadi upload dijalankan dari shell Claude Code.
 - Nama image memuat versi dan git SHA, dan paket hanya dibuat dari working tree yang bersih.
-- Fleet production `rps-arena-ds`:
-  - 1 region, min 0, buffer 1, max 2;
+- Fleet production per image (`<image>` dengan titik diganti tanda minus):
+  - 1 region (us-east-1, satu-satunya yang diizinkan akun), min 0, buffer 1, max 2;
   - satu port TCP;
-  - command line `-dsid=${dsid} -port=${default_port} -watchdog_url=${watchdog_url}`;
+  - command line `-dsid=${dsid} -port=${default_port} -watchdog_url=${watchdog_url}` (`${log_file}` tidak disubstitusi di environment ini);
   - claim key `rps-arena-v1`.
+- **Timeout selalu dikirim**, dalam detik: creation 300, claim 3600, session 1800, drain 60, unresponsive 60.
+  - API tidak mengisi default. Fleet tanpa `imageDeploymentProfile.timeout` tersimpan `{}`, dan watchdog membunuh setiap DS dalam ~10 ms sebagai `CREATION_TIMEOUT`.
+  - Ini dibuktikan dengan image probe (`pnpm ams:probe`) pada 2026-11-19, dan merupakan penyebab semua crash fleet sebelumnya.
+  - Fleet yang dibuat lewat Admin Portal tidak kena masalah ini karena form mengisi default.
 - Fleet dinonaktifkan setelah verifikasi (keputusan biaya user).
 
 **Client:**
