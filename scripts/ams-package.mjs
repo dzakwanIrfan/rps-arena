@@ -3,7 +3,8 @@
 // Usage: apps/server/node_modules/.bin/tsx scripts/ams-package.mjs   (pnpm ams:package)
 //
 // dist/ams/<image>/
-//   start.sh             entrypoint AMS runs (LF, 755): exec ./node rps-ds.mjs "$@"
+//   start.sh             entrypoint AMS runs (LF, 755): Node through the bundled loader, with diagnostics
+//   lib/                 Node's loader and shared libraries (glibc, libstdc++, libgcc_s), copied from this machine
 //   node                 official Node v22.22.1 linux-x64, SHA256-pinned below, debug symbols stripped
 //   rps-ds.mjs           apps/server/src/ds/main.ts bundled by esbuild (no node_modules on the VM)
 //   ds-config.json       base URL, namespace, allowed browser origins (not secret)
@@ -15,7 +16,7 @@
 // fine for amssim but `pnpm ams:upload` refuses it, so every cloud image maps to a commit.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
@@ -94,8 +95,46 @@ run(async () => {
   if (probe !== NODE_VERSION) throw new ScriptError(`stripped node reports ${probe}, expected ${NODE_VERSION}`);
   copyFileSync(license, join(out, 'LICENSE.node'));
 
-  // AMS: the entrypoint; LF line endings and an executable bit, or the VM cannot start it.
-  writeFileSync(join(out, 'start.sh'), '#!/bin/sh\nset -e\ncd "$(dirname "$0")"\nexec ./node rps-ds.mjs "$@"\n');
+  // The AMS VM is a minimal Linux: the first fleet servers exited 21 ms after start with no output (2026-11-19),
+  // the signature of a dynamic loader that cannot find Node's libraries (libstdc++, libgcc_s, glibc >= 2.28).
+  // So the package carries its own loader and those libraries, and start.sh runs Node through them; nothing on
+  // the VM is needed beyond /bin/sh and a Linux kernel. glibc (LGPL) and libstdc++/libgcc (GPL with the runtime
+  // library exception) may be redistributed this way.
+  const libDir = join(out, 'lib');
+  mkdirSync(libDir);
+  const ldd = execFileSync('ldd', [join(out, 'node')], { encoding: 'utf8' });
+  const libs = [...ldd.matchAll(/^\s*(\S+\.so[.\d]*) => (\/\S+)/gm)].map(([, soname, path]) => ({ soname, path }));
+  const loader = ldd.match(/^\s*(\/\S*ld-linux-x86-64\.so\.2)/m)?.[1];
+  if (!loader || libs.length === 0) throw new ScriptError('could not read the libraries node links against (ldd)');
+  for (const { soname, path } of [...libs, { soname: 'ld-linux-x86-64.so.2', path: loader }]) {
+    copyFileSync(realpathSync(path), join(libDir, soname));
+    chmodSync(join(libDir, soname), 0o755);
+  }
+  const viaLoader = execFileSync(join(libDir, 'ld-linux-x86-64.so.2'), ['--library-path', libDir, join(out, 'node'), '-e', 'process.stdout.write(process.version)'], {
+    encoding: 'utf8',
+  });
+  if (viaLoader !== NODE_VERSION) throw new ScriptError(`node through the bundled loader reports ${viaLoader}`);
+
+  // AMS: the entrypoint, started from the image folder; LF line endings and an executable bit. The two echo lines
+  // land in the DS log artifact, so a failed start says what the VM is and how Node exited. TERM/INT reach Node.
+  writeFileSync(
+    join(out, 'start.sh'),
+    [
+      '#!/bin/sh',
+      'cd "$(dirname "$0")" || exit 1',
+      'echo "start.sh: $(uname -srm), uid $(id -u 2>/dev/null || echo ?), starting node through ./lib"',
+      './lib/ld-linux-x86-64.so.2 --library-path ./lib ./node rps-ds.mjs "$@" &',
+      'child=$!',
+      "trap 'kill -TERM \"$child\" 2>/dev/null' TERM INT",
+      'wait "$child"',
+      'code=$?',
+      '# wait returns early when a trap fires; wait again for the real exit code',
+      'if kill -0 "$child" 2>/dev/null; then wait "$child"; code=$?; fi',
+      'echo "start.sh: node exited with $code"',
+      'exit "$code"',
+      '',
+    ].join('\n'),
+  );
   chmodSync(join(out, 'start.sh'), 0o755);
 
   const origin = new URL(env('VITE_AB_REDIRECT_URI')).origin;
