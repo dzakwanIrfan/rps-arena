@@ -8,7 +8,7 @@ describe('AGS_CONFIG', () => {
     expect(AGS_CONFIG).toEqual({
       sessionTemplates: { party: 'rps-party', duel: 'rps-duel', duelAms: 'rps-duel-ams' },
       matchmaking: { pool: 'rps-quick', poolAms: 'rps-quick-ams', ruleset: 'rps-1v1' },
-      ams: { fleet: 'rps-arena-ds', claimKey: 'rps-arena-v1', imagePrefix: 'rps-arena-ds', region: '' },
+      ams: { fleet: 'rps-arena-ds', claimKey: 'rps-arena-v1', imagePrefix: 'rps-arena-ds', region: 'us-west-2' },
       stats: { wins: 'rps-wins', matches: 'rps-matches' },
       leaderboards: { winsAllTime: 'rps-wins-alltime' },
       achievements: { firstWin: 'first-win', tenWins: 'ten-wins' },
