@@ -8,7 +8,9 @@ export const AGS_CONFIG = {
   // poolAms leads to rps-duel-ams, so its matches are refereed by a dedicated server on AMS.
   matchmaking: { pool: 'rps-quick', poolAms: 'rps-quick-ams', ruleset: 'rps-1v1' },
   // AMS (ADR 007): the fleet answers claims carrying claimKey; images are named <imagePrefix>-<version>-<git sha>.
-  ams: { fleet: 'rps-arena-ds', claimKey: 'rps-arena-v1', imagePrefix: 'rps-arena-ds' },
+  // region: the one AMS region the fleet and the rps-duel-ams template use; empty until the AMS account exists and
+  // `ags ams info list-regions` shows what this account offers.
+  ams: { fleet: 'rps-arena-ds', claimKey: 'rps-arena-v1', imagePrefix: 'rps-arena-ds', region: '' },
   // AGS: statistics configured as "Set By Server", so only the backend token can write them.
   stats: { wins: 'rps-wins', matches: 'rps-matches' },
   // AGS: Leaderboard v3 fed by rps-wins; nothing writes to it directly.

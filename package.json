@@ -18,8 +18,8 @@
     "e2e": "node scripts/e2e-all.mjs",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "ams:package": "apps/server/node_modules/.bin/tsx scripts/ams-package.mjs",
-    "ams:local": "node scripts/ams-local.mjs",
+    "ams:local": "apps/server/node_modules/.bin/tsx scripts/ams-local.mjs",
     "ams:upload": "node scripts/ams-upload.mjs",
-    "ams:fleet": "node scripts/ams-fleet.mjs"
+    "ams:fleet": "apps/server/node_modules/.bin/tsx scripts/ams-fleet.mjs"
   }
 }

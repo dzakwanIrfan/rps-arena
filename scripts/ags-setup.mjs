@@ -96,6 +96,27 @@ run(async () => {
     maxPlayers: 2,
     autoJoin: true,
   });
+  // Phase 9 · AMS (ADR 007): the same duel, refereed by a dedicated server that Session claims from the AMS fleet.
+  // Its own template and pool, so the default Quick Match keeps working while the fleet is switched off.
+  const R = AGS_CONFIG.ams;
+  if (!R.region) {
+    console.log(`[SKIP]    session template ${T.duelAms} and pool ${M.poolAms}: set AGS_CONFIG.ams.region first (needs the AMS account)`);
+  } else {
+    ensure(`session template ${T.duelAms}`, ['session', 'templates', 'get', '--name', T.duelAms], ['session', 'templates', 'create'], {
+      ...template,
+      name: T.duelAms,
+      type: 'DS',
+      dsSource: 'AMS',
+      // AMS: Session asks for a server with these keys, in order: preferredClaimKeys, clientVersion, fallbackClaimKeys.
+      preferredClaimKeys: [R.claimKey],
+      fallbackClaimKeys: [],
+      requestedRegions: [R.region],
+      joinability: 'INVITE_ONLY',
+      minPlayers: 2,
+      maxPlayers: 2,
+      autoJoin: true,
+    });
+  }
   ensure(`ruleset ${M.ruleset}`, ['matchmaking', 'rule-sets', 'get', '--ruleset', M.ruleset], ['matchmaking', 'rule-sets', 'create'], {
     name: M.ruleset,
     enable_custom_match_function: false,
@@ -112,6 +133,19 @@ run(async () => {
     backfill_proposal_expiration_seconds: 60,
     auto_accept_backfill_proposal: false,
   });
+  if (R.region) {
+    ensure(`match pool ${M.poolAms}`, ['matchmaking', 'match-pools', 'get', '--pool', M.poolAms], ['matchmaking', 'match-pools', 'create'], {
+      name: M.poolAms,
+      rule_set: M.ruleset,
+      session_template: T.duelAms,
+      match_function: 'default',
+      match_function_override: {},
+      ticket_expiration_seconds: 120,
+      backfill_ticket_expiration_seconds: 60,
+      backfill_proposal_expiration_seconds: 60,
+      auto_accept_backfill_proposal: false,
+    });
+  }
 
   // Phase 5 · Statistics, Leaderboard v3, Achievement
   for (const [code, name] of [
@@ -260,6 +294,40 @@ run(async () => {
     );
   if (key(backend?.modulePermissions) === key(modules)) console.log('[EXISTS]  rps-backend permission modules');
   else mutate(`rps-backend permission modules: ${JSON.parse(key(modules)).join(' ')}`, ['iam', 'clients', 'update', '--client-id', backendId], { modulePermissions: modules });
+
+  // Phase 9 · AMS clients (ADR 007), created by the user in Admin Portal (the secret is shown once, there only).
+  // rps-ds runs the same referee on AMS VMs, so it gets exactly rps-backend's modules and nothing more.
+  // rps-ams-tools stays on the dev machine: AMS:UPLOAD lives in the Dedicated Server Toolkit group (Create, Update;
+  // that group's actions also cover fleets and images), and AMS:LOCALDS [Create] registers amssim servers.
+  const amsClients = [
+    ['rps-ds', 'AB_DS_CLIENT_ID', modules],
+    [
+      'rps-ams-tools',
+      'AB_AMS_TOOLS_CLIENT_ID',
+      [
+        {
+          moduleId: 'm_ams',
+          selectedGroups: [
+            { groupId: 'g_dedicated_server_toolkit', selectedActions: [1, 4] },
+            { groupId: 'g_watchdogs', selectedActions: [1] },
+          ],
+        },
+      ],
+    ],
+  ];
+  for (const [label, idVar, wanted] of amsClients) {
+    const id = env(idVar, { required: false });
+    if (!id) {
+      console.log(`[SKIP]    ${label} permission modules: ${idVar} is empty (create the client first, docs/admin-portal-checklist.md Phase 9)`);
+      continue;
+    }
+    const client = read(['iam', 'clients', 'get', '--client-id', id]);
+    if (!client) throw new ScriptError(`${label}: IAM client ${idVar} not found in ${NS}`);
+    // SECURITY: both must be confidential clients that only do client_credentials.
+    if (client.oauthClientType !== 'Confidential') throw new ScriptError(`${label} must be a Confidential IAM client (is ${client.oauthClientType})`);
+    if (key(client.modulePermissions) === key(wanted)) console.log(`[EXISTS]  ${label} permission modules`);
+    else mutate(`${label} permission modules: ${JSON.parse(key(wanted)).join(' ')}`, ['iam', 'clients', 'update', '--client-id', id], { modulePermissions: wanted });
+  }
 
   console.log(apply ? '\nDone. Verify with the read-only probes in docs/admin-portal-checklist.md.' : '\nNothing was changed. Re-run `pnpm ags:setup --apply --namespace <sandbox>` to create what is missing.');
 });

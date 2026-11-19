@@ -104,15 +104,18 @@ const form = (params) => ({
   body: new URLSearchParams(params),
 });
 
-/** Confidential client "rps-backend": OAuth2 client_credentials grant. */
-export async function serverToken() {
+/** OAuth2 client_credentials grant for a confidential client whose ID and secret are in the named env vars. */
+export async function clientToken(idVar, secretVar) {
   const { body, ...ct } = form({ grant_type: 'client_credentials' });
   const res = await request('POST', `${baseUrl()}/iam/v3/oauth/token`, {
-    headers: { ...ct, Authorization: basicAuth(env('AB_BACKEND_CLIENT_ID'), env('AB_BACKEND_CLIENT_SECRET')) },
+    headers: { ...ct, Authorization: basicAuth(env(idVar), env(secretVar)) },
     body,
   });
   return { res, accessToken: res.data?.access_token, expiresIn: res.data?.expires_in };
 }
+
+/** Confidential client "rps-backend". */
+export const serverToken = () => clientToken('AB_BACKEND_CLIENT_ID', 'AB_BACKEND_CLIENT_SECRET');
 
 /**
  * Dev-only test player login with the PUBLIC client "rps-web" (password grant).

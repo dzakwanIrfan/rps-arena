@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// ADR 007: uploads the newest packaged dedicated server (pnpm ams:package) to AMS as a server image.
+// Usage: pnpm ams:upload              plan only: shows what would be uploaded
+//        pnpm ams:upload --confirm    uploads (the user runs this; it changes AMS state)
+//        --image <name>               a specific folder under dist/ams instead of the newest
+//
+// SECURITY: authenticates as rps-ams-tools with a client_credentials token handed to `ags ams upload` through the
+// child's AGS_ACCESS_TOKEN only, so nothing is stored in the AGS CLI profile and no secret appears in argv or output.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { clientToken, env, errorSummary, loadEnv, ROOT, run, ScriptError } from './lib/ags.mjs';
+
+const arg = (name) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? process.argv[i + 1] : undefined;
+};
+const REQUIRED = ['start.sh', 'node', 'rps-ds.mjs', 'ds-config.json', 'ds-credentials.json', 'manifest.json'];
+
+run(async () => {
+  loadEnv();
+  const root = join(ROOT, 'dist', 'ams');
+  if (!existsSync(root)) throw new ScriptError('dist/ams is empty: run `pnpm ams:package` first');
+  const folders = readdirSync(root).filter((name) => statSync(join(root, name)).isDirectory());
+  const image = arg('image') ?? folders.sort((a, b) => statSync(join(root, b)).mtimeMs - statSync(join(root, a)).mtimeMs)[0];
+  if (!image || !folders.includes(image)) throw new ScriptError(`no package ${image ?? ''} in dist/ams`);
+  const dir = join(root, image);
+
+  for (const file of REQUIRED) if (!existsSync(join(dir, file))) throw new ScriptError(`${image}/${file} is missing: re-run pnpm ams:package`);
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  if (manifest.dirty) throw new ScriptError(`${image} was built from a dirty working tree; commit, then pnpm ams:package again`);
+  // The packaged credentials must be rps-ds (checked by ID only; the secret is never read into this output).
+  const creds = JSON.parse(readFileSync(join(dir, 'ds-credentials.json'), 'utf8'));
+  if (creds.clientId !== env('AB_DS_CLIENT_ID')) throw new ScriptError('ds-credentials.json is not the current rps-ds client; re-run pnpm ams:package');
+  if ((statSync(join(dir, 'start.sh')).mode & 0o111) === 0) throw new ScriptError('start.sh is not executable');
+
+  console.log(`Image       ${image}`);
+  console.log(`Folder      dist/ams/${image}`);
+  console.log(`Entrypoint  start.sh (linux-x86_64), git ${manifest.gitSha}, built ${manifest.builtAt}`);
+  console.log(`Namespace   ${env('AB_NAMESPACE')} (AMS derives it from the rps-ams-tools token)`);
+  if (!process.argv.includes('--confirm')) {
+    console.log('\nPlan only. Upload with: pnpm ams:upload --confirm');
+    return;
+  }
+
+  const { res, accessToken } = await clientToken('AB_AMS_TOOLS_CLIENT_ID', 'AB_AMS_TOOLS_CLIENT_SECRET');
+  if (!accessToken) throw new ScriptError(`rps-ams-tools token failed: ${errorSummary(res)}`);
+  const upload = spawnSync('ags', ['ams', 'upload', '--path', dir, '--executable', 'start.sh', '--image-name', image, '--target-arch', 'linux-x86_64'], {
+    stdio: 'inherit',
+    // SECURITY: a minimal environment; the child never sees the other secrets loadEnv() put in this process.
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, AGS_ACCESS_TOKEN: accessToken, AGS_BASE_URL: env('AB_BASE_URL') },
+  });
+  if (upload.status !== 0) throw new ScriptError(`ags ams upload exited ${upload.status}`);
+  console.log(`\nUploaded ${image}. Next: pnpm ams:fleet (dry-run) to create or update the fleet with this image.`);
+});

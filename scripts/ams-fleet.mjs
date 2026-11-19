@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+// ADR 007: creates or updates the AMS fleet that referees rps-duel-ams matches, or switches it off.
+// Usage (runs through tsx because it reads names from ags-config.ts; uses YOUR `ags auth login`, an admin):
+//   pnpm ams:fleet --instance <id>              dry-run: create the fleet, or point it at the newest image
+//   pnpm ams:fleet --instance <id> --apply      the user runs this; it changes AMS state and starts billing a VM
+//   pnpm ams:fleet --deactivate [--apply]       active=false: no servers, no VM cost; the image is kept
+//   --image <name>                              a specific uploaded image instead of the newest package
+//
+// Sizing (user decision, ADR 007): production fleet, one region, min 0, buffer 1, max 2, one server per VM, one TCP
+// port. Buffer 1 is the floor that makes claims succeed; buffer 0 with min 0 means every claim fails.
+// Timeouts are left to AMS defaults on create; their unit is read back from the created fleet before tuning (VERIFY).
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
+import { env, loadEnv, ROOT, run, ScriptError } from './lib/ags.mjs';
+
+const arg = (name) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? process.argv[i + 1] : undefined;
+};
+const apply = process.argv.includes('--apply');
+let NS = '';
+
+function ags(args, { body, dryRun = false } = {}) {
+  const full = [...args, '--namespace', NS, '--format', 'json', '--no-input', ...(dryRun ? ['--dry-run'] : []), ...(body ? ['--json', JSON.stringify(body)] : [])];
+  const res = spawnSync('ags', full, { encoding: 'utf8' });
+  let data = null;
+  try {
+    data = res.stdout ? JSON.parse(res.stdout) : null;
+  } catch {
+    data = res.stdout;
+  }
+  return { code: res.status, data, stderr: res.stderr };
+}
+
+const list = (res) => (Array.isArray(res.data) ? res.data : (res.data?.fleets ?? res.data?.images ?? res.data?.data ?? []));
+
+run(async () => {
+  loadEnv();
+  NS = env('AB_NAMESPACE');
+  const { fleet: name, claimKey, region } = AGS_CONFIG.ams;
+  if (!region) throw new ScriptError('AGS_CONFIG.ams.region is empty: pick one from `ags ams info list-regions` first');
+
+  const fleets = ags(['ams', 'fleets', 'list']);
+  if (fleets.code !== 0) throw new ScriptError(`ags ams fleets list failed: ${JSON.stringify(fleets.data ?? fleets.stderr).slice(0, 300)}`);
+  const existing = list(fleets).find((f) => f.name === name);
+
+  if (process.argv.includes('--deactivate')) {
+    if (!existing) throw new ScriptError(`fleet ${name} does not exist`);
+    const current = ags(['ams', 'fleets', 'get', '--fleet-id', existing.id]);
+    const body = { ...current.data, active: false };
+    for (const key of ['id', 'status', 'createdAt', 'updatedAt', 'counts', 'isLocal']) delete body[key];
+    const res = ags(['ams', 'fleets', 'update', '--fleet-id', existing.id], { body, dryRun: !apply });
+    console.log(`${apply ? '[UPDATED]' : '[DRY-RUN]'} fleet ${name}: active=false`);
+    if (res.code !== 0) throw new ScriptError(`fleet update failed: ${JSON.stringify(res.data ?? res.stderr).slice(0, 400)}`);
+    if (!apply) console.log('\nNothing changed. Switch it off with: pnpm ams:fleet --deactivate --apply');
+    return;
+  }
+
+  const instance = arg('instance');
+  if (!instance) throw new ScriptError('--instance <id> is required: pick the smallest from `ags ams info list-supported-instances`');
+  const root = join(ROOT, 'dist', 'ams');
+  const packaged = existsSync(root) ? readdirSync(root).filter((n) => statSync(join(root, n)).isDirectory()) : [];
+  const imageName = arg('image') ?? packaged.sort((a, b) => statSync(join(root, b)).mtimeMs - statSync(join(root, a)).mtimeMs)[0];
+  const images = ags(['ams', 'images', 'list']);
+  if (images.code !== 0) throw new ScriptError(`ags ams images list failed: ${JSON.stringify(images.data ?? images.stderr).slice(0, 300)}`);
+  const image = list(images).find((i) => i.name === imageName);
+  if (!image) throw new ScriptError(`image ${imageName} is not in AMS yet: run pnpm ams:upload --confirm`);
+  if (String(image.status).toUpperCase() !== 'READY') throw new ScriptError(`image ${imageName} is ${image.status}; wait until it is READY`);
+
+  const body = {
+    name,
+    active: true,
+    onDemand: false,
+    claimKeys: [claimKey],
+    dsHostConfiguration: { instanceId: instance, serversPerVm: 1 },
+    imageDeploymentProfile: {
+      imageId: image.id,
+      // AMS substitutes these placeholders; apps/server/src/ds/args.ts reads them.
+      commandLine: '-dsid=${dsid} -port=${default_port} -watchdog_url=${watchdog_url}',
+      // TCP: the browser speaks HTTP to the dedicated server.
+      portConfigurations: [{ name: 'default', protocol: 'TCP' }],
+    },
+    regions: [{ region, minServerCount: 0, maxServerCount: 2, bufferSize: 1, dynamicBuffer: false }],
+    // Low volume during development: keep every log; crashes always keep logs and core dumps.
+    samplingRules: {
+      coredumps: { crashed: { collect: true, percentage: 100 } },
+      logs: { success: { collect: true, percentage: 100 }, crashed: { collect: true, percentage: 100 }, unclaimed: { collect: true, percentage: 100 } },
+    },
+  };
+
+  console.log(`Fleet ${name}: ${existing ? 'update to' : 'create with'} image ${imageName} (${image.id}), ${instance}, ${region}, min 0 / buffer 1 / max 2, claim key ${claimKey}\n`);
+  const res = existing
+    ? ags(['ams', 'fleets', 'update', '--fleet-id', existing.id], { body, dryRun: !apply })
+    : ags(['ams', 'fleets', 'create'], { body, dryRun: !apply });
+  console.log(typeof res.data === 'string' ? res.data : JSON.stringify(res.data, null, 2));
+  if (res.code !== 0) throw new ScriptError(`fleet ${existing ? 'update' : 'create'} failed (exit ${res.code}): ${res.stderr.slice(0, 300)}`);
+  if (!apply) console.log('\nDry-run only. When it looks right: pnpm ams:fleet --instance <id> --apply (starts one billed VM).');
+});

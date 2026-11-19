@@ -16,10 +16,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { build } from 'esbuild';
 import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
 import { env, loadEnv, ROOT, run, ScriptError } from './lib/ags.mjs';
+
+// esbuild is a devDependency of apps/server (the package being bundled), so it is resolved from there.
+const { build } = createRequire(join(ROOT, 'apps', 'server', 'package.json'))('esbuild');
 
 const NODE_VERSION = 'v22.22.1';
 const NODE_TARBALL = `node-${NODE_VERSION}-linux-x64.tar.xz`;
