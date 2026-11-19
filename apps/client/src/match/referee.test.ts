@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionView } from '../ags/session';
 import { refereeBase, refereeFor } from './referee';
 
-const session = (template: string, ds: SessionView['ds'] = null): SessionView => ({ id: 's-1', template, leaderId: 'a', members: [], inviteTimeout: 60, ds });
+const session = (template: string, ds: SessionView['ds'] = null): SessionView => ({ id: 's-1', template, leaderId: 'a', members: [], inviteTimeout: 60, ds, createdAt: '2026-11-19T00:00:00Z' });
 
 describe('refereeFor', () => {
   it('sends rps-duel (and no session) to the local backend', () => {

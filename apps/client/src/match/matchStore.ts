@@ -29,6 +29,7 @@ import {
 import { resolveDisplayNames } from '../ags/users';
 import { getMatchServer, matchPoolFor } from '../state/matchServer';
 import { IDLE, nextMatchState, type MatchEvent, type MatchState } from './matchMachine';
+import { isFromThisQueue, type QueueOrigin } from './adopt';
 import { refereeBase, refereeFor, type Referee } from './referee';
 
 export interface MatchStoreState {
@@ -68,6 +69,8 @@ let pollTimer: ReturnType<typeof setInterval> | undefined;
 const MISSING_TICKET_POLLS = 3;
 let missingTicket = { ticketId: '', polls: 0 };
 let signedInAs: string | null = null;
+// The template the current Quick Match leads to, so a queueing player adopts only a duel from this queue.
+let queuedTemplate: string = AGS_CONFIG.sessionTemplates.duel;
 // True while the visible error came from a background poll; the next successful poll clears it (UX-11).
 let errorFromPoll = false;
 const listeners = new Set<() => void>();
@@ -153,10 +156,11 @@ async function enterDuel(sessionId: string): Promise<void> {
   dispatchMatch({ type: 'SESSION_JOINED', sessionId });
 }
 
-async function adoptActiveDuel(): Promise<boolean> {
+// Without an origin (after sign-in) any unfinished duel is resumed; while queueing, only one from this queue.
+async function adoptActiveDuel(origin?: QueueOrigin): Promise<boolean> {
   const me = myUserId();
   if (!me) return false;
-  for (const duel of (await myDuels('JOINED')).filter((s) => isActiveMember(s, me))) {
+  for (const duel of (await myDuels('JOINED')).filter((s) => isActiveMember(s, me) && (!origin || isFromThisQueue(s, origin)))) {
     // AGS keeps a player JOINED in a finished duel until they leave or it times out (found live: closing the tab after
     // a match made the next queue adopt the old duel). The referee knows which duels are over; leave those instead.
     // An AMS duel whose server failed or already ended has nobody left to referee it, so it is left too.
@@ -214,13 +218,13 @@ async function checkProgress(): Promise<void> {
     }
     const now = state.match;
     if (now.phase === 'matched') await enterDuel(now.sessionId);
-    else if (now.phase === 'queueing') await adoptActiveDuel();
+    else if (now.phase === 'queueing') await adoptActiveDuel({ template: queuedTemplate, since: now.since });
     pollSucceeded();
   } catch (err) {
     // AGS: a ticket that matched or expired can disappear (404); the player's own sessions then say which it was.
     const queued = state.match;
     if (httpStatusOf(err) === 404 && queued.phase === 'queueing') {
-      if (await adoptActiveDuel().catch(() => false)) return;
+      if (await adoptActiveDuel({ template: queuedTemplate, since: queued.since }).catch(() => false)) return;
       // A just-matched ticket can 404 before the session lists this player as JOINED, so one 404 is not proof of
       // expiry. Keep queueing until several polls in a row find neither the ticket nor a session.
       const polls = missingTicket.ticketId === queued.ticketId ? missingTicket.polls + 1 : 1;
@@ -288,7 +292,9 @@ export const quickMatch = () =>
     // Leave the finished duel first, otherwise AGS still lists this player in it and the next match could adopt it.
     if (state.match.phase === 'resolved') await leaveGameSession(state.match.sessionId).catch(ignore404);
     // ADR 007: the Match server setting (Log screen) picks the pool, and with it who referees the duel.
-    const pool = matchPoolFor(getMatchServer());
+    const server = getMatchServer();
+    const pool = matchPoolFor(server);
+    queuedTemplate = server === 'ams' ? AGS_CONFIG.sessionTemplates.duelAms : AGS_CONFIG.sessionTemplates.duel;
     const ticketId = await createTicket(pool);
     dispatchMatch({ type: 'QUEUE_STARTED', ticketId, at: Date.now() });
     track(TELEMETRY_EVENTS.queueStarted, { pool });

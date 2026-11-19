@@ -8,6 +8,7 @@ const duel = (members: Array<[string, string]>): SessionView => ({
   leaderId: 'a',
   inviteTimeout: 60,
   ds: null,
+  createdAt: '2026-11-18T00:00:00Z',
   members: members.map(([userId, status]) => ({ userId, status, updatedAt: '2026-11-18T00:00:00Z' })),
 });
 

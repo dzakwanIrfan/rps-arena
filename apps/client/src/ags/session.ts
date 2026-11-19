@@ -20,6 +20,8 @@ export interface SessionView {
   inviteTimeout: number;
   // ADR 007: the dedicated server Session claimed for a DS game session (rps-duel-ams); null for parties and rps-duel.
   ds: { status: string | null; host: string | null; port: number | null } | null;
+  // When AGS created the session (ISO 8601); tells a fresh Quick Match duel from an old one still JOINED.
+  createdAt: string;
 }
 
 const DUEL_TEMPLATES = new Set<string>([AGS_CONFIG.sessionTemplates.duel, AGS_CONFIG.sessionTemplates.duelAms]);
@@ -53,6 +55,7 @@ const view = (s: GameSessionResponse | PartySessionResponse): SessionView => ({
   members: s.members.map((m) => ({ userId: m.id, status: m.status, updatedAt: m.updatedAt })),
   inviteTimeout: s.configuration.inviteTimeout,
   ds: dsOf(s),
+  createdAt: s.createdAt,
 });
 
 // When this player's invite to a session stops being valid, in epoch ms; null when they hold no open invite.

@@ -31,6 +31,20 @@ describe('claim watcher', () => {
     expect(onClaimed).toHaveBeenCalledOnce();
   });
 
+  it('checkNow asks Session at once, between polls, and reports the claim once', async () => {
+    const answers: Array<{ sessionId: string; template: string } | null> = [null, { sessionId: 's-3', template: 'rps-duel-ams' }];
+    const lookup = vi.fn(async () => answers.shift() ?? null);
+    const onClaimed = vi.fn();
+    const watcher = createClaimWatcher({ lookup, podName: 'ds_abc', onClaimed, onError: () => undefined, intervalMs: 2_000 });
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(100);
+    await watcher.checkNow();
+    expect(onClaimed).toHaveBeenCalledExactlyOnceWith({ sessionId: 's-3', template: 'rps-duel-ams' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(onClaimed).toHaveBeenCalledOnce();
+  });
+
   it('does nothing more once stopped', async () => {
     const lookup = vi.fn(async () => null);
     const watcher = createClaimWatcher({ lookup, podName: 'ds_abc', onClaimed: () => undefined, onError: () => undefined });

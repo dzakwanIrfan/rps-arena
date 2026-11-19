@@ -56,8 +56,13 @@ const app = buildApp(
     allowedOrigins: config.allowedOrigins,
     matches: createMatchService({
       ags,
-      // SECURITY: only the game session that claimed this server, and only once it has.
-      acceptSession: (sessionId) => state.sessionId !== null && sessionId === state.sessionId,
+      // SECURITY: only the game session that claimed this server, and only once it has. Players learn the address
+      // from Session the moment it claims, while this server polls every 2 s; so a request that arrives first makes
+      // it ask Session right away instead of refusing a legitimate player (race seen in the 2026-11-19 amssim run).
+      acceptSession: async (sessionId) => {
+        if (state.sessionId === null && state.phase === 'ready') await claims.checkNow();
+        return state.sessionId !== null && sessionId === state.sessionId;
+      },
       onResolved: (result, durationMs) => {
         pending.push(afterMatch(result, durationMs));
         dispatch({ type: 'resolved', at: Date.now() });

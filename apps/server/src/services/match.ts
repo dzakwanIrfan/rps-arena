@@ -35,7 +35,8 @@ export interface MatchServiceOptions {
   // Phase 5: every refused move (outsider, repeat, late) is reported for the rps-integrity record; must not throw.
   onRejected?: (userId: string, code: string) => void;
   // ADR 007: a dedicated server referees only the game session that claimed it. The local backend accepts all.
-  acceptSession?: (sessionId: string) => boolean;
+  // Async, so a server that has not noticed its claim yet can ask Session before it answers.
+  acceptSession?: (sessionId: string) => boolean | Promise<boolean>;
   now?: () => number;
 }
 
@@ -51,7 +52,7 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
   // that player may act in this session at all.
   async function assertMember(sessionId: string, userId: string): Promise<void> {
     // SECURITY: checked before any AGS call, so a server cannot be pointed at another session's match.
-    if (!acceptSession(sessionId)) refuse(userId, 403, 'wrong_server', 'This server referees a different game session.');
+    if (!(await acceptSession(sessionId))) refuse(userId, 403, 'wrong_server', 'This server referees a different game session.');
     const session = await ags.getGameSession(sessionId);
     if (!DUEL_TEMPLATES.has(session.template)) refuse(userId, 403, 'not_a_duel', 'This game session is not an RPS duel.');
     if (!session.members.some((m) => m.userId === userId && ACTIVE_STATUSES.has(m.status))) {
