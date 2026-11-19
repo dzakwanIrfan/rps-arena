@@ -253,6 +253,10 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - saldo dibaca dari `[data-balance]` pada wallet. Loadout dibaca dari `data-loadout-rock`, `data-loadout-paper`, dan `data-loadout-scissors` pada kartu Store (menggantikan `data-equipped-sku`). Kartu skin: `.skin-card[data-sku][data-move]`, badge "owned" dan "equipped" (huruf kecil), tombol "Buy · N RPSC", toggle "Equip", filter `.store-filter button`;
   - "Buy" di kartu membuka pratinjau; pembelian lewat tombol "Buy · …" di dalam `dialog[open]`, lalu dialog menawarkan "Equip on <Move>";
   - kartu verdict: `[data-role="opponent-move"]` membawa `data-skin` (SKU skin lawan dari hasil wasit, atau kosong), dan caption menyebut nama skinnya;
+  - ADR 007, server match AMS:
+    - `[data-match-phase]` membawa `data-referee` (`backend` / `server` / `waiting` / `failed`);
+    - layar Log punya kartu `[data-match-server]` (`backend` / `ams`) dengan toggle "AMS dedicated server" dan baris skor "Current referee";
+    - selama `waiting`, headline-nya "Connecting to the match server" dan kartu move nonaktif;
   - "Refresh token now", "Ask the backend who I am", tombol activity, dan "Simulate connection drop (dev only)" ada di layar Log;
   - klik di layar yang tidak aktif didahului helper `openScreen`; sign out lewat `clickSignOut`, yang menerima konfirmasi bila pemain masih antre atau dalam duel.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.

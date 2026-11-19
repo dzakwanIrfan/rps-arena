@@ -7,6 +7,7 @@ const duel = (members: Array<[string, string]>): SessionView => ({
   template: 'rps-duel',
   leaderId: 'a',
   inviteTimeout: 60,
+  ds: null,
   members: members.map(([userId, status]) => ({ userId, status, updatedAt: '2026-11-18T00:00:00Z' })),
 });
 
@@ -17,6 +18,13 @@ describe('headline', () => {
     expect(headline(live, null, true)).toBe('Your opponent has chosen. Your turn.');
     expect(headline(live, 'rock', false)).toBe('Waiting for your opponent');
     expect(headline(live, 'rock', true)).toBe('The referee is deciding');
+  });
+
+  it('holds the moves until an AMS match server is up (ADR 007)', () => {
+    const live = { phase: 'in_session', sessionId: 's1' } as const;
+    expect(headline(live, null, false, { kind: 'waiting', status: 'REQUESTED' })).toBe('Connecting to the match server');
+    expect(headline(live, null, false, { kind: 'failed', status: 'DS_ERROR' })).toBe('The match server did not start');
+    expect(headline(live, null, false, { kind: 'server', baseUrl: 'http://1.2.3.4:7777' })).toBe('Choose your move');
   });
 
   it('keeps the queue timer out of the live text', () => {

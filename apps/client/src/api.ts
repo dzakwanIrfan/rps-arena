@@ -24,22 +24,24 @@ async function refusal(res: Response): Promise<BackendError> {
   return new BackendError(res.status, text, code);
 }
 
-// Calls go to /api on the page's own origin; Vite proxies them to the backend on :3001.
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+// Calls go to /api on the page's own origin (Vite proxies them to the backend on :3001), or straight to an AMS
+// dedicated server at http://<ip>:<port> for rps-duel-ams matches (ADR 007; that server allows this origin by CORS).
+async function call<T>(path: string, init: RequestInit = {}, base = '/api'): Promise<T> {
   const headers = new Headers(init.headers);
   const token = currentAccessToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (init.body) headers.set('Content-Type', 'application/json');
-  const res = await fetch(`/api${path}`, { ...init, headers });
+  const res = await fetch(`${base}${path}`, { ...init, headers });
   if (!res.ok) throw await refusal(res);
   return (await res.json()) as T;
 }
 
 export const fetchMe = (): Promise<MeResponse> => call<MeResponse>('/me');
 
-// SECURITY: the move goes only to our backend (the referee), never into AGS session attributes that every member reads.
-export const submitMove = (sessionId: string, body: SubmitMoveRequest): Promise<MatchStatusResponse> =>
-  call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}/moves`, { method: 'POST', body: JSON.stringify(body) });
+// SECURITY: the move goes only to the referee (our backend or the claimed AMS server), never into AGS session
+// attributes that every member reads.
+export const submitMove = (sessionId: string, body: SubmitMoveRequest, base?: string): Promise<MatchStatusResponse> =>
+  call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}/moves`, { method: 'POST', body: JSON.stringify(body) }, base);
 
-export const fetchMatchStatus = (sessionId: string): Promise<MatchStatusResponse> =>
-  call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}`);
+export const fetchMatchStatus = (sessionId: string, base?: string): Promise<MatchStatusResponse> =>
+  call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}`, {}, base);

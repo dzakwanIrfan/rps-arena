@@ -1,10 +1,11 @@
 import type { MatchResult, Move } from '@rps-arena/shared/types';
 import { isActiveStatus, type SessionView } from '../ags/session';
 import type { MatchState } from '../match/matchMachine';
+import type { Referee } from '../match/referee';
 
 // The one line that says what is happening now. It is a live region, so it never contains a ticking timer, and it
 // never names the opponent's move before the referee resolves (the E2E leak check reads it).
-export function headline(match: MatchState, myMove: Move | null, opponentMoved: boolean): string {
+export function headline(match: MatchState, myMove: Move | null, opponentMoved: boolean, referee: Referee = { kind: 'backend' }): string {
   switch (match.phase) {
     case 'idle':
       return 'Ready for a match';
@@ -13,6 +14,9 @@ export function headline(match: MatchState, myMove: Move | null, opponentMoved: 
     case 'matched':
       return 'Opponent found';
     case 'in_session':
+      // ADR 007: an AMS duel cannot take moves until its dedicated server is up.
+      if (referee.kind === 'waiting') return 'Connecting to the match server';
+      if (referee.kind === 'failed') return 'The match server did not start';
       if (myMove) return opponentMoved ? 'The referee is deciding' : 'Waiting for your opponent';
       return opponentMoved ? 'Your opponent has chosen. Your turn.' : 'Choose your move';
     case 'resolved':

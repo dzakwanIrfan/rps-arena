@@ -10,10 +10,13 @@ import { PixelButton } from '../components/ui/PixelButton';
 import { PixelCard } from '../components/ui/PixelCard';
 import { ScoreRow } from '../components/ui/ScoreRow';
 import { formatDuration, useNow } from '../lib/time';
+import type { Referee } from '../match/referee';
+import { setMatchServer, useMatchServer } from '../state/matchServer';
 import type { Load } from '../state/load';
 import { usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
+import { useMatch } from '../useMatch';
 
 // The Inspector: what the client and AGS exchange, for learning and debugging (docs/study-guide.md). Players never
 // need it, so the technical rows that used to crowd Account and Friends live here (UX-01, UX-16, UX-22, UX-29).
@@ -25,6 +28,7 @@ export function LogPanel() {
         <p className="status-line">What the client and AGS exchange: tokens, the backend check, presence, and every Lobby frame. Token fields are redacted.</p>
       </PixelCard>
       <Diagnostics />
+      <MatchServerCard />
       <PresenceSimulator />
       <LobbyFrames />
     </>
@@ -103,6 +107,44 @@ function Diagnostics() {
 }
 
 const ACTIVITIES: Activity[] = ['menu', 'queue', 'match'];
+
+function refereeText(referee: Referee, inDuel: boolean): string {
+  if (!inDuel) return 'no duel';
+  switch (referee.kind) {
+    case 'backend':
+      return 'local backend';
+    case 'server':
+      return `AMS server ${referee.baseUrl.replace('http://', '')}`;
+    case 'waiting':
+      return `AMS server ${referee.status ? referee.status.toLowerCase() : 'not requested yet'}`;
+    default:
+      return `AMS server failed (${referee.status})`;
+  }
+}
+
+// ADR 007: which referee Quick Match uses. Off is the local backend (rps-quick, rps-duel); on is rps-quick-ams,
+// whose rps-duel-ams sessions claim a dedicated server from the AMS fleet. Private Duels always use the backend.
+function MatchServerCard() {
+  const server = useMatchServer();
+  const { match, referee } = useMatch();
+  const inDuel = match.phase === 'in_session' || match.phase === 'resolved';
+  return (
+    <PixelCard titleId="match-server-title" title="Match server" level={3} data-match-server={server}>
+      <p className="status-line">
+        Off: Quick Match is refereed by the local backend. On: it queues in rps-quick-ams, and Session claims a dedicated server from the AMS fleet for
+        each duel. Takes effect on the next Quick Match.
+      </p>
+      <dl className="score">
+        <ScoreRow label="Current referee" value={refereeText(referee, inDuel)} />
+      </dl>
+      <div className="px-actions">
+        <PixelButton pressed={server === 'ams'} onClick={() => setMatchServer(server === 'ams' ? 'backend' : 'ams')}>
+          AMS dedicated server
+        </PixelButton>
+      </div>
+    </PixelCard>
+  );
+}
 
 function PresenceSimulator() {
   const { myActivity, connection } = useLobby();

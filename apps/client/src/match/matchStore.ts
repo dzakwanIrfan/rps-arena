@@ -27,11 +27,15 @@ import {
   type SessionView,
 } from '../ags/session';
 import { resolveDisplayNames } from '../ags/users';
+import { getMatchServer, matchPoolFor } from '../state/matchServer';
 import { IDLE, nextMatchState, type MatchEvent, type MatchState } from './matchMachine';
+import { refereeBase, refereeFor, type Referee } from './referee';
 
 export interface MatchStoreState {
   match: MatchState;
   duel: SessionView | null;
+  // Who decides the current duel: the local backend, or the AMS server Session claimed for it (ADR 007).
+  referee: Referee;
   party: SessionView | null;
   partyInvites: SessionView[];
   duelInvites: SessionView[];
@@ -46,6 +50,7 @@ export interface MatchStoreState {
 const INITIAL: MatchStoreState = {
   match: IDLE,
   duel: null,
+  referee: { kind: 'backend' },
   party: null,
   partyInvites: [],
   duelInvites: [],
@@ -78,6 +83,9 @@ function set(patch: Partial<MatchStoreState>): void {
   state = { ...state, ...patch };
   for (const listener of listeners) listener();
 }
+
+// The duel and its referee always change together, so the referee can never point at another session's server.
+const setDuel = (duel: SessionView | null): void => set({ duel, referee: refereeFor(duel) });
 
 const myUserId = (): string | null => {
   const auth = getAuthState();
@@ -141,7 +149,7 @@ async function enterDuel(sessionId: string): Promise<void> {
   let session = await getGameSession(sessionId);
   // AGS: with Auto Join the player is already JOINED; otherwise the session holds an INVITED seat to claim.
   if (!isActiveMember(session, me)) session = await joinGameSession(sessionId);
-  set({ duel: await withNames(session) });
+  setDuel(await withNames(session));
   dispatchMatch({ type: 'SESSION_JOINED', sessionId });
 }
 
@@ -151,12 +159,15 @@ async function adoptActiveDuel(): Promise<boolean> {
   for (const duel of (await myDuels('JOINED')).filter((s) => isActiveMember(s, me))) {
     // AGS keeps a player JOINED in a finished duel until they leave or it times out (found live: closing the tab after
     // a match made the next queue adopt the old duel). The referee knows which duels are over; leave those instead.
-    const status = await fetchMatchStatus(duel.id).catch(() => null);
-    if (status?.status === 'resolved') {
+    // An AMS duel whose server failed or already ended has nobody left to referee it, so it is left too.
+    const referee = refereeFor(duel);
+    const base = refereeBase(referee);
+    const status = base ? await fetchMatchStatus(duel.id, base).catch(() => null) : null;
+    if (status?.status === 'resolved' || referee.kind === 'failed') {
       await leaveGameSession(duel.id).catch(ignore404);
       continue;
     }
-    set({ duel: await withNames(duel) });
+    setDuel(await withNames(duel));
     dispatchMatch({ type: 'SESSION_JOINED', sessionId: duel.id });
     return true;
   }
@@ -170,12 +181,22 @@ function applyStatus(status: MatchStatusResponse): void {
 
 async function checkResult(sessionId: string): Promise<void> {
   try {
-    applyStatus(await fetchMatchStatus(sessionId));
+    // ADR 007: until Session reports the AMS server AVAILABLE, polling re-reads the session (fallback for the
+    // DS status notification); then it asks that server, not the local backend.
+    if (state.referee.kind === 'waiting') setDuel(await withNames(await getGameSession(sessionId)));
+    const referee = state.referee;
+    if (referee.kind === 'failed') {
+      pollFailed(`The match server could not start (${referee.status}). Leave the match and find a new one.`, 'ds_failed');
+      return;
+    }
+    const base = refereeBase(referee);
+    if (!base) return pollSucceeded();
+    applyStatus(await fetchMatchStatus(sessionId, base));
     pollSucceeded();
   } catch (err) {
     // 403 from the referee: AGS no longer lists this player in the session (kicked, timed out, or left elsewhere).
     if (err instanceof BackendError && err.status === 403) {
-      set({ duel: null });
+      setDuel(null);
       dispatchMatch({ type: 'LEFT_SESSION', notice: 'You are no longer in that game session.' });
       return;
     }
@@ -221,7 +242,7 @@ export async function refreshFromAgs(): Promise<void> {
     await resolveDisplayNames([...[party, ...partyInvites, ...duelInvites].flatMap((s) => s?.members.map((m) => m.userId) ?? [])]).catch(() => undefined);
     set({ party, partyInvites, duelInvites });
     if (state.match.phase === 'idle') await adoptActiveDuel();
-    else if (state.match.phase === 'in_session') set({ duel: await withNames(await getGameSession(state.match.sessionId)) });
+    else if (state.match.phase === 'in_session') setDuel(await withNames(await getGameSession(state.match.sessionId)));
   } catch (err) {
     set({ error: describeError(err, 'Loading parties and sessions') });
   }
@@ -229,14 +250,15 @@ export async function refreshFromAgs(): Promise<void> {
 
 // AGS: notifications only say "something changed"; re-reading AGS makes their order and duplicates irrelevant.
 // AGS: Session v2 topics seen live: OnPartyInvited, OnPartyMembersChanged. Matching on keywords also covers the game
-// session and matchmaking topics without listing each one.
+// session and matchmaking topics without listing each one. VERIFY: the DS status topic name (OnDSStatusChanged).
+const SESSION_TOPICS = /party|session|match|ticket|dsstatus/i;
 onNotification((topic) => {
   // Our own backend's signal: the referee resolved the match, so fetch the result now instead of at the next poll.
   if (topic === AGS_CONFIG.lobbyTopics.matchResolved) {
     void checkProgress();
     return;
   }
-  if (!/party|session|match|ticket/i.test(topic)) return;
+  if (!SESSION_TOPICS.test(topic)) return;
   void refreshFromAgs();
   void checkProgress();
 });
@@ -265,18 +287,22 @@ export const quickMatch = () =>
   run('Starting matchmaking', async () => {
     // Leave the finished duel first, otherwise AGS still lists this player in it and the next match could adopt it.
     if (state.match.phase === 'resolved') await leaveGameSession(state.match.sessionId).catch(ignore404);
-    const ticketId = await createTicket();
+    // ADR 007: the Match server setting (Log screen) picks the pool, and with it who referees the duel.
+    const pool = matchPoolFor(getMatchServer());
+    const ticketId = await createTicket(pool);
     dispatchMatch({ type: 'QUEUE_STARTED', ticketId, at: Date.now() });
-    track(TELEMETRY_EVENTS.queueStarted, { pool: AGS_CONFIG.matchmaking.pool });
+    track(TELEMETRY_EVENTS.queueStarted, { pool });
   });
 
 export const playMove = (move: Move) =>
   run('Sending your move', async () => {
     const current = state.match;
     if (current.phase !== 'in_session' || state.myMove) return;
+    const base = refereeBase(state.referee);
+    if (!base) throw new Error('the match server is not ready yet');
     const skin = equippedSkinFor(move);
     // The skin is only named here; the referee checks that it fits this move and that the player owns it (ADR 006).
-    const status = await submitMove(current.sessionId, skin ? { move, equippedSkin: skin } : { move });
+    const status = await submitMove(current.sessionId, skin ? { move, equippedSkin: skin } : { move }, base);
     set({ myMove: move });
     applyStatus(status);
   });
@@ -295,7 +321,7 @@ export const leaveDuel = () =>
     const current = state.match;
     if (current.phase === 'idle' || current.phase === 'queueing') return;
     await leaveGameSession(current.sessionId).catch(ignore404);
-    set({ duel: null });
+    setDuel(null);
     dispatchMatch({ type: 'LEFT_SESSION' });
   });
 
@@ -341,7 +367,7 @@ export const startPrivateDuel = () =>
     const opponents = state.party.members.filter((m) => m.userId !== me && isActiveStatus(m.status)).map((m) => m.userId);
     if (opponents.length !== 1) throw new Error('a Private Duel needs exactly one other player in your party');
     const duel = await createPrivateDuel(opponents);
-    set({ duel: await withNames(duel) });
+    setDuel(await withNames(duel));
     dispatchMatch({ type: 'SESSION_JOINED', sessionId: duel.id });
   });
 

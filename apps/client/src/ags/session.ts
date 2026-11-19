@@ -18,7 +18,11 @@ export interface SessionView {
   members: { userId: string; status: string; updatedAt: string }[];
   // AGS: seconds an invite stays open, from the session template (rps-party and rps-duel use 60).
   inviteTimeout: number;
+  // ADR 007: the dedicated server Session claimed for a DS game session (rps-duel-ams); null for parties and rps-duel.
+  ds: { status: string | null; host: string | null; port: number | null } | null;
 }
+
+const DUEL_TEMPLATES = new Set<string>([AGS_CONFIG.sessionTemplates.duel, AGS_CONFIG.sessionTemplates.duelAms]);
 
 // AGS: members stay in the list after they leave; only these statuses mean "in the session now". JOINED verified live;
 // VERIFY: CONNECTED, which a dedicated server would set.
@@ -29,12 +33,26 @@ export const isActiveStatus = (status: string): boolean => ACTIVE_STATUSES.has(s
 export const isActiveMember = (session: SessionView, userId: string): boolean =>
   session.members.some((m) => m.userId === userId && isActiveStatus(m.status));
 
+// AGS: DSInformation.StatusV2 is the current DS status (Status is kept for backward compatibility). The fleet's TCP
+// port is named "default" (scripts/ams-fleet.mjs); `port` is the fallback when no named ports are reported.
+function dsOf(s: GameSessionResponse | PartySessionResponse): SessionView['ds'] {
+  if (!('DSInformation' in s) || s.configuration.type !== 'DS') return null;
+  const info = s.DSInformation;
+  const server = info.Server ?? null;
+  return {
+    status: info.StatusV2 || info.Status || null,
+    host: server?.ip || null,
+    port: server?.ports?.default ?? server?.port ?? null,
+  };
+}
+
 const view = (s: GameSessionResponse | PartySessionResponse): SessionView => ({
   id: s.id,
   template: s.configuration.name,
   leaderId: s.leaderID,
   members: s.members.map((m) => ({ userId: m.id, status: m.status, updatedAt: m.updatedAt })),
   inviteTimeout: s.configuration.inviteTimeout,
+  ds: dsOf(s),
 });
 
 // When this player's invite to a session stops being valid, in epoch ms; null when they hold no open invite.
@@ -75,7 +93,7 @@ export const rejectGameSession = (sessionId: string) => GameSessionApi(sdk).dele
 
 export async function myDuels(status: 'JOINED' | 'INVITED'): Promise<SessionView[]> {
   const { data } = await GameSessionApi(sdk).getUsersMeGamesessions({ status });
-  return data.data.map(view).filter((s) => s.template === AGS_CONFIG.sessionTemplates.duel);
+  return data.data.map(view).filter((s) => DUEL_TEMPLATES.has(s.template));
 }
 
 export async function createPrivateDuel(inviteUserIds: string[]): Promise<SessionView> {

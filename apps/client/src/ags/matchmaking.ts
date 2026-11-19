@@ -7,10 +7,11 @@ export interface TicketStatus {
   sessionId: string | null;
 }
 
-// AGS: a ticket puts this player into the rps-quick pool; the pool's ruleset (rps-1v1) decides who is matched and its
-// session template (rps-duel) shapes the game session Matchmaking creates.
-export async function createTicket(): Promise<string> {
-  const { data } = await MatchTicketsApi(sdk).createMatchTicket({ matchPool: AGS_CONFIG.matchmaking.pool, attributes: {}, latencies: {} });
+// AGS: a ticket puts this player into a pool; the pool's ruleset (rps-1v1) decides who is matched and its session
+// template shapes the game session Matchmaking creates: rps-duel (local referee) for rps-quick, rps-duel-ams (an
+// AMS dedicated server, ADR 007) for rps-quick-ams.
+export async function createTicket(matchPool: string = AGS_CONFIG.matchmaking.pool): Promise<string> {
+  const { data } = await MatchTicketsApi(sdk).createMatchTicket({ matchPool, attributes: {}, latencies: {} });
   return data.matchTicketID;
 }
 

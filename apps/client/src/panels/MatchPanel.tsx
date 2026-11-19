@@ -45,16 +45,16 @@ export function MatchPanel() {
   const { connection } = useLobby();
   const store = useMatch();
   const me = auth.kind === 'signed-in' ? auth.session.userId : '';
-  const { match, duel, busy, myMove, opponentMoved } = store;
+  const { match, duel, busy, myMove, opponentMoved, referee } = store;
   const now = useNow(match.phase === 'queueing' ? 1_000 : null);
   const connected = connection.kind === 'connected';
   const opponent = opponentStatus(duel, me);
 
   return (
-    <div className="arena" data-match-phase={match.phase}>
+    <div className="arena" data-match-phase={match.phase} data-referee={referee.kind}>
       <PixelCard titleId="arena-title" title="Arena" icon={<ScreenIcon screen="arena" />} variant="raised" className="arena__card">
         <p className="arena__headline" data-role="match-status" role="status">
-          {headline(match, myMove, opponentMoved)}
+          {headline(match, myMove, opponentMoved, referee)}
         </p>
         {match.phase === 'queueing' ? (
           <p className="arena__timer">
@@ -62,7 +62,7 @@ export function MatchPanel() {
             {formatDuration((now - match.since) / 1000)}
           </p>
         ) : null}
-        <p className="status-line">{subline(match.phase)}</p>
+        <p className="status-line">{match.phase === 'in_session' && referee.kind === 'waiting' ? 'AMS is assigning a dedicated server to this duel; the moves open once it answers.' : subline(match.phase)}</p>
 
         {match.phase === 'idle' && match.notice ? <Notice live={false}>{match.notice}</Notice> : null}
         {store.error ? (
@@ -82,7 +82,7 @@ export function MatchPanel() {
           </dl>
         ) : null}
 
-        {match.phase === 'in_session' ? <MovePicker myMove={myMove} busy={busy} /> : null}
+        {match.phase === 'in_session' ? <MovePicker myMove={myMove} busy={busy || referee.kind === 'waiting' || referee.kind === 'failed'} /> : null}
         {match.phase === 'resolved' ? <VerdictCard me={me} result={match.result} /> : null}
 
         <ActionSlot connected={connected} />
