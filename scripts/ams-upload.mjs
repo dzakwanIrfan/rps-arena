@@ -45,7 +45,9 @@ run(async () => {
 
   const { res, accessToken } = await clientToken('AB_AMS_TOOLS_CLIENT_ID', 'AB_AMS_TOOLS_CLIENT_SECRET');
   if (!accessToken) throw new ScriptError(`rps-ams-tools token failed: ${errorSummary(res)}`);
-  const upload = spawnSync('ags', ['ams', 'upload', '--path', dir, '--executable', 'start.sh', '--image-name', image, '--target-arch', 'linux-x86_64'], {
+  // The archive goes to a presigned S3 URL valid for 900 s. The CLI's default 60 s request timeout needs about
+  // 6 Mbit/s for this ~45 MiB archive and failed on Wi-Fi (2026-11-19), so the whole URL lifetime is allowed.
+  const upload = spawnSync('ags', ['ams', 'upload', '--path', dir, '--executable', 'start.sh', '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'], {
     stdio: 'inherit',
     // SECURITY: a minimal environment; the child never sees the other secrets loadEnv() put in this process.
     env: { PATH: process.env.PATH, HOME: process.env.HOME, AGS_ACCESS_TOKEN: accessToken, AGS_BASE_URL: env('AB_BASE_URL') },
