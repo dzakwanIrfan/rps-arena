@@ -6,7 +6,7 @@
 //
 // SECURITY: authenticates as rps-ams-tools with a client_credentials token handed to `ags ams upload` through the
 // child's AGS_ACCESS_TOKEN only, so nothing is stored in the AGS CLI profile and no secret appears in argv or output.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -61,8 +61,14 @@ run(async () => {
   // maps the current user to root in a user namespace (no privileges needed), so the archive says 0/0 like a
   // build from a CI runner or a uid-1000 workstation. --keep-owner skips it.
   const upload = ['ags', 'ams', 'upload', '--path', dir, '--executable', entrypoint, '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'];
-  const [command, ...commandArgs] = process.argv.includes('--keep-owner') ? upload : ['unshare', '-r', ...upload];
-  console.log(`Archive owner ${process.argv.includes('--keep-owner') ? `kept (uid ${process.getuid?.()})` : '0:0 (unshare -r)'}`);
+  const keepOwner = process.argv.includes('--keep-owner');
+  // Ubuntu's kernel.apparmor_restrict_unprivileged_userns=1 refuses `unshare -r` in an ordinary terminal; stop
+  // before creating an image with the wrong owner instead of uploading one that cannot start.
+  if (!keepOwner && spawnSync('unshare', ['-r', 'true']).status !== 0) {
+    throw new ScriptError('unshare -r is not allowed in this shell (AppArmor restricts user namespaces), so the archive would keep uid ' + `${process.getuid?.()}. Run this command from the Claude Code session (prefix it with !), or pass --keep-owner to upload anyway.`);
+  }
+  const [command, ...commandArgs] = keepOwner ? upload : ['unshare', '-r', ...upload];
+  console.log(`Archive owner ${keepOwner ? `kept (uid ${process.getuid?.()})` : '0:0 (unshare -r)'}`);
   const started = Date.now();
   const child = spawn(command, commandArgs, {
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -76,8 +82,11 @@ run(async () => {
   const status = await new Promise((resolve) => child.on('close', (code) => resolve(code ?? 1)));
   const seconds = Math.round((Date.now() - started) / 1000);
   if (status !== 0) {
-    console.log(`\nThe attempt took ${seconds} s. Exit 4 is a network error: the single PUT did not finish; retry on a steadier connection.`);
-    console.log('The incomplete image stays in AMS; mark it for deletion (command above) before retrying.');
+    console.log(`\nThe attempt took ${seconds} s.`);
+    if (status === 4) {
+      console.log('Exit 4 is a network error: the single PUT did not finish; retry on a steadier connection.');
+      console.log('The incomplete image stays in AMS; mark it for deletion (command above) before retrying.');
+    }
     throw new ScriptError(`ags ams upload exited ${status}`);
   }
   console.log(`Upload took ${seconds} s.`);
