@@ -4,7 +4,7 @@
 //
 // dist/ams/<image>/
 //   start.sh             entrypoint AMS runs (LF, 755): exec ./node rps-ds.mjs "$@"
-//   node                 official Node v22.22.1 linux-x64, SHA256-pinned below
+//   node                 official Node v22.22.1 linux-x64, SHA256-pinned below, debug symbols stripped
 //   rps-ds.mjs           apps/server/src/ds/main.ts bundled by esbuild (no node_modules on the VM)
 //   ds-config.json       base URL, namespace, allowed browser origins (not secret)
 //   ds-credentials.json  rps-ds client ID and secret, mode 600. SECURITY: recorded exception to rule 1 (ADR 007)
@@ -86,6 +86,12 @@ run(async () => {
   const { node, license } = await nodeBinary();
   copyFileSync(node, join(out, 'node'));
   chmodSync(join(out, 'node'), 0o755);
+  // The archive is ~43 MiB with Node's debug symbols and the AGS CLI's S3 transfer gave up at about 60 s on a
+  // 0.7 MB/s link (2026-11-19). Stripping symbols (crash stacks keep function names) brings it to ~38 MiB; the
+  // stripped binary must still run before it is packaged.
+  execFileSync('strip', ['--strip-all', join(out, 'node')]);
+  const probe = execFileSync(join(out, 'node'), ['-e', 'process.stdout.write(process.version)'], { encoding: 'utf8' });
+  if (probe !== NODE_VERSION) throw new ScriptError(`stripped node reports ${probe}, expected ${NODE_VERSION}`);
   copyFileSync(license, join(out, 'LICENSE.node'));
 
   // AMS: the entrypoint; LF line endings and an executable bit, or the VM cannot start it.
@@ -97,7 +103,7 @@ run(async () => {
   writeFileSync(join(out, 'ds-credentials.json'), `${JSON.stringify({ clientId, clientSecret })}\n`, { mode: 0o600 });
   chmodSync(join(out, 'ds-credentials.json'), 0o600);
 
-  const manifest = { image, version, gitSha: sha, dirty, builtAt: new Date().toISOString(), node: NODE_VERSION, bundleSha256: sha256(join(out, 'rps-ds.mjs')) };
+  const manifest = { image, version, gitSha: sha, dirty, builtAt: new Date().toISOString(), node: NODE_VERSION, nodeStripped: true, bundleSha256: sha256(join(out, 'rps-ds.mjs')) };
   writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
   console.log(`\nPackaged ${image}`);
