@@ -8,7 +8,7 @@
 // with mode 600, deleted when this script ends, and every line either process prints is scrubbed of both secrets.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
@@ -70,7 +70,11 @@ run(async () => {
   });
   await simReady;
 
-  const ds = spawn(join(root, image, 'start.sh'), [`-dsid=${dsid}`, `-port=${port}`, '-watchdog_url=ws://localhost:5555/watchdog'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  // Started exactly as AMS starts it: the manifest's entrypoint and command line, from the package folder.
+  const manifest = JSON.parse(readFileSync(join(root, image, 'manifest.json'), 'utf8'));
+  const entry = manifest.entrypoint ?? 'start.sh';
+  const prefix = (manifest.commandPrefix ?? '').split(' ').filter(Boolean);
+  const ds = spawn(`./${entry}`, [...prefix, `-dsid=${dsid}`, `-port=${port}`, '-watchdog_url=ws://localhost:5555/watchdog'], { cwd: join(root, image), stdio: ['ignore', 'pipe', 'pipe'] });
   pipe(ds, '[ds]   ');
   const stop = () => ds.kill('SIGTERM');
   process.on('SIGINT', stop);

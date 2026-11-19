@@ -15,7 +15,7 @@ const arg = (name) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > -1 ? process.argv[i + 1] : undefined;
 };
-const REQUIRED = ['start.sh', 'node', 'rps-ds.mjs', 'ds-config.json', 'ds-credentials.json', 'manifest.json'];
+const REQUIRED = ['node', 'rps-ds.mjs', 'ds-config.json', 'ds-credentials.json', 'manifest.json'];
 
 run(async () => {
   loadEnv();
@@ -32,11 +32,13 @@ run(async () => {
   // The packaged credentials must be rps-ds (checked by ID only; the secret is never read into this output).
   const creds = JSON.parse(readFileSync(join(dir, 'ds-credentials.json'), 'utf8'));
   if (creds.clientId !== env('AB_DS_CLIENT_ID')) throw new ScriptError('ds-credentials.json is not the current rps-ds client; re-run pnpm ams:package');
-  if ((statSync(join(dir, 'start.sh')).mode & 0o111) === 0) throw new ScriptError('start.sh is not executable');
+  // Packages from before the loader entrypoint have no manifest.entrypoint and start with start.sh.
+  const entrypoint = manifest.entrypoint ?? 'start.sh';
+  if (!existsSync(join(dir, entrypoint)) || (statSync(join(dir, entrypoint)).mode & 0o111) === 0) throw new ScriptError(`${entrypoint} is missing or not executable`);
 
   console.log(`Image       ${image}`);
   console.log(`Folder      dist/ams/${image}`);
-  console.log(`Entrypoint  start.sh (linux-x86_64), git ${manifest.gitSha}, built ${manifest.builtAt}`);
+  console.log(`Entrypoint  ${entrypoint} (linux-x86_64), git ${manifest.gitSha}, built ${manifest.builtAt}`);
   console.log(`Namespace   ${env('AB_NAMESPACE')} (AMS derives it from the rps-ams-tools token)`);
   if (!process.argv.includes('--confirm')) {
     console.log('\nPlan only. Upload with: pnpm ams:upload --confirm');
@@ -49,7 +51,7 @@ run(async () => {
   // S3 transfer still failed after about 60 s on a 0.7 MB/s link (2026-11-19, twice); hence the stripped Node in
   // ams-package and the timing printed below.
   const started = Date.now();
-  const upload = spawnSync('ags', ['ams', 'upload', '--path', dir, '--executable', 'start.sh', '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'], {
+  const upload = spawnSync('ags', ['ams', 'upload', '--path', dir, '--executable', entrypoint, '--image-name', image, '--target-arch', 'linux-x86_64', '--timeout', '900'], {
     stdio: 'inherit',
     // SECURITY: a minimal environment; the child never sees the other secrets loadEnv() put in this process.
     env: { PATH: process.env.PATH, HOME: process.env.HOME, AGS_ACCESS_TOKEN: accessToken, AGS_BASE_URL: env('AB_BASE_URL') },

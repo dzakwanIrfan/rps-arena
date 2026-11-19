@@ -15,7 +15,7 @@
 // port. Buffer 1 is the floor that makes claims succeed; buffer 0 with min 0 means every claim fails.
 // Timeouts are left to AMS defaults on create; their unit is read back from the created fleet before tuning (VERIFY).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
 import { env, loadEnv, ROOT, run, ScriptError } from './lib/ags.mjs';
@@ -84,6 +84,11 @@ run(async () => {
   if (!image) throw new ScriptError(`image ${imageName} is ${namesakes.map((i) => i.status).join(', ')}; wait until an upload completes`);
   for (const stale of namesakes.filter((i) => i !== image)) console.log(`Note: incomplete image ${stale.id} has the same name; mark it for deletion.`);
 
+  // The command line comes from the package that was uploaded: the loader entrypoint needs Node and the bundle
+  // named before AMS's arguments; an older start.sh package needs none.
+  const manifestPath = join(root, imageName, 'manifest.json');
+  const commandPrefix = existsSync(manifestPath) ? (JSON.parse(readFileSync(manifestPath, 'utf8')).commandPrefix ?? '') : '';
+  const commandLine = `${commandPrefix ? `${commandPrefix} ` : ''}-dsid=\${dsid} -port=\${default_port} -watchdog_url=\${watchdog_url}`;
   const name = imageName.replace(/\./g, '-');
   const existing = list(fleets).find((f) => f.name === name);
   // Two active fleets answering one claim key would split matches between versions, and this account has one VM.
@@ -101,7 +106,7 @@ run(async () => {
     imageDeploymentProfile: {
       imageId: image.id,
       // AMS substitutes these placeholders; apps/server/src/ds/args.ts reads them.
-      commandLine: '-dsid=${dsid} -port=${default_port} -watchdog_url=${watchdog_url}',
+      commandLine,
       // TCP: the browser speaks HTTP to the dedicated server.
       portConfigurations: [{ name: 'default', protocol: 'TCP' }],
     },

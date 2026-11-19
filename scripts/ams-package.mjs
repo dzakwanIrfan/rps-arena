@@ -3,7 +3,8 @@
 // Usage: apps/server/node_modules/.bin/tsx scripts/ams-package.mjs   (pnpm ams:package)
 //
 // dist/ams/<image>/
-//   start.sh             entrypoint AMS runs (LF, 755): Node through the bundled loader, with diagnostics
+//   start.sh             the same launch as a shell script, for local runs (pnpm ams:local) and diagnostics
+//   (entrypoint)         lib/ld-linux-x86-64.so.2: AMS starts the bundled loader directly, see ENTRYPOINT below
 //   lib/                 Node's loader and shared libraries (glibc, libstdc++, libgcc_s), copied from this machine
 //   node                 official Node v22.22.1 linux-x64, SHA256-pinned below, debug symbols stripped
 //   rps-ds.mjs           apps/server/src/ds/main.ts bundled by esbuild (no node_modules on the VM)
@@ -24,6 +25,14 @@ import { env, loadEnv, ROOT, run, ScriptError } from './lib/ags.mjs';
 
 // esbuild is a devDependency of apps/server (the package being bundled), so it is resolved from there.
 const { build } = createRequire(join(ROOT, 'apps', 'server', 'package.json'))('esbuild');
+
+// AMS entrypoint (2026-11-19): with start.sh as the entrypoint, fleet servers died 3 ms after start without
+// printing a line, i.e. the script itself never ran on the VM. The bundled loader is a self-contained ELF binary,
+// the kind `ags ams upload` asks for, so AMS starts it directly and nothing on the VM is needed: no /bin/sh, no
+// system loader, no system libraries. The fleet command line then names Node and the bundle before AMS's own
+// arguments. Both are recorded in manifest.json, so ams:upload and ams:fleet always match the package.
+const ENTRYPOINT = 'lib/ld-linux-x86-64.so.2';
+const COMMAND_PREFIX = '--library-path ./lib ./node rps-ds.mjs';
 
 const NODE_VERSION = 'v22.22.1';
 const NODE_TARBALL = `node-${NODE_VERSION}-linux-x64.tar.xz`;
@@ -142,12 +151,23 @@ run(async () => {
   writeFileSync(join(out, 'ds-credentials.json'), `${JSON.stringify({ clientId, clientSecret })}\n`, { mode: 0o600 });
   chmodSync(join(out, 'ds-credentials.json'), 0o600);
 
-  const manifest = { image, version, gitSha: sha, dirty, builtAt: new Date().toISOString(), node: NODE_VERSION, nodeStripped: true, bundleSha256: sha256(join(out, 'rps-ds.mjs')) };
+  const manifest = {
+    image,
+    version,
+    gitSha: sha,
+    dirty,
+    builtAt: new Date().toISOString(),
+    node: NODE_VERSION,
+    nodeStripped: true,
+    entrypoint: ENTRYPOINT,
+    commandPrefix: COMMAND_PREFIX,
+    bundleSha256: sha256(join(out, 'rps-ds.mjs')),
+  };
   writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
   console.log(`\nPackaged ${image}`);
   console.log(`  folder      dist/ams/${image}`);
-  console.log('  entrypoint  start.sh  (linux-x86_64)');
+  console.log(`  entrypoint  ${ENTRYPOINT}  (linux-x86_64), command line: ${COMMAND_PREFIX} -dsid=… -port=… -watchdog_url=…`);
   console.log(`  bundle      rps-ds.mjs sha256 ${manifest.bundleSha256.slice(0, 16)}…`);
   console.log(`  allowed     ${origin}`);
   console.log('  credentials ds-credentials.json (rps-ds, mode 600, not printed)');
