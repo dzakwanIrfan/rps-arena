@@ -88,7 +88,9 @@ run(async () => {
   // named before AMS's arguments; an older start.sh package needs none.
   const manifestPath = join(root, imageName, 'manifest.json');
   const commandPrefix = existsSync(manifestPath) ? (JSON.parse(readFileSync(manifestPath, 'utf8')).commandPrefix ?? '') : '';
-  const commandLine = `${commandPrefix ? `${commandPrefix} ` : ''}-dsid=\${dsid} -port=\${default_port} -watchdog_url=\${watchdog_url}`;
+  // AMS: ${log_file} is the file the watchdog collects as the DS log artifact (the Byte Wars fleets pass it the
+  // same way); stdout alone did not show up in our artifacts.
+  const commandLine = `${commandPrefix ? `${commandPrefix} ` : ''}-dsid=\${dsid} -port=\${default_port} -log=\${log_file} -watchdog_url=\${watchdog_url}`;
   const name = imageName.replace(/\./g, '-');
   const existing = list(fleets).find((f) => f.name === name);
   // Two active fleets answering one claim key would split matches between versions, and this account has one VM.

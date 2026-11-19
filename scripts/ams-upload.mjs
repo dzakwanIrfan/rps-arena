@@ -27,12 +27,16 @@ run(async () => {
   if (!image || !folders.includes(image)) throw new ScriptError(`no package ${image ?? ''} in dist/ams`);
   const dir = join(root, image);
 
-  for (const file of REQUIRED) if (!existsSync(join(dir, file))) throw new ScriptError(`${image}/${file} is missing: re-run pnpm ams:package`);
+  if (!existsSync(join(dir, 'manifest.json'))) throw new ScriptError(`${image}/manifest.json is missing`);
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
-  if (manifest.dirty) throw new ScriptError(`${image} was built from a dirty working tree; commit, then pnpm ams:package again`);
-  // The packaged credentials must be rps-ds (checked by ID only; the secret is never read into this output).
-  const creds = JSON.parse(readFileSync(join(dir, 'ds-credentials.json'), 'utf8'));
-  if (creds.clientId !== env('AB_DS_CLIENT_ID')) throw new ScriptError('ds-credentials.json is not the current rps-ds client; re-run pnpm ams:package');
+  if (manifest.dirty) throw new ScriptError(`${image} was built from a dirty working tree; commit, then package again`);
+  // A diagnostics probe (pnpm ams:probe) carries no bundle and no credentials.
+  if (manifest.kind !== 'probe') {
+    for (const file of REQUIRED) if (!existsSync(join(dir, file))) throw new ScriptError(`${image}/${file} is missing: re-run pnpm ams:package`);
+    // The packaged credentials must be rps-ds (checked by ID only; the secret is never read into this output).
+    const creds = JSON.parse(readFileSync(join(dir, 'ds-credentials.json'), 'utf8'));
+    if (creds.clientId !== env('AB_DS_CLIENT_ID')) throw new ScriptError('ds-credentials.json is not the current rps-ds client; re-run pnpm ams:package');
+  }
   // Packages from before the loader entrypoint have no manifest.entrypoint and start with start.sh.
   const entrypoint = manifest.entrypoint ?? 'start.sh';
   if (!existsSync(join(dir, entrypoint)) || (statSync(join(dir, entrypoint)).mode & 0o111) === 0) throw new ScriptError(`${entrypoint} is missing or not executable`);
