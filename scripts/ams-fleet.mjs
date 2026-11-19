@@ -67,7 +67,8 @@ run(async () => {
   if (images.code !== 0) throw new ScriptError(`ags ams images list failed: ${JSON.stringify(images.data ?? images.stderr).slice(0, 300)}`);
   const image = list(images).find((i) => i.name === imageName);
   if (!image) throw new ScriptError(`image ${imageName} is not in AMS yet: run pnpm ams:upload --confirm`);
-  if (String(image.status).toUpperCase() !== 'READY') throw new ScriptError(`image ${imageName} is ${image.status}; wait until it is READY`);
+  // AMS reports a finished upload as "complete" (seen 2026-11-19); "uploading" means it never finished.
+  if (!['COMPLETE', 'READY'].includes(String(image.status).toUpperCase())) throw new ScriptError(`image ${imageName} is ${image.status}; wait until it is complete`);
 
   const body = {
     name,
