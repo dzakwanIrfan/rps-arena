@@ -11,19 +11,28 @@
   display: none !important;
 }
 
-/* ---- Title screen ---- */
+/* ---- Title screen ----
+   An 8-bit title card: the hero (logo, what the game is, its three moves) centred like a cartridge title, then one
+   full-width primary action and the two alternatives under an "or". Centred vertically when the viewport allows. */
 .title {
   display: grid;
-  justify-items: center;
+  place-items: center;
   min-height: 100dvh;
   padding: 24px 16px 48px;
 }
 
 .title__card {
   display: grid;
-  gap: 16px;
-  width: min(100%, 520px);
+  gap: 20px;
+  width: min(100%, 480px);
   align-content: start;
+}
+
+.title__hero {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
 }
 
 .title__logo {
@@ -31,27 +40,90 @@
 }
 
 .title__tagline,
-.title__hint {
+.title__hint,
+.title__footnote {
   margin: 0;
 }
 
+.title__moves {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+
+.title__signin {
+  display: grid;
+  gap: 12px;
+}
+
+.title__status {
+  margin: 0;
+  text-align: center;
+}
+
+/* Every sign-in button spans the card, so the three read as equals in width and the primary stands out by colour and
+   size alone. */
+.title__signin .px-btn {
+  width: 100%;
+}
+
 .title__hint {
+  text-align: center;
+}
+
+/* The guest button and its caption are one unit: 6 px apart, against 12 px between the options. */
+.title__guest {
+  display: grid;
+  gap: 16px;
+}
+
+.title__hint,
+.title__footnote {
   font-size: 0.875rem;
   color: var(--ink-muted);
 }
 
-.title__actions {
-  display: grid;
-  gap: 16px;
-  justify-items: start;
-  padding-bottom: 6px;
+.title__footnote {
+  text-align: center;
+}
+
+.title__or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.title__or::before,
+.title__or::after {
+  content: '';
+  flex: 1;
+  border-top: 2px solid var(--line);
+}
+
+/* Pixel fonts stay at 1 rem (section 3), so on the narrowest phones the room comes from padding and a 1x platform
+   icon: "Sign in with AccelByte" needs 256 px and the card leaves 264 px at 320 px wide. */
+@media (max-width: 399px) {
+  .title__card {
+    padding-inline: 12px;
+  }
+
+  .title__signin .px-btn {
+    padding-inline: 12px;
+  }
+
+  .title__signin .px-btn__icon svg {
+    width: 16px;
+    height: 16px;
+  }
 }
 
 .title__dev {
-  display: grid;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 16px;
+  padding-top: 8px;
   border-top: 2px solid var(--line);
 }
 
@@ -59,6 +131,20 @@
   margin: 0;
   font-family: var(--font-ui);
   font-size: 1rem;
+}
+
+summary.title__dev-title {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.title__dev-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 8px;
 }
 
 /* ---- Skip link: a button, because a hash link would change the screen ---- */

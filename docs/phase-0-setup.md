@@ -69,9 +69,8 @@ Di panel Claude Code (VS Code):
 
 1. Terima dialog **workspace trust** saat pertama membuka folder; allow rule proyek baru aktif setelah itu.
 2. `/plugin marketplace add AccelByte/ai-plugins`, lalu `/plugin install accelbyte-ai-plugins@accelbyte` (skill `ags` dan `ags-extend`, plus MCP AGS API dan Extend SDK).
-3. Cek `/context` (CLAUDE.md termuat), `/skills` (`accelbyte-study-case` muncul), dan `/permissions` (deny rule `.env` aktif).
+3. Cek `/context` (CLAUDE.md termuat) dan `/permissions` (deny rule `.env` aktif).
 4. Pakai mode **Manual** agar setiap edit tampil sebagai diff untuk kamu review; gunakan `/plan` di awal setiap fase.
-5. Mulai dengan `/accelbyte-study-case phase-0`.
 
 ## E. Definition of done Phase 0
 

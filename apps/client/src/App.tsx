@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { DISCORD_LINK_PATH, relayDiscordCallback } from './ags/account';
+import { DISCORD_REDIRECT_PATH, relayDiscordCallback } from './ags/discord';
 import { completeLogin } from './ags/auth';
 import { AppShell } from './shell/AppShell';
 import { TitleScreen } from './shell/TitleScreen';
 import { useAuth } from './useAuth';
 
 export function App({ initialPath }: { initialPath: string }) {
-  if (initialPath === DISCORD_LINK_PATH) return <DiscordLinkRelay />;
+  if (initialPath === DISCORD_REDIRECT_PATH) return <DiscordLinkRelay />;
   return <GameApp initialPath={initialPath} />;
 }
 
@@ -29,8 +29,8 @@ function GameApp({ initialPath }: { initialPath: string }) {
   return auth.kind === 'signed-in' ? <AppShell /> : <TitleScreen auth={auth} />;
 }
 
-// ADR 008: the Discord popup lands here. It passes the code to the Account screen that opened it and closes; it never
-// signs in or talks to AGS itself.
+// ADR 008: the Discord popup lands here. It passes the code to the RPS Arena tab that opened it (title screen for
+// sign-in, Account screen for linking) and closes; it never signs in or talks to AGS itself.
 function DiscordLinkRelay() {
   const [search] = useState(() => window.location.search);
   const [orphan, setOrphan] = useState(false);
@@ -40,9 +40,9 @@ function DiscordLinkRelay() {
   return (
     <main className="title">
       <div className="title__card px-card px-frame px-card--raised">
-        <h1 className="title__dev-title">Discord link</h1>
+        <h1 className="title__dev-title">Discord</h1>
         <p className="status-line" role="status">
-          {orphan ? 'This window lost the RPS Arena tab that opened it. Close it and choose Link Discord on the Account screen again.' : 'Returning to RPS Arena…'}
+          {orphan ? 'This window lost the RPS Arena tab that opened it. Close it and choose Discord in RPS Arena again.' : 'Returning to RPS Arena…'}
         </p>
       </div>
     </main>

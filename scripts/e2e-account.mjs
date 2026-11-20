@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Phase 10 (ADR 008) end-to-end check in Chrome: headless guest accounts, game vs publisher user ID, sign-ins.
-// Usage: node scripts/e2e-account.mjs [--flow guest|upgrade-manual]
+// Usage: node scripts/e2e-account.mjs [--flow guest|upgrade-manual|discord-manual]
 //   guest           (default, headless) a fresh guest (Device ID) is a headless account with its own game user ID and
 //                   a separate publisher user ID; it is not offered an Unlink for its only sign-in; signing in again
 //                   with the same device ID opens the same game user. Test user 3 reads as a full account.
 //   upgrade-manual  a visible window signs in a fresh guest; YOU type an email you own, the emailed code, a player
 //                   name, a password, and a date of birth on the Account screen. The script only waits for "Account type:
 //                   Full" and then checks that the game user ID did not change.
+//   discord-manual  a visible window; YOU click "Sign in with Discord" and approve in the Discord popup. The script
+//                   waits for the sign-in and checks that the account lists Discord as a linked sign-in. A Discord
+//                   account linked earlier opens that account; a new one starts a headless player (ADR 008).
 // Needs `pnpm dev` and the Device ID login method active in the game namespace; without it the script exits 2
 // (BLOCKED), like e2e-ams. Nothing secret is printed.
 import { randomUUID } from 'node:crypto';
@@ -18,7 +21,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const FLOWS = ['guest', 'upgrade-manual'];
+const FLOWS = ['guest', 'upgrade-manual', 'discord-manual'];
 const DEVICE_ID_KEY = 'rps:device-id'; // apps/client/src/ags/deviceId.ts
 
 // Missing Admin Portal setup: the result would be meaningless, so it is reported as BLOCKED, not FAIL.
@@ -119,13 +122,36 @@ async function upgradeFlow({ report }) {
   }
 }
 
+async function discordFlow({ report }) {
+  const { page, close } = await launchChrome({ port: 9353, headless: false });
+  try {
+    await page.goto(APP);
+    await page.waitFor(textIncludes('Sign in with AccelByte'), { label: 'title screen' });
+    if (!(await page.evaluate(textIncludes('Sign in with Discord')))) throw new Blocked('VITE_DISCORD_CLIENT_ID is empty, so the title screen has no Discord sign-in');
+    // SECURITY: the script never sees the Discord credentials or the code; it only reads the screen afterwards.
+    console.log('[ACTION] In the Chrome window: click "Sign in with Discord" and approve in the Discord popup (5 minutes).');
+    await page.waitFor(`${textIncludes('Signed in as')} || !!document.querySelector('.title .error')`, { label: 'Discord sign-in', timeoutMs: 300_000 });
+    const error = await page.evaluate(`document.querySelector('.title .error')?.textContent ?? ''`);
+    if (error) return report('Discord sign-in', false, error);
+    await page.waitFor(accountReady, { label: 'account loaded', timeoutMs: 30_000 });
+    const rows = await page.evaluate(rowsExpr);
+    report('Discord sign-in opens a game user', Boolean(rows['User ID']), `${rows['Account type']}, game user ${rows['User ID']}`);
+    report('the account lists Discord as a sign-in', String(rows['Linked sign-ins']).includes('Discord'), rows['Linked sign-ins']);
+    await signOut(page);
+    const problems = problemsOf(page);
+    report('no console errors, exceptions, or failed loads', problems.length === 0, problems.join(' | '));
+  } finally {
+    await close();
+  }
+}
+
 run(async () => {
   loadEnv();
   const flow = arg('flow', 'guest');
   if (!FLOWS.includes(flow)) throw new ScriptError(`--flow must be one of ${FLOWS.join(', ')}`);
   const checks = reporter();
   try {
-    await (flow === 'guest' ? guestFlow(checks) : upgradeFlow(checks));
+    await (flow === 'guest' ? guestFlow(checks) : flow === 'upgrade-manual' ? upgradeFlow(checks) : discordFlow(checks));
   } catch (err) {
     if (!(err instanceof Blocked)) throw err;
     console.log(`[BLOCKED] ${err.message}`);

@@ -2,7 +2,6 @@
 
 Proyek belajar satu malam milik junior developer AccelByte: game suit (gunting–batu–kertas) 1v1 berbasis web untuk memahami AGS end-to-end. **Pemahaman lebih penting daripada kecepatan.**
 
-- Alur kerja per fase, Mentor Mode, dan checklist: skill `accelbyte-study-case` (panggil `/accelbyte-study-case`).
 - Status fase: `docs/progress.md`. Konteks environment pribadi (tanpa secret): `CLAUDE.local.md`.
 
 ## Arsitektur: tiga zona kepercayaan
@@ -37,7 +36,7 @@ apps/server/src/services/  match.ts, progression.ts, economy.ts
 packages/shared/src/       ags-config.ts (kode stat, template, pool, SKU), types.ts, telemetry-events.ts
 scripts/                   check-env, ags-smoke, ags-call, scan-secrets (tidak pernah mencetak secret)
 docs/                      progress.md, journal.md (milik user), adr/
-.claude/                   settings.json, hooks/guard-secrets.mjs, skills/accelbyte-study-case/
+.claude/                   settings.json, hooks/guard-secrets.mjs, rules/
 ```
 
 ## Perintah
@@ -84,12 +83,13 @@ Untuk `ags-call.mjs`, method selain GET hanya dry-run sampai ditambah `--confirm
 ## Konvensi kerja
 
 - Jawab dalam Bahasa Indonesia. Identifier, nama file, dan komentar kode dalam English.
-- Implement atau fix fitur: tanpa Mentor Mode. Kerjakan sampai selesai dengan best practices tanpa berhenti per langkah, lalu laporkan sekali di akhir (keputusan user 2026-11-20). Aturan keamanan, konfigurasi Admin Portal oleh user, dan `scan:secrets` tetap berlaku. Mentor Mode skill `accelbyte-study-case` hanya dipakai bila user memintanya secara eksplisit.
+- Tanpa Mentor Mode (keputusan user 2026-11-20). Implement atau fix fitur: kerjakan sampai selesai dengan best practices tanpa berhenti per langkah, lalu laporkan sekali di akhir. Aturan keamanan, konfigurasi Admin Portal oleh user, dan `scan:secrets` tetap berlaku.
+- Saat menjelaskan konsep: jelaskan langsung dan lengkap. Jangan menutup dengan pertanyaan cek pemahaman, kuis, teach-back, atau "coba jawab sendiri" (keputusan user 2026-11-20).
 - Konfigurasi Admin Portal dikerjakan user. Kamu memberi checklist yang spesifik lalu memverifikasi secara read-only.
 - Untuk mencari di kode, pakai tool Grep bawaan atau `git grep`, bukan `grep -r .` (hook memblokirnya karena ikut membaca `.env`).
 - Commit kecil per checkpoint, misalnya `feat(phase-3): quick match via matchmaking v2`.
 - Keputusan arsitektur dicatat di `docs/adr/NNN-judul.md` mengikuti `docs/adr/000-template.md`.
-- `docs/journal.md` milik user. Kamu boleh mengajukan pertanyaan refleksi, tetapi tidak menulis refleksinya.
+- `docs/journal.md` milik user. Kamu tidak menulis refleksinya.
 
 ## UI & Frontend Guardrails
 - Setiap kali membuat, mengedit, atau merombak komponen UI, styling CSS, layout, atau microcopy, WAJIB aktifkan dan ikuti aturan dari skill `anti-slop` secara otomatis tanpa perlu diminta ulang di prompt.

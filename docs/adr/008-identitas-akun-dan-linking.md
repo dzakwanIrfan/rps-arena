@@ -36,8 +36,11 @@ Kondisi environment ini:
    - Link langsung dari akun penuh (`POST .../users/me/platforms/device`, ticket = device ID guest) ditolak `409 10173` karena device itu milik guest. Device ID baru bisa di-link (204), dan link biasa boleh diulang setelah unlink.
    - `.../platforms/device/force` hanya memindahkan link sign-in, tidak memindahkan stat, wallet, atau skin guest. Endpoint ini juga menolak akun yang pernah me-link device lain. Karena itu tidak dipakai.
    - Pengganti: guest menyimpan progresnya dengan **upgrade** (keputusan 3), sesuai saran docs Device ID. Pertanyaan ke AccelByte Support bila fitur ini dibutuhkan lagi: apakah `device` didukung one-time code di Shared Cloud.
-5. **Discord di-link, bukan dipakai login.**
-   - Karena web login IdP tidak ada di Shared Cloud, game menjalankan OAuth Discord sendiri di **popup** (`/link/discord`), lalu meneruskan authorization code ke `POST .../users/me/platforms/discord` (`ticket`, `redirectUri`). AGS yang menukar code itu dengan secret Discord yang disimpan di Admin Portal. Secret tidak pernah ada di repo, `.env`, atau browser.
+5. **Discord: link dan login.** Shared Cloud tidak menyediakan halaman login IAM lewat identity provider, jadi game menjalankan OAuth Discord sendiri di **popup** (`ags/discord.ts`, redirect `/link/discord`). AGS yang menukar authorization code dengan secret Discord yang disimpan di Admin Portal. Secret tidak pernah ada di repo, `.env`, atau browser.
+   - **Link** (akun penuh, layar Account): code diteruskan ke `POST .../users/me/platforms/discord` (`ticket`, `redirectUri`).
+   - **Login** (layar judul, ralat 2026-11-20): code diteruskan ke platform token grant `POST /iam/v3/oauth/platforms/discord/token` (`platform_token`, `createHeadless=true`), yang sama dengan guest. Discord yang sudah ter-link membuka akun itu. Discord baru membuat akun headless (keputusan user: opsi A), yang bisa di-upgrade seperti guest dan dijaga `canUnlink()`.
+   - Grant ini tidak menerima `redirect_uri`. AGS memakai redirect di login method Discord, jadi login dan link memakai path yang sama.
+   - Menutup jendela Discord atau menolak di Discord dianggap batal (`DiscordCancelled`), bukan error.
    - Popup dipilih karena token hanya ada di memori: redirect satu halaman penuh akan menghapus session.
    - Relay memakai `postMessage` ke origin sendiri. Pembuka memeriksa `origin`, `source`, dan `state`.
    - Halaman authorize Discord mengirim `Cross-Origin-Opener-Policy: unsafe-none` (dicek 2026-11-20), jadi `window.opener` tetap ada.

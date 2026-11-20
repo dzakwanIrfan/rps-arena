@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { env, loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
-import { APP, clickSignOut, openScreen, rowsExpr, textIncludes, unexpectedProblems } from './lib/e2e.mjs';
+import { APP, clickSignOut, openDevSignIn, openScreen, rowsExpr, textIncludes, unexpectedProblems } from './lib/e2e.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -61,6 +61,7 @@ run(async () => {
       }
     } else {
       const { username, password } = credentials();
+      await openDevSignIn(page);
       await page.type('#dev-username', username);
       await page.type('#dev-password', password);
       await page.click('button', 'Sign in (dev only)');

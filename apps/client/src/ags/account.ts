@@ -1,8 +1,8 @@
 import { ConfigApi, InputValidationsApi, OAuth20ExtensionApi, UsersApi, UsersV4Api } from '@accelbyte/sdk-iam';
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { readDeviceId } from './deviceId';
+import { authorizeWithDiscord } from './discord';
 import { httpStatusOf } from './errors';
-import { randomToken } from './pkce';
 import { sdk } from './sdk';
 
 // Account identity and linking (ADR 008). Every call here runs with the player's own token on /users/me endpoints, so
@@ -234,74 +234,9 @@ export async function unlinkPlatform(platformId: string): Promise<void> {
 
 // --- Link Discord -------------------------------------------------------------------------------------------------
 
-const discordClientId: string = import.meta.env.VITE_DISCORD_CLIENT_ID ?? '';
-export const discordLinkAvailable = discordClientId !== '';
-
-// The popup's landing path. Its full URL is registered in the Discord app and in the AGS Discord login method; all
-// three must match exactly.
-export const DISCORD_LINK_PATH = '/link/discord';
-const discordRedirectUri = (): string => new URL(DISCORD_LINK_PATH, import.meta.env.VITE_AB_REDIRECT_URI).toString();
-const RELAY_MESSAGE = 'rps:discord-link';
-
-interface RelayMessage {
-  type: typeof RELAY_MESSAGE;
-  code: string | null;
-  state: string | null;
-  error: string | null;
-}
-
-// AGS: web login through an identity provider is not offered on Shared Cloud, so the game runs the Discord OAuth step
-// itself and hands AGS the authorization code; AGS exchanges it with the Discord secret it holds (never the browser).
-// A popup keeps this page, and the tokens that live only in its memory, alive during the Discord sign-in. Discord's
-// authorize page sends `Cross-Origin-Opener-Policy: unsafe-none` (checked 2026-11-20), so the popup keeps its opener.
+// AGS: links the Discord account behind a fresh authorization code to this user. AGS exchanges the code with the
+// Discord secret it holds (never the browser), using the same redirect URI the popup used.
 export async function linkDiscord(): Promise<void> {
-  if (!discordLinkAvailable) throw new Error('Discord linking is not configured for this build');
-  const state = randomToken(16);
-  const redirectUri = discordRedirectUri();
-  const url = new URL('https://discord.com/oauth2/authorize');
-  url.search = new URLSearchParams({ client_id: discordClientId, response_type: 'code', scope: 'identify', redirect_uri: redirectUri, state }).toString();
-  const popup = window.open(url, 'rps-discord-link', 'popup,width=520,height=760');
-  if (!popup) throw new Error('the browser blocked the Discord window. Allow pop-ups for this site and try again');
-  const code = await waitForDiscordCode(popup, state);
+  const { code, redirectUri } = await authorizeWithDiscord();
   await UsersApi(sdk).postUserMePlatform_ByPlatformId_v3(discordPlatform, { ticket: code, redirectUri });
-}
-
-function waitForDiscordCode(popup: Window, expectedState: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const finish = (outcome: () => void) => {
-      window.removeEventListener('message', onMessage);
-      clearInterval(closedCheck);
-      outcome();
-    };
-    const onMessage = (event: MessageEvent<unknown>) => {
-      // SECURITY: accept only our own relay page, in the popup we opened, answering the state we generated (CSRF).
-      if (event.origin !== window.location.origin || event.source !== popup) return;
-      const data = event.data as Partial<RelayMessage> | null;
-      if (!data || data.type !== RELAY_MESSAGE) return;
-      if (data.error) return finish(() => reject(new Error(`Discord returned "${data.error}"`)));
-      if (!data.code || data.state !== expectedState) return finish(() => reject(new Error('the Discord answer does not match this request; try again')));
-      const { code } = data;
-      finish(() => resolve(code));
-    };
-    window.addEventListener('message', onMessage);
-    const closedCheck = setInterval(() => {
-      if (popup.closed) finish(() => reject(new Error('the Discord window closed before the link finished')));
-    }, 500);
-  });
-}
-
-// Runs inside the popup at /link/discord: hand the result to the page that opened it, then close. StrictMode runs the
-// effect twice in dev; the second run must not post an empty answer, so it only reports whether an opener exists.
-let relayed = false;
-export function relayDiscordCallback(search: string): boolean {
-  if (relayed) return Boolean(window.opener);
-  relayed = true;
-  const query = new URLSearchParams(search);
-  const message: RelayMessage = { type: RELAY_MESSAGE, code: query.get('code'), state: query.get('state'), error: query.get('error') };
-  // SECURITY: the single-use code leaves the address bar at once, and the message goes to our own origin only.
-  window.history.replaceState(null, '', DISCORD_LINK_PATH);
-  if (!window.opener) return false;
-  (window.opener as Window).postMessage(message, window.location.origin);
-  window.close();
-  return true;
 }

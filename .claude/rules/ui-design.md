@@ -164,12 +164,16 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 
 ## 6. Layout dan navigasi
 
-- **Layar judul** dipakai untuk signed-out, signing-in, `/callback`, dan error auth. Isinya:
-  - logo besar dan tombol utama "Sign in with AccelByte" dengan keterangan "Uses your AccelByte account.";
-  - tombol secondary "Play as guest" (login Device ID, akun headless; ADR 008) dengan keterangan bahwa progres guest hanya ada di browser ini;
-  - form "Test account (dev only)" khusus build dev;
-  - satu baris "Reloading the page signs you out.";
-  - baris status "Signed out" / "Signing in…" / pesan error.
+- **Layar judul** dipakai untuk signed-out, signing-in, `/callback`, dan error auth. Kartu 480 px di tengah layar. Isinya:
+  - prinsipnya sesedikit mungkin teks: label tombol sudah menjelaskan dirinya, layar Account menjelaskan sisanya;
+  - hero rata tengah: logo besar, tagline satu baris "One round. One rival. The server referees.", dan tiga sprite move (rock, paper, scissors) statis sebagai isi game itu sendiri;
+  - baris status hanya terlihat saat proses ("Signing in…" / "Finish signing in in the Discord window.") atau sebagai `Notice` error; "Signed out" tetap ada untuk pembaca layar dan E2E (`.sr-only`);
+  - tombol utama lebar penuh "Sign in with AccelByte";
+  - pemisah "or", lalu dua alternatif secondary lebar penuh dengan ikon platform: "Sign in with Discord" (hanya bila `VITE_DISCORD_CLIENT_ID` terisi; ADR 008) dan "Play as guest" dengan keterangan "Guest progress stays in this browser." yang menempel 6 px di bawah tombolnya (`aria-describedby`);
+  - tombol yang diklik berganti label selama prosesnya ("Opening AccelByte…", "Waiting for Discord…", "Starting as guest…"); jendela Discord yang ditutup kembali ke "Signed out" tanpa error;
+  - catatan kecil "Reloading signs you out." di akhir bagian sign-in, 12 px di bawahnya;
+  - form "Test account (dev only)" khusus build dev, terlipat di `<details>`; skrip E2E membukanya lewat `openDevSignIn()`.
+  - Di bawah 400 px padding kartu dan tombol 12 px serta ikon platform 1x, karena font pixel tetap 1 rem.
 - **Setelah login:**
   - status bar sticky, tinggi maksimal 56 px di bawah 600 px;
   - navigasi;

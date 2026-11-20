@@ -2,7 +2,6 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import {
   canUnlink,
   checkUpgradeInput,
-  discordLinkAvailable,
   linkDiscord,
   loadUpgradeRules,
   requestUpgradeCode,
@@ -21,6 +20,7 @@ import { PixelButton } from '../components/ui/PixelButton';
 import { PixelCard } from '../components/ui/PixelCard';
 import { RowList } from '../components/ui/RowList';
 import { reloadIdentity, useIdentity } from '../state/identity';
+import { DiscordCancelled, discordAvailable } from '../ags/discord';
 import { PlatformIcon } from '../components/pixel-art/icons';
 import { platformName, signInDetails, upgradeProblem } from './account';
 
@@ -227,7 +227,8 @@ function SignInsCard({ account }: { account: AccountIdentity }) {
       setFeedback({ tone: 'status', text: done });
       await reloadIdentity();
     } catch (err) {
-      setFeedback({ tone: 'error', text: describe(err) });
+      // Closing the Discord window is the player's choice, not a failure.
+      setFeedback(err instanceof DiscordCancelled ? null : { tone: 'error', text: describe(err) });
     } finally {
       setBusy(null);
     }
@@ -267,7 +268,7 @@ function SignInsCard({ account }: { account: AccountIdentity }) {
             : 'This guest account signs in with this browser’s device ID only, so it cannot be unlinked: nothing could sign in to the account again.'}
       </p>
       <RowList title="Linked" empty="Nothing linked yet." rows={rows} />
-      {account.kind === 'full' && discordLinkAvailable && !hasDiscord ? (
+      {account.kind === 'full' && discordAvailable && !hasDiscord ? (
         <div className="px-actions">
           <PixelButton
             disabled={busy !== null}

@@ -21,9 +21,16 @@ export function reporter() {
 }
 
 /** Signs test user N in through the dev-only form and returns the userId shown in the Account panel. */
+/** The title screen folds the dev-only test account form into a <details>; open it before typing. */
+export async function openDevSignIn(page) {
+  await page.waitFor(textIncludes('Sign in with AccelByte'), { label: 'app loaded' });
+  await page.evaluate(`document.querySelector('details.title__dev')?.setAttribute('open', '')`);
+  await page.waitFor(textIncludes('Sign in (dev only)'), { label: 'dev sign-in form' });
+}
+
 export async function signInDev(page, n) {
   await page.goto(APP);
-  await page.waitFor(textIncludes('Sign in (dev only)'), { label: 'app loaded' });
+  await openDevSignIn(page);
   await page.type('#dev-username', env(`AB_TEST_USER_${n}_USERNAME`));
   await page.type('#dev-password', env(`AB_TEST_USER_${n}_PASSWORD`));
   await page.click('button', 'Sign in (dev only)');

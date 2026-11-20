@@ -3,6 +3,7 @@ import { IamOAuthClient, IamUserAuthorizationClient, IamUserClient } from '@acce
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { refreshAtMs } from '@rps-arena/shared/token-timing';
 import { getOrCreateDeviceId } from './deviceId';
+import { authorizeWithDiscord, DiscordCancelled } from './discord';
 import { describeError, httpStatusOf, oauthErrorDescription } from './errors';
 import { readClaims } from './jwt';
 import { buildAuthorizeUrl, challengeFor, parseCallback, randomToken, savePkce, takePkce } from './pkce';
@@ -149,37 +150,57 @@ export async function devPasswordLogin(username: string, password: string): Prom
   }
 }
 
-// AGS: guest sign-in (ADR 008). The Device ID platform grant signs in to the headless account linked to this
-// browser's device ID, and IAM creates that account on first use (createHeadless). It runs against the game namespace
-// with the public client (Basic `clientId:`, no secret), which the SDK helper sends for us.
+// AGS: the platform token grant (ADR 008), shared by guest and Discord sign-in. It signs in to the account linked to
+// the platform identity and, with createHeadless, creates a headless account the first time. It runs against the
+// game namespace with the public client (Basic `clientId:`, no secret), which the SDK helper sends for us.
+async function platformGrant(platformId: string, form: { device_id?: string; platform_token?: string }): Promise<void> {
+  const { clientId } = sdk.assembly().coreConfig;
+  const result = await IamOAuthClient.exchangeTokenOauthByPlatformId(
+    platformId,
+    clientId,
+    { ...form, client_id: clientId, createHeadless: true },
+    sdk.assembly().axiosInstance.defaults,
+  );
+  if (result.error) throw result.error;
+  const tokens = result.response?.data as { access_token?: unknown; refresh_token?: unknown } | undefined;
+  if (typeof tokens?.access_token !== 'string') throw new Error('IAM returned no access token');
+  applyTokens(tokens.access_token, typeof tokens.refresh_token === 'string' ? tokens.refresh_token : null);
+  await loadAccount();
+}
+
+function describePlatformError(err: unknown, method: string): string {
+  // AGS: OAuth endpoints answer { error, error_description }. "platform client not found" (HTTP 400, seen live
+  // 2026-11-20) means the login method is not active in this namespace.
+  if (httpStatusOf(err) === 400 && /platform client not found/i.test(oauthErrorDescription(err))) {
+    return `${method} sign-in is not enabled for this game yet. Sign in with AccelByte instead.`;
+  }
+  return describeError(err, `${method} sign-in`);
+}
+
+// Guest: the headless account linked to this browser's device ID.
 export async function guestLogin(): Promise<void> {
   setState({ kind: 'signing-in' });
   try {
-    const { clientId } = sdk.assembly().coreConfig;
-    const deviceId = getOrCreateDeviceId(localStorage);
-    const result = await IamOAuthClient.exchangeTokenOauthByPlatformId(
-      AGS_CONFIG.identity.devicePlatform,
-      clientId,
-      { device_id: deviceId, client_id: clientId, createHeadless: true },
-      sdk.assembly().axiosInstance.defaults,
-    );
-    if (result.error) throw result.error;
-    const tokens = result.response?.data as { access_token?: unknown; refresh_token?: unknown } | undefined;
-    if (typeof tokens?.access_token !== 'string') throw new Error('IAM returned no access token');
-    applyTokens(tokens.access_token, typeof tokens.refresh_token === 'string' ? tokens.refresh_token : null);
-    await loadAccount();
+    await platformGrant(AGS_CONFIG.identity.devicePlatform, { device_id: getOrCreateDeviceId(localStorage) });
   } catch (err) {
-    endSession({ kind: 'error', message: describeGuestError(err) });
+    endSession({ kind: 'error', message: describePlatformError(err, 'Guest') });
   }
 }
 
-function describeGuestError(err: unknown): string {
-  // AGS: OAuth endpoints answer { error, error_description }. "platform client not found" (HTTP 400, seen live
-  // 2026-11-20) means the Device ID login method is not active in this namespace.
-  if (httpStatusOf(err) === 400 && /platform client not found/i.test(oauthErrorDescription(err))) {
-    return 'Guest sign-in is not enabled for this game yet. Sign in with AccelByte instead.';
+// Discord: the account this Discord identity is linked to (for example a full account that linked it on the Account
+// screen), or a new headless account the first time (decision 2026-11-20: option A). The popup opens before the first
+// await, so call this straight from a click.
+export async function discordLogin(): Promise<void> {
+  const authorization = authorizeWithDiscord();
+  setState({ kind: 'signing-in' });
+  try {
+    const { code } = await authorization;
+    // AGS: the grant takes no redirect URI; AGS uses the one in the Discord login method, which the popup used too.
+    await platformGrant(AGS_CONFIG.identity.discordPlatform, { platform_token: code });
+  } catch (err) {
+    if (err instanceof DiscordCancelled) return endSession({ kind: 'signed-out' });
+    endSession({ kind: 'error', message: describePlatformError(err, 'Discord') });
   }
-  return describeError(err, 'Guest sign-in');
 }
 
 // Re-reads the user after an upgrade or a link, so the display name and account type on screen stay current.
