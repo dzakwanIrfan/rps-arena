@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { defineSprite, spriteToPaths, validateSprite } from './sprite';
 import { ALL_SPRITES } from './sprites';
-import { buildWordmark, LOGO_BAR, LOGO_MARK, LOGO_TITLE } from './wordmark';
+import { buildWordmark, LOGO_BAR, LOGO_EMBLEM, LOGO_TITLE } from './wordmark';
 
 describe('validateSprite', () => {
-  it.each([...ALL_SPRITES, LOGO_TITLE, LOGO_BAR, LOGO_MARK].map((s) => [s.name, s] as const))('%s is a clean rectangle', (_name, sprite) => {
+  it.each([...ALL_SPRITES, LOGO_TITLE, LOGO_BAR, LOGO_EMBLEM].map((s) => [s.name, s] as const))('%s is a clean rectangle', (_name, sprite) => {
     expect(validateSprite(sprite)).toEqual([]);
   });
 

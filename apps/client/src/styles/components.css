@@ -332,6 +332,20 @@
   vertical-align: middle;
 }
 
+/* A linked sign-in (ADR 008): the platform name, then who the account is there and since when. */
+.signin {
+  display: inline-grid;
+  gap: 2px;
+  vertical-align: middle;
+  min-width: 0;
+}
+
+.signin__details {
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
 .px-rows .row-actions {
   display: flex;
   flex-wrap: wrap;

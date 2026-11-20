@@ -40,6 +40,10 @@ export const AGS_CONFIG = {
   // AGS: Cloud Save keys. history = player record set_by SERVER; settings = player record set_by CLIENT;
   // integrity = admin record the player can never read.
   records: { history: 'rps-history', settings: 'rps-settings', integrity: 'rps-integrity' },
+  // AGS: IAM platform IDs as registered under Admin Portal → Auth & Account Linking (ADR 008). `device` is the Device ID
+  // login that creates a headless (guest) account; `discord` is linked to an existing account, never used to sign in.
+  // upgradeCodeContext is the verification-code context IAM expects when a headless account becomes a full one.
+  identity: { devicePlatform: 'device', discordPlatform: 'discord', upgradeCodeContext: 'upgradeHeadlessAccount' },
   // AGS: freeform Lobby notification topic the backend sends when it resolves a match (no Admin Portal setup needed).
   lobbyTopics: { matchResolved: 'rps_match_resolved' },
 } as const;

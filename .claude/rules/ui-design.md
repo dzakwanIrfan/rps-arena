@@ -155,6 +155,10 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
   | Piala | rank |
   | Batang sinyal | koneksi Lobby |
   | Amplop | undangan |
+  | Monitor (`PLATFORM_DEVICE`, `px-platform-device`, stone) | sign-in Device ID: perangkat tempat guest tersimpan |
+  | Gelembung chat (`PLATFORM_CHAT`, `px-platform-discord`, sage seperti Friends) | sign-in Discord: aplikasi chat. Gambar orisinal; logo merek pihak ketiga tidak digambar ulang atau diwarnai ulang |
+  | Kartu ID (cadangan) | sign-in platform lain yang belum punya gambar |
+  | Emblem "RPS" (`LOGO_EMBLEM`, `px-emblem`: terracotta, shade terracotta, huruf paper) | identitas game di tempat sempit: status bar ponsel dan tab browser. Favicon dibuat saat startup dari sprite yang sama (`pixel-art/favicon.ts`), dengan warna yang dibaca dari kelas `.px-emblem` |
 
 - **Persetujuan:** logo dan ikon baru disetujui user lewat galeri dev `#__ui` sebelum dipakai di app (R-23).
 
@@ -162,6 +166,7 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 
 - **Layar judul** dipakai untuk signed-out, signing-in, `/callback`, dan error auth. Isinya:
   - logo besar dan tombol utama "Sign in with AccelByte" dengan keterangan "Uses your AccelByte account.";
+  - tombol secondary "Play as guest" (login Device ID, akun headless; ADR 008) dengan keterangan bahwa progres guest hanya ada di browser ini;
   - form "Test account (dev only)" khusus build dev;
   - satu baris "Reloading the page signs you out.";
   - baris status "Signed out" / "Signing in…" / pesan error.
@@ -174,7 +179,7 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
   - Fokus berpindah ke judul layar setelah navigasi.
 - **Layar tidak di-unmount.** Semua layar tetap ter-mount, dan yang tidak aktif diberi `hidden`. Alasannya: state form, scroll log, efek pemuatan, dan pembacaan E2E bergantung pada hal itu.
 - **Status bar** berisi:
-  - `h1` berisi logo dengan teks tersembunyi "RPS Arena";
+  - `h1` berisi emblem persegi (`LOGO_EMBLEM`, selalu tampil) dan wordmark `LOGO_BAR` (disembunyikan di bawah 600 px), dengan teks tersembunyi "RPS Arena";
   - badge Lobby, badge Match (disembunyikan di layar Arena), badge Undangan (hanya bila ada), badge Wallet;
   - chip pemain dengan teks "Signed in as …";
   - tombol "Log" khusus di bawah 960 px.
@@ -224,9 +229,10 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 ## 9. Batas arsitektur
 
 - **Akses data:** komponen tidak memanggil SDK. Data diambil lewat modul `src/ags/` dan store (`state/player.ts`, `match/matchStore.ts`, `ags/lobby.ts`, `ags/auth.ts`).
-- **`src/ags/`** tetap utuh. Dua tambahan aditif yang disetujui:
+- **`src/ags/`** tetap utuh. Tambahan aditif yang disetujui:
   - `createdAt` dan `inviteTimeout` di `SessionView`;
-  - `achievementDefinitions()` di `progression.ts`.
+  - `achievementDefinitions()` di `progression.ts`;
+  - ADR 008: modul baru `account.ts` (identitas, aturan upgrade dari config IAM, pra-validasi, upgrade, `canUnlink`, unlink, Discord) dan `deviceId.ts`; katalog error upgrade `upgradeProblem` di `panels/account.ts`; `guestLogin()` dan `refreshAccount()` di `auth.ts`, serta `agsErrorCode()` dan `oauthErrorDescription()` di `errors.ts`. Store-nya `state/identity.ts`.
 
   Fungsi, signature, dan pemanggilan SDK yang sudah ada tidak berubah, kecuali perubahan skin per move yang dicatat di ADR 006:
   - `commerce.ts`: `skinOffers()` (katalog `/skins`), `equippedSkinFor(move)`, dan `rememberLoadout()` menggantikan `equippedSkin` dan `rememberEquippedSkin`;
@@ -246,7 +252,8 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - `.verdict` dengan teks "You win" / "You lose" / "Draw";
   - `.presence` yang tetap memuat kata "queue" dan "menu";
   - `.segmented button` dan `.log li`;
-  - `#friend-id`, `#dev-username`, `#dev-password`.
+  - `#friend-id`, `#dev-username`, `#dev-password`;
+  - ADR 008 (`scripts/e2e-account.mjs`): tombol "Play as guest", "Unlink" (tidak ada untuk sign-in terakhir akun headless); baris sign-in `[data-platform]` berisi ikon platform, nama, dan `.signin__details` (nama akun, ID platform kecuali device, "This browser"/"Another browser", tanggal link); label `.score-row` "Account type" (`Headless (guest)` / `Full`), "Linked sign-ins", "Game user ID", "Game namespace", "Publisher user ID", "Publisher namespace"; `[data-platform]` di baris sign-in; judul kartu "Keep this account"; teks "Guest sign-in is not enabled".
 - **Sudah berubah di UI v2** (skripnya ikut diperbarui):
   - "Dark theme: off/on" menjadi "Dark theme" + `aria-pressed`, di layar Account;
   - baris "Status" diganti headline `[data-role="match-status"]`;

@@ -26,6 +26,7 @@ describe('AGS_CONFIG', () => {
         'skin-scissors-crab': 'scissors',
       },
       records: { history: 'rps-history', settings: 'rps-settings', integrity: 'rps-integrity' },
+      identity: { devicePlatform: 'device', discordPlatform: 'discord', upgradeCodeContext: 'upgradeHeadlessAccount' },
       lobbyTopics: { matchResolved: 'rps_match_resolved' },
     });
   });

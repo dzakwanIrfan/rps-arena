@@ -84,7 +84,7 @@ Untuk `ags-call.mjs`, method selain GET hanya dry-run sampai ditambah `--confirm
 ## Konvensi kerja
 
 - Jawab dalam Bahasa Indonesia. Identifier, nama file, dan komentar kode dalam English.
-- Kerjakan per fase sesuai skill `accelbyte-study-case`. Berhenti di setiap checkpoint dan tunggu user menulis "lanjut".
+- Implement atau fix fitur: tanpa Mentor Mode. Kerjakan sampai selesai dengan best practices tanpa berhenti per langkah, lalu laporkan sekali di akhir (keputusan user 2026-11-20). Aturan keamanan, konfigurasi Admin Portal oleh user, dan `scan:secrets` tetap berlaku. Mentor Mode skill `accelbyte-study-case` hanya dipakai bila user memintanya secara eksplisit.
 - Konfigurasi Admin Portal dikerjakan user. Kamu memberi checklist yang spesifik lalu memverifikasi secara read-only.
 - Untuk mencari di kode, pakai tool Grep bawaan atau `git grep`, bukan `grep -r .` (hook memblokirnya karena ikut membaca `.env`).
 - Commit kecil per checkpoint, misalnya `feat(phase-3): quick match via matchmaking v2`.

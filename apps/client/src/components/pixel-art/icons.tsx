@@ -15,6 +15,8 @@ import {
   ICON_PROGRESS,
   ICON_STORE,
   PAPER,
+  PLATFORM_CHAT,
+  PLATFORM_DEVICE,
   ROCK,
   SCISSORS,
   SIGNAL_CONNECTING,
@@ -22,7 +24,7 @@ import {
   SIGNAL_ONLINE,
   TROPHY,
 } from './sprites';
-import { LOGO_BAR, LOGO_MARK, LOGO_TITLE } from './wordmark';
+import { LOGO_BAR, LOGO_EMBLEM, LOGO_TITLE } from './wordmark';
 
 type Scale = PixelSpriteProps['scale'];
 
@@ -65,9 +67,25 @@ export function ConnectionIcon({ kind, scale = 2 }: { kind: Connection['kind']; 
   return <PixelSprite sprite={SIGNAL_CONNECTING} scale={scale} className="px-signal-connecting" />;
 }
 
-const LOGOS = { title: LOGO_TITLE, bar: LOGO_BAR, mark: LOGO_MARK } as const;
+// A linked sign-in (ADR 008), drawn by what it is: a device, a chat app. Platforms without a drawing get the account
+// card. Always next to the platform name, so it is decorative.
+const PLATFORM_ICONS: Record<string, { sprite: Sprite; className: string }> = {
+  device: { sprite: PLATFORM_DEVICE, className: 'px-platform-device' },
+  discord: { sprite: PLATFORM_CHAT, className: 'px-platform-discord' },
+};
+
+export function PlatformIcon({ platformId, scale = 2 }: { platformId: string; scale?: Scale }) {
+  const icon = PLATFORM_ICONS[platformId] ?? { sprite: ICON_ACCOUNT, className: 'px-icon-account' };
+  return <PixelSprite sprite={icon.sprite} scale={scale} className={icon.className} />;
+}
+
+const LOGOS = {
+  title: { sprite: LOGO_TITLE, className: 'px-logo' },
+  bar: { sprite: LOGO_BAR, className: 'px-logo' },
+  emblem: { sprite: LOGO_EMBLEM, className: 'px-emblem' },
+} as const;
 
 // Decorative drawing; the surrounding heading carries the name "RPS Arena" as text.
 export function Logo({ variant, scale = 2 }: { variant: keyof typeof LOGOS; scale?: Scale }) {
-  return <PixelSprite sprite={LOGOS[variant]} scale={scale} className="px-logo" />;
+  return <PixelSprite sprite={LOGOS[variant].sprite} scale={scale} className={LOGOS[variant].className} />;
 }

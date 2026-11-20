@@ -1,7 +1,7 @@
 import { MOVES } from '@rps-arena/shared/types';
 import { SKIN_SKUS, skinMove } from '@rps-arena/shared/skins';
 import { PixelCard } from '../components/ui/PixelCard';
-import { CoinIcon, ConnectionIcon, InviteIcon, Logo, MoveIcon, ScreenIcon, TrophyIcon } from '../components/pixel-art/icons';
+import { CoinIcon, ConnectionIcon, InviteIcon, Logo, MoveIcon, PlatformIcon, ScreenIcon, TrophyIcon } from '../components/pixel-art/icons';
 import { SCREENS } from '../shell/screens';
 
 // Dev gallery section: every sprite at every scale it ships at, plus the palette-swap states, for design review.
@@ -19,8 +19,12 @@ export function SpriteSheet() {
             <figcaption>Status bar, 2x</figcaption>
           </figure>
           <figure>
-            <Logo variant="mark" scale={2} />
-            <figcaption>Phone mark, 2x</figcaption>
+            <div className="sheet__row">
+              <Logo variant="emblem" scale={1} />
+              <Logo variant="emblem" scale={2} />
+              <Logo variant="emblem" scale={4} />
+            </div>
+            <figcaption>Emblem: browser tab 1x, status bar 2x, 4x</figcaption>
           </figure>
         </div>
       </PixelCard>
@@ -87,6 +91,26 @@ export function SpriteSheet() {
             <figure key={kind}>
               <ConnectionIcon kind={kind} />
               <figcaption>Lobby {kind}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </PixelCard>
+
+      <PixelCard titleId="g-platforms" title="Sign-in platforms (ADR 008)">
+        <div className="sheet">
+          {(
+            [
+              ['device', 'Device ID (guest)'],
+              ['discord', 'Discord'],
+              ['steam', 'Any other platform'],
+            ] as const
+          ).map(([id, label]) => (
+            <figure key={id}>
+              <div className="sheet__row">
+                <PlatformIcon platformId={id} scale={2} />
+                <PlatformIcon platformId={id} scale={3} />
+              </div>
+              <figcaption>{label}</figcaption>
             </figure>
           ))}
         </div>

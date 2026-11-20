@@ -11,12 +11,14 @@ import { PixelCard } from '../components/ui/PixelCard';
 import { ScoreRow } from '../components/ui/ScoreRow';
 import { formatDuration, useNow } from '../lib/time';
 import type { Referee } from '../match/referee';
+import { reloadIdentity, useIdentity } from '../state/identity';
 import { setMatchServer, useMatchServer } from '../state/matchServer';
 import type { Load } from '../state/load';
 import { usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
+import { accountTypeText } from './account';
 
 // The Inspector: what the client and AGS exchange, for learning and debugging (docs/study-guide.md). Players never
 // need it, so the technical rows that used to crowd Account and Friends live here (UX-01, UX-16, UX-22, UX-29).
@@ -28,6 +30,7 @@ export function LogPanel() {
         <p className="status-line">What the client and AGS exchange: tokens, the backend check, presence, and every Lobby frame. Token fields are redacted.</p>
       </PixelCard>
       <Diagnostics />
+      <IdentityCard />
       <MatchServerCard />
       <PresenceSimulator />
       <LobbyFrames />
@@ -102,6 +105,33 @@ function Diagnostics() {
           Ask the backend who I am
         </PixelButton>
       </div>
+    </PixelCard>
+  );
+}
+
+// ADR 008: the two user IDs one AccelByte account has. Developer detail, so it lives here and not on Account (§8).
+function IdentityCard() {
+  const identity = useIdentity();
+  const value = identity.kind === 'ready' ? identity.value : null;
+  const placeholder = identity.kind === 'error' ? 'not loaded' : 'loading…';
+  return (
+    <PixelCard titleId="identity-title" title="Identity" level={3}>
+      <p className="status-line">
+        The game user ID is the token&apos;s sub: the backend keys stats, wallet, and Cloud Save by it. The publisher user ID sits above it and is shared by
+        every game this account plays.
+      </p>
+      <dl className="score">
+        <ScoreRow label="Game user ID" value={value ? value.gameUserId : placeholder} />
+        <ScoreRow label="Game namespace" value={value ? value.gameNamespace : placeholder} />
+        <ScoreRow label="Publisher user ID" value={value ? (value.publisher?.userId ?? 'none') : placeholder} />
+        <ScoreRow label="Publisher namespace" value={value ? (value.publisher?.namespace ?? 'none') : placeholder} />
+        <ScoreRow label="Account type" value={accountTypeText(identity)} />
+      </dl>
+      {identity.kind === 'error' ? (
+        <Notice tone="error" live={false} action={<PixelButton onClick={() => void reloadIdentity()}>Load again</PixelButton>}>
+          {identity.message}
+        </Notice>
+      ) : null}
     </PixelCard>
   );
 }

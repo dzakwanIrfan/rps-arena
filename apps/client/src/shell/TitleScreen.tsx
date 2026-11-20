@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { devPasswordLogin, startLogin, type AuthState } from '../ags/auth';
+import { devPasswordLogin, guestLogin, startLogin, type AuthState } from '../ags/auth';
 import { Logo } from '../components/pixel-art/icons';
 import { Field } from '../components/ui/Field';
 import { PixelButton } from '../components/ui/PixelButton';
@@ -36,6 +36,11 @@ export function TitleScreen({ auth }: { auth: Exclude<AuthState, { kind: 'signed
           </PixelButton>
           {/* UX-03: this path takes the person's own AccelByte account; test accounts use the form below. */}
           <p className="title__hint">Uses your AccelByte account. Reloading the page signs you out, because tokens stay in memory only.</p>
+          {/* ADR 008: Device ID sign-in creates a headless account tied to this browser. */}
+          <PixelButton disabled={signingIn} onClick={() => void guestLogin()}>
+            Play as guest
+          </PixelButton>
+          <p className="title__hint">No account needed. Guest progress lives in this browser only; keep it by upgrading it to a full account on the Account screen.</p>
         </div>
         {import.meta.env.DEV ? <DevSignIn disabled={signingIn} /> : null}
       </div>
@@ -59,7 +64,7 @@ function DevSignIn({ disabled }: { disabled: boolean }) {
       <h2 id="dev-title" className="title__dev-title">
         Test account (dev only)
       </h2>
-      <p className="title__hint">The namespace test accounts sign in here. Production builds keep only the button above.</p>
+      <p className="title__hint">The namespace test accounts sign in here. Production builds keep only the buttons above.</p>
       <Field id="dev-username" label="Email or username">
         <input autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
       </Field>

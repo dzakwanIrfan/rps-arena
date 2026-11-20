@@ -48,6 +48,15 @@ run(async () => {
   if (!redirect) add('VITE_AB_REDIRECT_URI', 'ERROR', 'bukan URL valid');
   else add('VITE_AB_REDIRECT_URI', 'OK', `${redirect.origin}${redirect.pathname} (harus sama persis dengan IAM client)`);
 
+  // 3b. Discord app for account linking (ADR 008, optional). The client ID is public; the Discord client secret belongs
+  // only in the AGS Discord login method, so a DISCORD_*SECRET key in .env is an error.
+  const discordId = v('VITE_DISCORD_CLIENT_ID');
+  if (!discordId) add('VITE_DISCORD_CLIENT_ID', 'WARN', 'kosong: tombol Link Discord disembunyikan');
+  else if (!/^\d{17,20}$/.test(discordId)) add('VITE_DISCORD_CLIENT_ID', 'ERROR', 'bukan application ID Discord (17-20 digit)');
+  else add('VITE_DISCORD_CLIENT_ID', 'OK', `Discord app ${mask(discordId)}`);
+  const discordSecrets = Object.keys(process.env).filter((k) => /DISCORD/i.test(k) && /SECRET/i.test(k));
+  if (discordSecrets.length) add('DISCORD secret', 'ERROR', `${discordSecrets.join(', ')}: secret Discord hanya diisi di Admin Portal, hapus dari .env`);
+
   // 4. Confidential client rps-backend (secret: never printed)
   const backendId = v('AB_BACKEND_CLIENT_ID');
   if (!backendId) add('AB_BACKEND_CLIENT_ID', 'ERROR', 'kosong');

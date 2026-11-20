@@ -97,11 +97,8 @@
 .statusbar__brand {
   display: flex;
   align-items: center;
+  gap: 8px;
   margin: 0;
-}
-
-.statusbar__logo-mark {
-  display: none;
 }
 
 .statusbar__group {
@@ -235,10 +232,6 @@
 
   .statusbar__logo-bar {
     display: none;
-  }
-
-  .statusbar__logo-mark {
-    display: block;
   }
 
   .statusbar__narrow-hide {

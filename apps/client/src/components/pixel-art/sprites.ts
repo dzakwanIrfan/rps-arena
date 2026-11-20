@@ -336,6 +336,46 @@ export const ENVELOPE = defineSprite('envelope', [
   '................',
 ]);
 
+// Sign-in platforms on the Account screen (ADR 008). Original drawings, not platform logos: brand marks may not be
+// redrawn or recoloured, and every sprite here keeps to the material palette.
+export const PLATFORM_DEVICE = defineSprite('platform-device', [
+  '................',
+  '.oooooooooooooo.',
+  '.osssssssssssso.',
+  '.oshhffffffffso.',
+  '.oshfffffffffso.',
+  '.osffffffffffso.',
+  '.osffffffffffso.',
+  '.osffffffffffso.',
+  '.osssssssssssso.',
+  '.oooooooooooooo.',
+  '......osso......',
+  '......osso......',
+  '...oooooooooo...',
+  '...osssssssso...',
+  '...oooooooooo...',
+  '................',
+]);
+
+export const PLATFORM_CHAT = defineSprite('platform-chat', [
+  '................',
+  '................',
+  '..oooooooooooo..',
+  '.offffffffffffo.',
+  '.offffffffffffo.',
+  '.offffffffffffo.',
+  '.ofhhffhhffhhfo.',
+  '.ofhhffhhffhhfo.',
+  '.offffffffffffo.',
+  '.osssssssssssso.',
+  '..oosooooooooo..',
+  '...oso..........',
+  '...oo...........',
+  '................',
+  '................',
+  '................',
+]);
+
 export const ALL_SPRITES = [
   ROCK,
   PAPER,
@@ -355,4 +395,6 @@ export const ALL_SPRITES = [
   SIGNAL_CONNECTING,
   SIGNAL_OFFLINE,
   ENVELOPE,
+  PLATFORM_DEVICE,
+  PLATFORM_CHAT,
 ];

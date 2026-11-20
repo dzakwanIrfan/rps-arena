@@ -14,6 +14,7 @@ const STEPS = [
   ['store, purchase, equip', 'e2e-store.mjs', { tsx: true }],
   ['opponent sees the skin after the referee decides', 'e2e-skins.mjs', { tsx: true }],
   ['cheat attempts', 'cheat-tests.mjs'],
+  ['guest account, publisher vs game user ID, sign-ins', 'e2e-account.mjs'], // BLOCKED until Device ID login is active
 ];
 
 // Scripts that import names from packages/shared/src/ags-config.ts run through tsx, like `pnpm ags:setup`.

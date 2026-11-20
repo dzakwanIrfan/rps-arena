@@ -42,11 +42,9 @@ export function StatusBar({ screen }: { screen: ScreenId }) {
   return (
     <header className="statusbar">
       <h1 className="statusbar__brand">
+        <Logo variant="emblem" />
         <span className="statusbar__logo-bar">
           <Logo variant="bar" />
-        </span>
-        <span className="statusbar__logo-mark">
-          <Logo variant="mark" />
         </span>
         <span className="sr-only">RPS Arena</span>
       </h1>

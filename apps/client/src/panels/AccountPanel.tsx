@@ -6,12 +6,16 @@ import { PixelCard } from '../components/ui/PixelCard';
 import { ScoreRow } from '../components/ui/ScoreRow';
 import { SignOutButton } from '../shell/SignOutButton';
 import { ThemeToggle } from '../shell/ThemeToggle';
+import { useIdentity } from '../state/identity';
 import { useAuth } from '../useAuth';
+import { accountTypeText, linkedText } from './account';
+import { AccountLinking } from './AccountLinking';
 
 // The player's own card: who they are, the ID a friend needs (with a copy button, UX-17), the theme, and sign out
 // on its own (UX-21). Token and backend diagnostics live on the Log screen (UX-22).
 export function AccountPanel() {
   const auth = useAuth();
+  const identity = useIdentity();
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   if (auth.kind !== 'signed-in') return null;
   const { userId, displayName } = auth.session;
@@ -31,6 +35,8 @@ export function AccountPanel() {
         <dl className="score">
           <ScoreRow label="Display name" value={displayName ?? 'not loaded'} />
           <ScoreRow label="User ID" value={userId} />
+          <ScoreRow label="Account type" value={accountTypeText(identity)} />
+          <ScoreRow label="Linked sign-ins" value={linkedText(identity)} />
         </dl>
         <div className="px-actions">
           <PixelButton onClick={() => void copyId()}>Copy user ID</PixelButton>
@@ -39,6 +45,8 @@ export function AccountPanel() {
         {copy === 'failed' ? <Notice tone="error">The browser blocked the clipboard. Select the ID above and copy it by hand.</Notice> : null}
         {copy === 'idle' ? <p className="status-line">Friends add you with this ID on their Friends screen.</p> : null}
       </PixelCard>
+
+      <AccountLinking />
 
       <PixelCard titleId="settings-title" title="Settings" level={3}>
         <p className="status-line">Parchment is the light theme, Slate the dark one. Without a choice, your system setting decides.</p>

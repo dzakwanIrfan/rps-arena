@@ -134,8 +134,26 @@
   --px-s: var(--mat-ash);
 }
 
+.px-platform-device {
+  --px-f: var(--mat-stone-hi);
+  --px-s: var(--mat-stone);
+  --px-h: var(--mat-paper);
+}
+
+.px-platform-discord {
+  --px-f: var(--mat-sage);
+  --px-s: var(--mat-sage-shade);
+  --px-h: var(--mat-paper);
+}
+
 .px-envelope {
   --px-f: var(--mat-ochre-hi);
+}
+
+.px-emblem {
+  --px-f: var(--mat-terracotta);
+  --px-s: var(--mat-terracotta-shade);
+  --px-h: var(--mat-paper);
 }
 
 .px-logo {

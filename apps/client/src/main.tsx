@@ -12,10 +12,12 @@ import './styles/components.css';
 import './styles/pixel-art.css';
 import './styles/shell.css';
 import './styles.css';
+import { installFavicon } from './components/pixel-art/favicon';
 import { applyTheme, initialTheme } from './theme';
 
 // Set the theme before the first paint so the page never flashes the wrong colours.
 applyTheme(initialTheme(), { remember: false });
+installFavicon();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html is missing the #root element');

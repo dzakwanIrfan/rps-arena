@@ -621,3 +621,10 @@
     font-size: 1.5rem;
   }
 }
+
+/* A form whose fields stack (ADR 008 upgrade form): 12 px keeps the framed inputs apart. */
+.stack-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}

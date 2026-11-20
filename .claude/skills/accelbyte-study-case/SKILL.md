@@ -22,7 +22,9 @@ Permintaan saat ini: `$ARGUMENTS` (kosong berarti `status`).
 cat "${CLAUDE_PROJECT_DIR}/docs/progress.md" 2>/dev/null || echo "docs/progress.md belum ada: mulai dari Phase 0."
 ```
 
-## 1. Mentor Mode (wajib)
+## 1. Mentor Mode (hanya bila diminta)
+
+Sejak 2026-11-20 Mentor Mode tidak dipakai untuk pekerjaan implement atau fix fitur: kerjakan sampai selesai tanpa brief, "Giliranmu", atau berhenti di checkpoint, lalu laporkan sekali di akhir. Siklus di bawah hanya berlaku bila user memintanya secara eksplisit (misalnya `explain` atau "pakai mentor mode").
 
 Tujuan user: memahami arsitektur, alur data, dan best practice AGS lewat learning by doing. Kamu pair programmer sekaligus mentor. Kode yang tidak dipahami user dianggap belum selesai.
 

@@ -1,7 +1,9 @@
 import { createAuthInterceptor } from '@accelbyte/sdk';
 import { IamOAuthClient, IamUserAuthorizationClient, IamUserClient } from '@accelbyte/sdk-iam';
+import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { refreshAtMs } from '@rps-arena/shared/token-timing';
-import { describeError } from './errors';
+import { getOrCreateDeviceId } from './deviceId';
+import { describeError, httpStatusOf, oauthErrorDescription } from './errors';
 import { readClaims } from './jwt';
 import { buildAuthorizeUrl, challengeFor, parseCallback, randomToken, savePkce, takePkce } from './pkce';
 import { agsBaseURL, sdk } from './sdk';
@@ -145,6 +147,44 @@ export async function devPasswordLogin(username: string, password: string): Prom
   } catch (err) {
     endSession({ kind: 'error', message: describeError(err, 'Dev sign-in') });
   }
+}
+
+// AGS: guest sign-in (ADR 008). The Device ID platform grant signs in to the headless account linked to this
+// browser's device ID, and IAM creates that account on first use (createHeadless). It runs against the game namespace
+// with the public client (Basic `clientId:`, no secret), which the SDK helper sends for us.
+export async function guestLogin(): Promise<void> {
+  setState({ kind: 'signing-in' });
+  try {
+    const { clientId } = sdk.assembly().coreConfig;
+    const deviceId = getOrCreateDeviceId(localStorage);
+    const result = await IamOAuthClient.exchangeTokenOauthByPlatformId(
+      AGS_CONFIG.identity.devicePlatform,
+      clientId,
+      { device_id: deviceId, client_id: clientId, createHeadless: true },
+      sdk.assembly().axiosInstance.defaults,
+    );
+    if (result.error) throw result.error;
+    const tokens = result.response?.data as { access_token?: unknown; refresh_token?: unknown } | undefined;
+    if (typeof tokens?.access_token !== 'string') throw new Error('IAM returned no access token');
+    applyTokens(tokens.access_token, typeof tokens.refresh_token === 'string' ? tokens.refresh_token : null);
+    await loadAccount();
+  } catch (err) {
+    endSession({ kind: 'error', message: describeGuestError(err) });
+  }
+}
+
+function describeGuestError(err: unknown): string {
+  // AGS: OAuth endpoints answer { error, error_description }. "platform client not found" (HTTP 400, seen live
+  // 2026-11-20) means the Device ID login method is not active in this namespace.
+  if (httpStatusOf(err) === 400 && /platform client not found/i.test(oauthErrorDescription(err))) {
+    return 'Guest sign-in is not enabled for this game yet. Sign in with AccelByte instead.';
+  }
+  return describeError(err, 'Guest sign-in');
+}
+
+// Re-reads the user after an upgrade or a link, so the display name and account type on screen stay current.
+export async function refreshAccount(): Promise<void> {
+  await loadAccount();
 }
 
 // StrictMode runs effects twice in dev; both runs share one exchange because the code and the verifier are single-use.

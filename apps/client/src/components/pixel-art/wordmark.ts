@@ -77,4 +77,23 @@ export const LOGO_TITLE = buildWordmark('logo-title', [
 
 export const LOGO_BAR = buildWordmark('logo-bar', [{ text: 'RPS ARENA', scale: 1, role: 'f' }]);
 
-export const LOGO_MARK = buildWordmark('logo-mark', [{ text: 'RPS', scale: 1, role: 'f' }]);
+// The square mark (ADR 008 follow-up, 20 Nov 2026): a terracotta badge with "RPS" in a 3x5 pixel font, for the phone
+// status bar and the browser tab, where the wordmark does not fit. Original drawing in the logo's materials.
+export const LOGO_EMBLEM = defineSprite('logo-emblem', [
+  '.oooooooooooooo.',
+  'offfffffffffffso',
+  'offfffffffffffso',
+  'offfffffffffffso',
+  'offfffffffffffso',
+  'ofhhffhhfffhhfso',
+  'ofhfhfhfhfhfffso',
+  'ofhhffhhfffhffso',
+  'ofhfhfhfffffhfso',
+  'ofhfhfhfffhhffso',
+  'offfffffffffffso',
+  'offfffffffffffso',
+  'offfffffffffffso',
+  'offfffffffffffso',
+  'osssssssssssssso',
+  '.oooooooooooooo.',
+]);
