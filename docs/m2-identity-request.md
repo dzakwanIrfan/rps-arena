@@ -75,6 +75,85 @@ Ringkasan PKCE: [halaman PKCE di RPS Arena](https://claude.ai/artifact/Bmi6pxd1m
 SDK → ALB → Emissary (Envoy) → authservice + rlsservice → justice-iam-service → Postgres/Redis → Kafka → OTel
 ```
 
+**Tujuan M2.2:** peta jalur request, bukan detail implementasi. Hasilnya menjadi bahan sequence diagram Prove M2.
+
+M2.2 selesai kalau kamu bisa:
+
+1. menyebut urutan komponen dari SDK sampai database, lalu jalur baliknya, tanpa melihat catatan;
+2. menyebut repo pemilik setiap komponen dan tugasnya dalam satu kalimat;
+3. menjelaskan siapa yang bisa menolak request: `rlsservice` (429) dan IAM (401, 403), sedangkan `authservice` tidak pernah menolak;
+4. menyebut ke mana data disimpan (Postgres, Redis, MongoDB), ke mana event dikirim (Kafka), dan bagaimana trace request dicatat (OpenTelemetry);
+5. mengisi tabel ringkasan 9 hop × 2 skenario.
+
+**Di luar cakupan** (catat pertanyaannya, jangan dikejar sekarang):
+
+| Topik | Dipelajari di |
+| --- | --- |
+| Isi handler baris per baris, query SQL, format key Redis | M2.5 (satu endpoint sampai handler) |
+| Detail PKCE dan isi token | M2.1 |
+| Konfigurasi load balancer, Flux, overlay, dan deploy | M6 |
+| Rule dan algoritma rate limit | opsional |
+| Siapa yang membaca event Kafka | M5, M9 |
+| Membaca trace dan log di Grafana | M7 |
+| Moduliths dan struktur internal `core/` | M2.3, M3 |
+
+Batas waktu sekitar 75 menit. Tanya di kanal tim kalau tersangkut lebih dari 30 menit.
+
+Cara belajar: ikuti dua request nyata di `ags-pseudo-monorepo` hop demi hop, masing-masing dengan bukti dari kode atau uji langsung:
+
+- **Login:** `POST /iam/v3/oauth/token`, operationId `TokenGrantV3`, grant `authorization_code` + PKCE.
+- **Panggilan admin:** `GET /iam/v3/admin/namespaces/{namespace}/users/{userId}`, operationId `AdminGetUserByUserIdV3`, dipanggil Admin Portal. Endpoint ini sama dengan yang dipakai di M2.4 dan M2.5.
+
+### 1. Lihat alurnya
+
+- [ ] Buka [Perjalanan satu request IAM](https://claude.ai/artifact/2hNZoMgLdbZDH8UZjdDVPM) (gaya AccelByte Marketing Design System). Ikuti kesembilan hop di kedua tab.
+
+| Hop | Komponen | Repo | Login | Panggilan admin |
+| --- | --- | --- | --- | --- |
+| 1 | Client SDK | `extend/justice-codegen-sdk-spec` → `extend/justice-codegen-modular-sdk`; Admin Portal di `web/justice-adminportal-website` | `TokenGrantV3` (`spec/development_main/iam.json:23191`) | `getUser_ByUserId_v3` (`UserAdapter.ts:65`; spec `iam.json:15280`) |
+| 2 | ALB AWS, dibuat AWS Load Balancer Controller dari Ingress `emissary-ingress-wildcard` (`*.internal.gamingservices.accelbyte.io` → `emissary-ingress:443`) | `infra/deployments` (Ingress `foundations/justice/internal/services-overlay/emissary-ingress/ingress-wildcard.yaml`); `infra/iac` (security group ALB, us-west-2) | sama | sama |
+| 3 | Emissary (Envoy): `Mapping` `prefix: /iam` → `justice-iam-service:80` | `infra/deployments` | sama | sama |
+| 4 | `authservice`: kenali caller, isi header `x-ab-rl-*`, **selalu OK** | `core/justice-rate-limit-service` | dari client (Basic auth → tanya IAM) | dari claim Bearer JWT |
+| 5 | `rlsservice`: fixed window, 429 bila quota habis | `core/justice-rate-limit-service` | sama | sama |
+| 6 | IAM handler | `core/justice-iam-service` | `tokenRequestV3Handler` (`pkg/oauth/api/v3api.go:475`), PKCE dicek di sini | filter `RequireAuthFilter` → `getUserByUserIDHandlerV3` (`pkg/account/api/v3api.go:1556-1589`) |
+| 7 | Database | `core/justice-iam-service` DAO | Redis: authorize request (berisi `CodeChallenge`, TTL) dan code; Postgres: user, client | Postgres saja: `Users().GetUser` (`pkg/account/dao/postgres/user.go:273`) + `Bans().GetUserBans` |
+| 8 | Kafka | `common/go/eventstream-go-sdk`, contract di `core/justice-api-specification` | `oauthTokenGenerated` ke topic `oauthToken` | tidak ada event (hanya membaca) |
+| 9 | Tracing dan log | `common/go/observability-go-sdk` | `x-ab-traceid`, `traceID` ikut di event | `x-ab-traceid`; `log.Attribute` menyamarkan field PII |
+
+Siapa yang menolak request:
+
+- **Emissary `authservice` tidak pernah menolak.** `Check()` di `pkg/authservice/grpc/envoyauthservice.go` selalu membalas OK. Gunanya hanya mengenali caller demi rate limit.
+- **`rlsservice` menolak hanya karena quota** (429).
+- **IAM yang memutuskan** 401 (token tidak sah) dan 403 (permission atau kepemilikan kurang).
+
+Kata "authorization" di program merujuk ke nama mekanisme Envoy (*external authorization*), bukan tempat permission diperiksa.
+
+Koreksi untuk catatan PKCE: challenge "dititipkan" IAM di **Redis** (`pkg/oauth/dao/redis/authorizationrequest.go`, key berisi `request_id`, TTL default 1800 detik). Authorization code-nya sendiri berupa JWT yang membawa `request_id`, juga disimpan di Redis, dan dianggap "sudah dipakai" bila tidak ditemukan lagi.
+
+**Hop 6 hanya untuk path `/iam/...`.** Request ke service lain tidak lewat IAM. Emissary meneruskannya langsung, misalnya `/leaderboard` ke `justice-leaderboard-service:80`. Service itu memeriksa token sendiri memakai `iam-go-sdk`:
+
+- `StartLocalValidation()` mengunduh JWKS dan revocation list secara berkala;
+- detail role diambil dari IAM memakai token service (`ClientTokenGrant()`) lalu di-cache;
+- setiap route memasang `AuthFilter.Auth(auth.WithPermission(...))`.
+
+Bukti: `core/justice-leaderboard-service/cmd/justice-leaderboard-service/main.go:182-191` dan `pkg/leaderboard/api/v1/configuration.go:30`.
+
+### 2. Buktikan sendiri (read-only, tanpa token)
+
+- [ ] Header gateway dan trace ID:
+  ```bash
+  curl -s -o /dev/null -D - https://dzakwan-rpsarena.internal.gamingservices.accelbyte.io/iam/v3/oauth/jwks | grep -i -E "server|envoy|traceid"
+  ```
+  Harus muncul `server: envoy`, `x-envoy-upstream-service-time`, dan `x-ab-traceid`.
+- [ ] Siapa yang menolak token palsu:
+  ```bash
+  curl -s -D - -H "Authorization: Bearer not-a-real-token" https://dzakwan-rpsarena.internal.gamingservices.accelbyte.io/iam/v3/public/users/me | grep -i -E "^HTTP|envoy|errorCode"
+  ```
+  Hasilnya `401` dengan `errorCode 20001` (format IAM) plus `x-envoy-upstream-service-time`, artinya request sampai di IAM dan IAM yang menolak.
+- [ ] Baca `infra/deployments/foundations/justice/internal/services-overlay/justice-iam-service/infrastructure/ingress/path-mapping.yaml` (bagian `Mapping` pertama). Jangan buka `secret.*.yaml` di folder yang sama.
+
+### 3. Referensi untuk pendalaman
+
 - [ ] `ags-pseudo-monorepo/docs/groups/core.md`: bagian `justice-iam-service`, **The three moduliths**, `justice-rate-limit-service`, `justice-api-specification`.
 - [ ] `core/justice-iam-service/CLAUDE.md` dan `.claude/rules/`.
 - [ ] `ags-pseudo-monorepo/CLAUDE.md` bagian `infra/deployments`.
@@ -164,10 +243,10 @@ git -C infra/deployments ls-files | grep 'justice-iam-service/.*path-mapping'
 git -C web/justice-adminportal-website grep -l 'getUser_ByUserId_v3('
 ```
 
-Hasil sementara: permission `[READ]` diperiksa **di dalam IAM** oleh `RequireAuthFilter` (`v3api.go`). Yang masih perlu dicek: apakah `authservice` di Emissary hanya membaca JWT untuk kunci rate limit, atau juga menolak token tidak valid. Mulai dari `core/justice-rate-limit-service/cmd/authservice`.
+Permission `[READ]` diperiksa **di dalam IAM** oleh `RequireAuthFilter` (`v3api.go`). `authservice` di Emissary hanya membaca JWT untuk kunci rate limit dan tidak pernah menolak (lihat M2.2).
 
 - [ ] Isi keempat baris tabel dengan path file dan nomor baris dari penelusuranmu sendiri.
-- [ ] Jawab pertanyaan `authservice` di atas.
+- [x] Pertanyaan `authservice` terjawab di M2.2: tidak pernah menolak.
 - [ ] Bonus: pilih satu event IAM di `core/justice-api-specification/Iam/AsyncAPI/`, lalu cari publisher-nya di `core/justice-iam-service`.
 - [ ] Centang M2.5 di Notion.
 
@@ -183,12 +262,12 @@ Gunakan Mermaid `sequenceDiagram`. Setiap participant menyebut repo-nya.
 | Participant | Repo |
 | --- | --- |
 | Browser + SDK `@accelbyte/sdk-iam` | `extend/justice-codegen-sdk-spec` → `extend/justice-codegen-modular-sdk` |
-| ALB | `infra/iac` |
+| ALB | `infra/deployments` (Ingress) + `infra/iac` (security group) |
 | Emissary + `path-mapping.yaml` | `infra/deployments` |
 | `authservice` + `rlsservice` | `core/justice-rate-limit-service` |
 | IAM | `core/justice-iam-service` (cek apakah dibundel modulith) |
-| Postgres / Redis | `infra/iac` (dipakai IAM) |
-| Kafka event | `common/go/eventstream-go-sdk`, kontrak di `core/justice-api-specification` |
+| Postgres / Redis | Postgres: AWS RDS `justice-shared` di `infra/iac`; lokasi Redis belum dicek |
+| Kafka event | `common/go/eventstream-go-sdk`, contract di `core/justice-api-specification`; cluster AWS MSK di `infra/iac` |
 | OTel | `common/go/observability-go-sdk` |
 | Permission module | `core/roles-seeding` |
 | Login website | halaman `internal.gamingservices.accelbyte.io/auth/` |
@@ -196,9 +275,9 @@ Gunakan Mermaid `sequenceDiagram`. Setiap participant menyebut repo-nya.
 Fakta login yang sudah terbukti dan bisa langsung dipakai di diagram:
 
 1. `GET /iam/v3/oauth/authorize?...&state&code_challenge&code_challenge_method=S256` dibalas **302** ke `https://internal.gamingservices.accelbyte.io/auth/?...&request_id=…`. Challenge dan state disimpan IAM di server; URL login hanya membawa `request_id`.
-2. Setelah login, IAM mengarahkan browser ke `http://localhost:5173/callback?code=…&state=…`. Code terikat ke challenge titipan.
+2. GET `/authorize` belum menghasilkan code. Code baru dibuat setelah password cocok di `POST /iam/v3/authenticate` (`authenticateV3Handler`). Code asli (JWT) disimpan di Redis di bawah UUID acak dengan TTL 600 detik, dan browser hanya menerima UUID itu (`core/justice-iam-service/pkg/oauth/api/v3handlers.go:5221-5254`). IAM lalu mengarahkan browser ke `http://localhost:5173/callback?code=<UUID>&state=…`.
 3. `POST /iam/v3/oauth/token` dengan body form: `grant_type=authorization_code`, `code`, `code_verifier`, `client_id`, `redirect_uri` (`@accelbyte/sdk-iam` 6.3.7). Di dev request ini lewat proxy Vite `/iam`.
-4. IAM mencocokkan `base64url(SHA-256(code_verifier))` dengan challenge, memastikan code belum dipakai serta `client_id` dan `redirect_uri` sama, lalu mengembalikan access token dan refresh token. Code hangus.
+4. IAM mencocokkan `base64url(SHA-256(code_verifier))` dengan challenge, memastikan code belum dipakai serta `client_id` dan `redirect_uri` sama, lalu mengembalikan access token dan refresh token. Code hangus karena entri Redis-nya dihapus (`v3handlers.go:4011`). Pencocokan PKCE dan `redirect_uri` ada di `common/go/osin/access.go:269-292`; error-nya `invalid_grant` "code_verifier invalid (rfc7636)".
 5. Token disimpan di memori tab, jadi reload berarti logout (`apps/client/src/ags/auth.ts:15`).
 
 - [ ] Buat diagram.
@@ -231,7 +310,7 @@ Fakta login yang sudah terbukti dan bisa langsung dipakai di diagram:
 
 - [ ] M2.1–M2.3 dicentang di Notion.
 - [ ] M2.4: tiga respons 200, satu 403 terdokumentasi, tabel perbandingan terisi, `m2-explorer` sudah dihapus.
-- [ ] M2.5: empat lokasi dengan path dan nomor baris, plus jawaban soal `authservice`.
+- [ ] M2.5: empat lokasi dengan path dan nomor baris.
 - [ ] Prove: diagram tersimpan di KBOF atau Confluence dan tertaut di Notion.
 - [ ] Meet: jadwal terkirim dan pertanyaan siap.
 - [ ] Mentor menandatangani exit check.
