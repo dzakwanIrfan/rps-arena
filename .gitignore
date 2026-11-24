@@ -26,3 +26,6 @@ CLAUDE.local.md
 *.log
 .vscode/*
 !.vscode/extensions.json
+
+# Playwright MCP screenshots and page snapshots (local debugging output)
+.playwright-mcp/
