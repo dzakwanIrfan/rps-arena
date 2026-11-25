@@ -92,4 +92,11 @@ describe('match routes', () => {
     expect(res.statusCode).toBe(502);
     expect(res.json()).toMatchObject({ error: 'ags_forbidden' });
   });
+
+  it('answers 502 ags_unavailable, not 500, when AGS does not answer in time', async () => {
+    session = new AgsError(0, 'timeout', 'no response within 10 s', 'GET /session/...');
+    const res = await status('alice', 's-8');
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toMatchObject({ error: 'ags_unavailable' });
+  });
 });

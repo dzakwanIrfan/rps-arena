@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // ADR 007: creates the AMS fleet for one server image (or re-applies its settings), or switches a fleet off.
 // Usage (runs through tsx because it reads names from ags-config.ts; uses YOUR `ags auth login`, an admin):
-//   pnpm ams:fleet --instance <id>                      dry-run: the fleet for the newest packaged image
-//   pnpm ams:fleet --instance <id> --apply              the user runs this; it changes AMS state and bills a VM
+//   pnpm ams:fleet --instance <name|id>                 dry-run: the fleet for the newest packaged image
+//   pnpm ams:fleet --instance <name|id> --apply         the user runs this; it changes AMS state and bills a VM
 //   pnpm ams:fleet --deactivate --fleet <name> [--apply] active=false: no servers, no VM cost; the image is kept
 //   --image <name>                                      a specific uploaded image instead of the newest package
 //
@@ -69,8 +69,17 @@ run(async () => {
     return;
   }
 
-  const instance = arg('instance');
-  if (!instance) throw new ScriptError('--instance <id> is required: pick the smallest from `ags ams info list-supported-instances`');
+  const instanceArg = arg('instance');
+  if (!instanceArg) throw new ScriptError('--instance <name|id> is required: pick the smallest from `ags ams info list-supported-instances`');
+  // AMS: dsHostConfiguration.instanceId is the instance type's UUID; a name such as "ttx1.s" passes --dry-run and
+  // fails on apply with "invalid UUID length: 6" (2026-11-25). So the name is resolved here, before anything runs.
+  const supported = ags(['ams', 'info', 'list-supported-instances']);
+  if (supported.code !== 0) throw new ScriptError(`ags ams info list-supported-instances failed: ${JSON.stringify(supported.data ?? supported.stderr).slice(0, 300)}`);
+  const types = supported.data?.availableInstanceTypes ?? [];
+  const type = types.find((t) => t.id === instanceArg || t.name === instanceArg);
+  if (!type) throw new ScriptError(`instance type ${instanceArg} is not offered here; names: ${types.map((t) => t.name).join(', ')}`);
+  if (!(type.capacity ?? []).some((c) => c.region === region)) throw new ScriptError(`instance type ${type.name} has no capacity in ${region}`);
+  const instance = type.id;
   const root = join(ROOT, 'dist', 'ams');
   const packaged = existsSync(root) ? readdirSync(root).filter((n) => statSync(join(root, n)).isDirectory()) : [];
   const imageName = arg('image') ?? packaged.sort((a, b) => statSync(join(root, b)).mtimeMs - statSync(join(root, a)).mtimeMs)[0];
@@ -127,11 +136,11 @@ run(async () => {
     },
   };
 
-  console.log(`Fleet ${name}: ${existing ? 'update to' : 'create with'} image ${imageName} (${image.id}), ${instance}, ${region}, min 0 / buffer 1 / max 2, claim key ${claimKey}\n`);
+  console.log(`Fleet ${name}: ${existing ? 'update to' : 'create with'} image ${imageName} (${image.id}), ${type.name} (${instance}), ${region}, min 0 / buffer 1 / max 2, claim key ${claimKey}\n`);
   const res = existing
     ? ags(['ams', 'fleets', 'update', '--fleet-id', existing.id], { body, dryRun: !apply })
     : ags(['ams', 'fleets', 'create'], { body, dryRun: !apply });
   console.log(typeof res.data === 'string' ? res.data : JSON.stringify(res.data, null, 2));
   if (res.code !== 0) throw new ScriptError(`fleet ${existing ? 'update' : 'create'} failed (exit ${res.code}): ${res.stderr.slice(0, 300)}`);
-  if (!apply) console.log('\nDry-run only. When it looks right: pnpm ams:fleet --instance <id> --apply (starts one billed VM).');
+  if (!apply) console.log('\nDry-run only. When it looks right: rerun with --apply (starts one billed VM).');
 });
