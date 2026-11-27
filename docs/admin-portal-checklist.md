@@ -180,7 +180,10 @@ Pilihan B, kalau menu NoSQL tidak ada atau butuh allowlist: lewati pembuatan clu
 Temuan 2026-11-27: dengan cluster Trial yang baru dibuat, `rps-liars-table` dan `rps-table-treasurer` gagal ping ke DocumentDB (`connection reset by peer`, sebelum autentikasi) lalu crash loop. App tampil DOWN, atau tertahan di "deploying replicas 75%". Konfigurasi `DOCDB_*` dari CSM sudah benar, dan TLS terbukti aktif (`connstring_test.go`). Sejak `v0.1.1`, kedua app mencoba ulang selama 120 detik (`DOCDB_CONNECT_SECONDS`) sebelum menyerah.
 
 - Cek jalur dari mesinmu: `ags extend database-tunnel --resource-name <Resource Name di halaman database> --local-port 27018 --namespace dzakwan-rpsarena`. Kalau tunnel terbuka dan koneksi berhasil, cluster-nya hidup dan masalahnya di jalur app ke cluster: laporkan ke tim Extend.
-- Sementara itu pakai pilihan B (mode memory): `TABLE_STORE=memory` dan `LEDGER_STORE=memory`, max replica 1.
+- Hasil tunnel 2026-11-27: TLS 1.3 handshake ke cluster berhasil dari mesin dev. Artinya cluster sehat; yang ditolak adalah jalur dari VM Extend namespace ke cluster.
+- Dugaan (belum terbukti): akses jaringan VM ke NoSQL diatur saat VM dibuat, dan VM namespace ini lahir sebelum cluster ada. Percobaan: stop ketiga app sampai semuanya stopped (VM dilepas), lalu nyalakan lagi.
+- Status `deployment-running` atau badge UP tidak berarti app sehat. Lihat jumlah replica siap ("Replica 1 of N") dan log `connected to MongoDB`.
+- Alternatif sementara: pilihan B (mode memory), `TABLE_STORE=memory` dan `LEDGER_STORE=memory`, max replica 1.
 
 ### Langkah 4 · Topic Async Messaging
 

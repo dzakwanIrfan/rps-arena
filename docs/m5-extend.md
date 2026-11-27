@@ -82,6 +82,14 @@ Bedanya dengan teks Do:
 - Service Extension tidak punya endpoint "baca stat". Endpoint-nya membaca game session dan wallet. Kalau penilai meminta endpoint stat persis, `GetUserStatItemsShort` bisa ditambahkan sebagai satu RPC kecil di app yang sama (permission `ADMIN:NAMESPACE:{namespace}:USER:{userId}:STATITEM [READ]`).
 - Event Handler bereaksi ke pesan Async Messaging `rps-table-events` dari Service Extension, bukan ke event stat update AGS. Alasannya di ADR 009 (payload event AGS hanya berisi key, jadi kontraknya implisit).
 
+Jebakan yang ditemui (bahan Prove):
+
+- `ags extend image-upload` membaca `Dockerfile` relatif ke folder terminal, bukan `--work-dir`. Jalankan dari folder app.
+- `image-upload` butuh user di grup `docker`; `sudo ags` tidak bisa karena login `ags` milik user biasa.
+- App yang gagal saat start tetap bisa tampil `deployment-running`. Yang menentukan adalah jumlah replica siap dan log aplikasi.
+- Deploy baru ditolak (`deployment-in-progress`) selama deployment lama masih crash loop. Stop app dulu.
+- App yang crash loop karena database: ping NoSQL di-reset, padahal tunnel dari mesin dev berhasil (Meet pertanyaan 7).
+
 Yang masih menunggu user: Docker, membuat tiga app, NoSQL (atau mode `memory` sementara), topic dan subscription, permission, `pnpm ags:setup --apply`. Setelah uji, ketiga app dan cluster NoSQL di-stop.
 
 ## Meet: pertanyaan untuk tim Extend
