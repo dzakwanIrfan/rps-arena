@@ -230,7 +230,13 @@ Ulangi dari `extend/rps-liars-table` (app `rps-liars-table`) dan `extend/rps-tab
 
 ### Langkah 7 · Permission tiap app
 
-Halaman app → **Permissions** (IAM client `extend-<nama>` dibuat otomatis). Pilih modul dan aksinya; namespace ini menolak permission kustom:
+Halaman Extend **tidak punya** menu Permissions. CSM membuat satu IAM client `extend-<nama app>` per app, dan permission dipasang di client itu.
+
+- Cara cepat: `pnpm ags:setup --apply --namespace dzakwan-rpsarena` memasang modul di bawah. Langkah 8 ikut jalan di perintah yang sama.
+- Cara manual: Admin Portal → namespace `dzakwan-rpsarena` → **IAM Clients** → cari `extend-rps` → buka client-nya → Permissions.
+- App yang pernah dihapus lalu dibuat ulang meninggalkan client lama dengan nama yang sama. Pakai yang `createdAt`-nya paling baru; `ags:setup` memilih itu otomatis.
+
+Modul dan aksinya (namespace ini menolak permission kustom):
 
 | App | Modul / grup | Aksi | Dipakai untuk |
 | --- | --- | --- | --- |

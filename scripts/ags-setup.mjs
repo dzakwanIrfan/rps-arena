@@ -360,5 +360,42 @@ run(async () => {
     else mutate(`${label} permission modules: ${JSON.parse(key(wanted)).join(' ')}`, ['iam', 'clients', 'update', '--client-id', id], { modulePermissions: wanted });
   }
 
+  // Phase 11 · Extend apps (ADR 009). AGS: CSM creates one confidential IAM client per app, named extend-<app>, with no
+  // permissions; they are set on that IAM client, not on the Extend page. A recreated app leaves its old client behind
+  // under the same name (seen 2026-11-27), so the newest one is the app's. rps-house-rules calls no AGS API.
+  const extendClients = [
+    [
+      AGS_CONFIG.extend.liarsTable,
+      [
+        { moduleId: 'm_session', selectedGroups: [{ groupId: 'g_game_session', selectedActions: [2] }] }, // members, house_rule
+        { moduleId: 'm_platform_store', selectedGroups: [{ groupId: 'g_wallet', selectedActions: [2, 4] }] }, // buy-in debit, transaction check
+        { moduleId: 'm_lobby_friends_presence_and_notifications', selectedGroups: [{ groupId: 'g_notification', selectedActions: [1] }] }, // rps_table_update
+      ],
+    ],
+    [
+      AGS_CONFIG.extend.treasurer,
+      [
+        { moduleId: 'm_platform_store', selectedGroups: [{ groupId: 'g_wallet', selectedActions: [2, 4] }] }, // payout and refund, transaction check
+        { moduleId: 'm_statistics', selectedGroups: [{ groupId: 'g_user_statistics_value', selectedActions: [4] }] }, // rps-wins, rps-matches
+        { moduleId: 'm_cloud_save', selectedGroups: [{ groupId: 'g_player_records', selectedActions: [2, 4] }] }, // rps-history
+        { moduleId: 'm_lobby_friends_presence_and_notifications', selectedGroups: [{ groupId: 'g_notification', selectedActions: [1] }] }, // rps_table_settled
+      ],
+    ],
+  ];
+  const listed = read(['iam', 'clients', 'list']);
+  const allClients = Array.isArray(listed) ? listed : (listed?.data ?? []);
+  for (const [app, wanted] of extendClients) {
+    const label = `extend-${app}`;
+    const candidates = allClients.filter((c) => c.clientName === label).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (candidates.length === 0) {
+      console.log(`[SKIP]    ${label} permission modules: create the Extend app ${app} first (docs/admin-portal-checklist.md Phase 11)`);
+      continue;
+    }
+    if (candidates.length > 1) console.log(`[NOTE]    ${candidates.length} IAM clients named ${label}; using the newest (${candidates[0].createdAt}). The others belong to deleted apps.`);
+    const client = candidates[0];
+    if (key(client.modulePermissions) === key(wanted)) console.log(`[EXISTS]  ${label} permission modules`);
+    else mutate(`${label} permission modules: ${JSON.parse(key(wanted)).join(' ')}`, ['iam', 'clients', 'update', '--client-id', client.clientId], { modulePermissions: wanted });
+  }
+
   console.log(apply ? '\nDone. Verify with the read-only probes in docs/admin-portal-checklist.md.' : '\nNothing was changed. Re-run `pnpm ags:setup --apply --namespace <sandbox>` to create what is missing.');
 });
