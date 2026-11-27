@@ -201,8 +201,13 @@ summary.title__dev-title {
 /* Status links keep a 44 px touch target around a smaller badge. */
 .statusbar__link {
   min-height: 44px;
-  color: inherit;
   text-decoration: none;
+}
+
+/* Only the plain player link inherits the bar's ink. Badges keep their own text colour: inheriting put Slate's light
+   ink on the ochre coin badge (1.46:1); --on-ochre there measures 7.78:1. */
+.statusbar__link:not(.px-badge) {
+  color: inherit;
 }
 
 .statusbar a.px-badge {
