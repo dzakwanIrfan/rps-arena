@@ -36,10 +36,11 @@ const store = (view: TableView | null): TableStoreState => ({ sessionId: 'galler
 
 export const TABLE_FIXTURES: Record<string, TableStoreState> = {
   Sit: store(null),
+  Waiting: store({ ...base, status: 'WAITING', phase: 'DECLARE', hand: 1, hands: [], phaseDeadline: Date.now() + 42_000, seats: [seat({ userId: 'me' }), seat({ userId: 'them', seated: false })] }),
   Declare: store({ ...base, hand: 3, phase: 'DECLARE', houseRule: 'INVERSION', bannedMove: null, seats: [seat({ userId: 'me', chips: 24 }), seat({ userId: 'them', chips: 16, hasDeclared: true })] }),
   Lock: store(base),
   Call: store({ ...base, phase: 'CALL', seats: [seat({ userId: 'me', chips: 24, declared: 'rock', locked: true, lockedMove: 'paper' }), seat({ userId: 'them', chips: 16, declared: 'paper', locked: true })] }),
   Finished: { ...store({ ...base, status: 'FINISHED', phase: 'DONE', hand: 5, seats: [seat({ userId: 'me', chips: 28 }), seat({ userId: 'them', chips: 12 })] }), settled: true },
   Cancelled: store({ ...base, status: 'CANCELLED', phase: 'DONE', hand: 1, hands: [], seats: [seat({ userId: 'me' }), seat({ userId: 'them', seated: false })] }),
-  Error: { ...store(base), error: 'Locking your move failed: that move is banned at this table.' },
+  Error: { ...store(base), error: 'Locking your move failed with HTTP 400 (that move is banned at this table).', errorCode: 'invalid_argument' },
 };

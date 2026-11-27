@@ -376,6 +376,59 @@ export const PLATFORM_CHAT = defineSprite('platform-chat', [
   '................',
 ]);
 
+// Liar's Table pieces (ADR 010, docs/ui-ux-overhaul/02-theme-tokens-and-ui-kit.md section 6).
+// A table chip: notched rim and an inner ring, in terracotta, so it never reads as the ochre RPSC coin.
+export const CHIP = defineSprite('chip', [
+  '....oooo....',
+  '..oofhhfoo..',
+  '.offffffffo.',
+  '.offssssffo.',
+  'offsffffsffo',
+  'ohfsffffsfho',
+  'ohfsffffsfho',
+  'offsffffsffo',
+  '.offssssffo.',
+  '.offffffffo.',
+  '..oofhhfoo..',
+  '....oooo....',
+]);
+
+// The back of a card: a claim or a lock that is not open yet. Portrait, with a small diamond lattice.
+export const CARD_BACK = defineSprite('card-back', [
+  '.oooooooooo.',
+  'ohhhhhhhhhho',
+  'ohfsfffsffho',
+  'ohsfsfsfsfho',
+  'ohfsfffsffho',
+  'ohffffffffho',
+  'ohfsfffsffho',
+  'ohsfsfsfsfho',
+  'ohfsfffsffho',
+  'ohffffffffho',
+  'ohfsfffsffho',
+  'ohsfsfsfsfho',
+  'ohfsfffsffho',
+  'ohffffffffho',
+  'ohhhhhhhhhho',
+  '.oooooooooo.',
+]);
+
+// A padlock: this seat has locked its move, without showing which one.
+export const LOCK = defineSprite('lock', [
+  '...oooo...',
+  '..os..so..',
+  '.os....so.',
+  '.os....so.',
+  '.os....so.',
+  'oooooooooo',
+  'ohffffffso',
+  'offfssfffo',
+  'offfssfffo',
+  'offffffsso',
+  'osssssssso',
+  'oooooooooo',
+]);
+
 export const ALL_SPRITES = [
   ROCK,
   PAPER,
@@ -397,4 +450,7 @@ export const ALL_SPRITES = [
   ENVELOPE,
   PLATFORM_DEVICE,
   PLATFORM_CHAT,
+  CHIP,
+  CARD_BACK,
+  LOCK,
 ];

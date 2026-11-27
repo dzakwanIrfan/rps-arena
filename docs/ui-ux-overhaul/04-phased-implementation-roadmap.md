@@ -135,6 +135,11 @@ Peringatan dari `UX_AUDIT.md:467` berlaku di sini: kalau teks pindah ke elemen b
 - forced-colors;
 - Delivery Gate.
 
+**Catatan pelaksanaan F3 (2026-11-27):**
+- Sprite disetujui user, dengan dua perubahan dari dokumen 02 §6: CHIP memakai terracotta (bukan ochre) supaya tidak tertukar dengan koin RPSC, dan CARD_BACK berukuran 12×16 (portrait).
+- Pip HandTrack tidak bisa diklik. Huruf W/L/D dan teks `sr-only` menyampaikan hasilnya, sedangkan detail per hand ada di disclosure "Hand history". Karena itu syarat tap target 44 px tidak berlaku untuk pip.
+- Baris "Against <nama>" disembunyikan di meja, karena pod lawan sudah memuat namanya.
+
 ### F4 · Koreografi
 
 **Scope file:**

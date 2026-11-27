@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseTableView, type TableSeat, type TableView } from '../ags/liarsTable';
-import { handLine, houseRuleText, newerView, tableHeadline, tableStep } from './tableMachine';
+import { LIARS_TABLE } from '@rps-arena/shared/liars';
+import { handLine, houseRuleText, newerView, seatStatus, tableHeadline, tableHint, tableRules, tableStep, type TableStep } from './tableMachine';
 
 const seat = (patch: Partial<TableSeat> = {}): TableSeat => ({
   userId: 'u',
@@ -140,5 +141,63 @@ describe('copy', () => {
       detail: 'You said paper, played rock (bluff). They said rock, played scissors (bluff). You called: right.',
       chips: '28 to 12',
     });
+  });
+});
+
+describe('tableHint and tableRules', () => {
+  const STEPS: TableStep[] = [
+    { kind: 'sit' },
+    { kind: 'wait_for_opponent' },
+    { kind: 'declare' },
+    { kind: 'declared', move: 'rock' },
+    { kind: 'lock', theirs: 'paper' },
+    { kind: 'locked', move: 'rock' },
+    { kind: 'call', theirs: 'paper' },
+    { kind: 'called' },
+    { kind: 'finished', outcome: 'win', mine: 24, theirs: 16 },
+    { kind: 'cancelled', wasSeated: true },
+    { kind: 'cancelled', wasSeated: false },
+    { kind: 'not_a_player' },
+  ];
+
+  it('keeps the hint to one short line with no numbers and no developer words', () => {
+    for (const step of STEPS) {
+      const hint = tableHint(step);
+      expect(hint).not.toMatch(/\d|referee|AMS|Lobby|HTTP|session ID/i);
+      expect(hint.length).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it('spells out the real numbers and the active house rule in the rules', () => {
+    expect(tableRules({ kind: 'sit' }, null)).toContain(`${LIARS_TABLE.buyIn} RPSC`);
+    const call = tableRules({ kind: 'call', theirs: 'paper' }, { ...view(), houseRule: 'DOUBLE_STAKES' });
+    expect(call).toContain(`pay you ${LIARS_TABLE.callPenalty} chips`);
+    expect(call).toContain('takes 8 chips');
+    expect(call).toContain('Double stakes');
+    expect(tableRules({ kind: 'lock', theirs: null }, view())).not.toContain('Double stakes');
+  });
+});
+
+describe('seatStatus', () => {
+  it('puts the spotlight on you while you still owe the phase an action', () => {
+    const v = view();
+    expect(seatStatus(v, 0)).toEqual({ state: 'acting', label: 'Your move', spotlight: true });
+    expect(seatStatus(v, 1)).toEqual({ state: 'acting', label: 'Thinking', spotlight: false });
+  });
+
+  it('moves it to the opponent once you acted, and drops it when both did', () => {
+    const youDeclared = view({ seats: [seat({ userId: 'me', hasDeclared: true, declared: 'rock' }), seat({ userId: 'them' })] });
+    expect(seatStatus(youDeclared, 0)).toMatchObject({ state: 'ready', label: 'Ready', spotlight: false });
+    expect(seatStatus(youDeclared, 1)).toMatchObject({ state: 'acting', label: 'Thinking', spotlight: true });
+    const both = view({ phase: 'LOCK', seats: [seat({ userId: 'me', locked: true }), seat({ userId: 'them', locked: true })] });
+    expect([seatStatus(both, 0).spotlight, seatStatus(both, 1).spotlight]).toEqual([false, false]);
+  });
+
+  it('shows who sat while waiting, and nothing once the table is over', () => {
+    const waiting = view({ status: 'WAITING', seats: [seat({ userId: 'me' }), seat({ userId: 'them', seated: false })] });
+    expect(seatStatus(waiting, 0)).toMatchObject({ state: 'ready', label: 'Seated' });
+    expect(seatStatus(waiting, 1)).toMatchObject({ state: 'absent', label: 'Not seated', spotlight: true });
+    expect(seatStatus(null, 0)).toMatchObject({ state: 'absent' });
+    expect(seatStatus(view({ status: 'FINISHED', phase: 'DONE' }), 0)).toMatchObject({ state: 'idle', spotlight: false });
   });
 });

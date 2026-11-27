@@ -207,6 +207,9 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   | Piala | rank |
   | Batang sinyal | koneksi Lobby |
   | Amplop | undangan |
+  | Chip meja (`CHIP`, `px-chip`: terracotta, shade, takik paper; 12×12) | chip taruhan Liar's Table di Player Pod; sengaja beda dari koin RPSC ochre (disetujui user 2026-11-27) |
+  | Punggung kartu (`CARD_BACK`, `px-card-back`: terracotta-shade, pola wajik terracotta, bingkai paper; 12×16) | klaim lawan yang sudah dikirim tetapi belum terbuka |
+  | Gembok (`LOCK`, `px-lock`: steel, stone-shade, stone-hi; 10×12) | kursi itu sudah mengunci move, tanpa menunjukkan isinya |
   | Monitor (`PLATFORM_DEVICE`, `px-platform-device`, stone) | sign-in Device ID: perangkat tempat guest tersimpan |
   | Gelembung chat (`PLATFORM_CHAT`, `px-platform-discord`, sage seperti Friends) | sign-in Discord: aplikasi chat. Gambar orisinal; logo merek pihak ketiga tidak digambar ulang atau diwarnai ulang |
   | Kartu ID (cadangan) | sign-in platform lain yang belum punya gambar |
@@ -281,7 +284,7 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   - sentence case;
   - CTA menyebut aksinya ("Find a Quick Match", "Buy · 50 RPSC").
 - **Error** menyebut apa yang gagal dan langkah berikutnya. Pesan referee (`{ error, message }`) ditampilkan; path mentah dan status HTTP tidak dijadikan kalimat utama.
-- **Petunjuk developer** (nama phase, Admin Portal, ruleset, payload) hanya ada di layar Log.
+- **Petunjuk developer** (nama phase, Admin Portal, ruleset, payload, referee, AMS, Lobby, status HTTP, ID session) hanya ada di layar Log dan di Debug Drawer gameplay (ADR 010; Ctrl+Shift+D atau `?debug=1`, selalu ter-mount dengan `hidden`). HUD Arena memakai kalimat pemain: satu baris hint per fase, aturan lengkap di `<details>` "How this hand works", dan error meja dari `table/tableErrors.ts`.
 
 ## 9. Batas arsitektur
 
@@ -324,10 +327,10 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
     - selama `waiting`, headline-nya "Connecting to the match server" dan kartu move nonaktif;
   - "Refresh token now", "Ask the backend who I am", tombol activity, dan "Simulate connection drop (dev only)" ada di layar Log;
   - klik di layar yang tidak aktif didahului helper `openScreen`; sign out lewat `clickSignOut`, yang menerima konfirmasi bila pemain masih antre atau dalam duel.
-- **Liar's Table** (ADR 009): `.table-view[data-table-status][data-table-phase]`, deklarasi lawan di `[data-role="table-claim"][data-move]` (publik menurut aturan, setelah kedua pemain declare), baris hand `[data-hand]` di daftar "Revealed hands", tombol "Play Liar's Table · 20 RPSC", "Take a seat · 20 RPSC", "Call the bluff", "Let it stand", "Leave the table", "Back to the Arena". Lock lawan tidak pernah dirender sebelum reveal.
+- **Liar's Table** (ADR 009): `.table-view[data-table-status][data-table-phase]`, deklarasi lawan di `[data-role="table-claim"][data-move]` (publik menurut aturan, setelah kedua pemain declare), pip hand `[data-hand]` di Hand Track (satu per hand yang sudah reveal; daftar kalimat ada di disclosure "Hand history" tanpa atribut itu), tombol "Play Liar's Table · 20 RPSC", "Take a seat · 20 RPSC", "Call the bluff", "Let it stand", "Leave the table", "Back to the Arena". Lock lawan tidak pernah dirender sebelum reveal.
 - **UI/UX overhaul** (ADR 010, `docs/ui-ux-overhaul/04-phased-implementation-roadmap.md` §2) menambah kontrak secara bertahap:
   - mulai F2: score-row "Opponent" dan "Game session" pindah ke Debug Drawer, yang selalu ter-mount (`hidden`), sehingga `textContent` tetap terbaca;
-  - mulai F3: `[data-seat="you"|"them"][data-chips]` di Player Pod menggantikan score-row "Your chips"; `[data-house-rule]` menggantikan score-row "House rule"; `[data-hand]` pindah ke pip Hand Track;
+  - sejak F3 (berlaku): `.table-view [data-seat="you"|"them"][data-chips][data-pod-status][data-spotlight]` di Player Pod menggantikan score-row "Your chips"; `[data-house-rule]` (plaque `<details>`) menggantikan score-row "House rule"; `[data-hand]` pindah ke pip Hand Track; kartu `[data-card-kind][data-face]` membawa `data-move` hanya saat terbuka, dan `data-role="table-claim"` hanya pada klaim lawan yang terbuka;
   - mulai F4: `.table-view[data-sequencer="idle"|"playing"][data-beat]` (presentasi; `data-table-status` dan `data-table-phase` tetap otoritatif dari store), region `[data-role="table-beat"]`, dan helper `waitBeatsIdle`.
 
   Uji kebocoran meja kemudian membaca `[data-role="match-status"]`, `[data-seat="them"]`, dan `[data-role="table-beat"]`, dan punya cek negatif bahwa selector itu menemukan elemen.

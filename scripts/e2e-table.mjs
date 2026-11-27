@@ -85,13 +85,16 @@ run(async () => {
     if (!active.every(Boolean)) throw new Error('the table did not start');
     const debited = [await waitBalance(a.page, before.a - BUY_IN, 'A debited'), await waitBalance(b.page, before.b - BUY_IN, 'B debited')];
     report(`each wallet loses the ${BUY_IN} RPSC buy-in once`, debited.every(Boolean), `A ${await balance(a.page)} (was ${before.a}), B ${await balance(b.page)} (was ${before.b})`);
-    const rule = await a.page.evaluate(`[...document.querySelectorAll('.score-row')].find((r) => r.querySelector('dt')?.textContent === 'House rule')?.querySelector('dd')?.textContent ?? ''`);
+    // UI overhaul F3: the house rule is a plaque ([data-house-rule]), no longer a score row.
+    const rule = await a.page.evaluate(`document.querySelector('.table-view [data-house-rule] summary')?.textContent ?? ''`);
     console.log(`[INFO] house rule from the Session Manager override: ${rule || '(none shown)'}`);
 
     // 3. Play until the table ends. A is honest and calls; B bluffs and lets A's declaration stand.
     let hiddenWhileDeclaring = true;
     let lockNeverShown = true;
     let claimsMatch = true;
+  // The leak check must look at something: their seat has to be on screen, or it passes by reading nothing.
+  let leakCheckSawSeat = true;
     for (let hand = 1; hand <= 5 && (await tableStatus(a.page)) === 'ACTIVE'; hand += 1) {
       const out = await banned(a.page);
       const allowed = MOVES.filter((m) => m !== out);
@@ -111,7 +114,11 @@ run(async () => {
       await b.page.click('.table-view .move-button', bPlays);
       await a.page.waitFor(canPick(aMove), { label: `hand ${hand}: A can lock` });
       // SECURITY: before the reveal, nothing on A's screen may carry B's locked move (only B's public declaration).
-      const leak = await a.page.evaluate(`[...document.querySelectorAll('[data-role="match-status"], .table-view .status-line, [data-role="table-claim"]')].some((el) => el.textContent.includes(${JSON.stringify(bPlays)}))`);
+      // UI overhaul F3: everything about B on A's screen lives in B's seat ([data-seat="them"]). A's own seat is left out
+      // on purpose: A's cards are open to A and may name the same move.
+      const leakScope = `[...document.querySelectorAll('[data-role="match-status"], .table-view [data-seat="them"], [data-role="table-claim"]')]`;
+      if (!(await a.page.evaluate(`${leakScope}.some((el) => el.matches('[data-seat="them"]'))`))) leakCheckSawSeat = false;
+      const leak = await a.page.evaluate(`${leakScope}.some((el) => el.textContent.includes(${JSON.stringify(bPlays)}))`);
       if (leak && bPlays !== bSays) lockNeverShown = false;
       await a.page.click('.table-view .move-button', aMove);
 
@@ -124,14 +131,15 @@ run(async () => {
     }
     report('declarations stay hidden until both players declared', hiddenWhileDeclaring);
     report("each player sees the other's declaration in the lock phase", claimsMatch);
-    report("the opponent's lock never shows before the reveal", lockNeverShown);
+    report("the opponent's lock never shows before the reveal", lockNeverShown && leakCheckSawSeat, leakCheckSawSeat ? '' : "B's seat was not on A's screen, so the leak check read nothing");
 
     // 4. Result on both screens, then the Event Handler pays the chips back.
     const finished = await Promise.all([a.page, b.page].map((p) => p.waitFor(`document.querySelector('.table-view')?.dataset.tableStatus === 'FINISHED'`, { label: 'table finished', timeoutMs: 60_000 }).then(() => true, () => false)));
     report('the table finishes', finished.every(Boolean), `hands shown ${await handsShown(a.page)}`);
-    const chipsOf = (page, label) => page.evaluate(`Number([...document.querySelectorAll('.score-row')].find((r) => r.querySelector('dt')?.textContent === ${JSON.stringify(label)})?.querySelector('dd')?.textContent)`);
-    const finalA = await chipsOf(a.page, 'Your chips');
-    const finalB = await chipsOf(b.page, 'Your chips');
+    // UI overhaul F3: chips are on the player's own seat as data-chips.
+    const chipsOf = (page) => page.evaluate(`Number(document.querySelector('.table-view [data-seat="you"]')?.dataset.chips)`);
+    const finalA = await chipsOf(a.page);
+    const finalB = await chipsOf(b.page);
     report('final chips add up to both buy-ins', finalA + finalB === 2 * BUY_IN, `${finalA} + ${finalB}`);
     const verdicts = [await a.page.evaluate(`document.querySelector('.verdict')?.textContent`), await b.page.evaluate(`document.querySelector('.verdict')?.textContent`)];
     const expected = finalA === finalB ? ['Draw', 'Draw'] : finalA > finalB ? ['You win', 'You lose'] : ['You lose', 'You win'];

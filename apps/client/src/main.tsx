@@ -12,6 +12,7 @@ import './styles/components.css';
 import './styles/pixel-art.css';
 import './styles/shell.css';
 import './styles.css';
+import './styles/game.css';
 import { installFavicon } from './components/pixel-art/favicon';
 import { applyTheme, initialTheme } from './theme';
 

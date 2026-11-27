@@ -146,6 +146,90 @@
   margin-top: 20px;
 }
 
+/* Who you play against, as a sentence instead of a data row (the row itself lives in the Debug Drawer). */
+.arena__opponent {
+  margin: 0;
+  color: var(--ink);
+}
+
+/* Progressive disclosure: one hint line is visible, the full rules of the step open on demand. */
+.arena__rules > summary,
+.arena__party > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.arena__rules > p {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+/* The party folded away during a duel: a framed one-line bar, opened like any disclosure. */
+.arena__party {
+  padding: 4px 16px;
+  background: var(--surface);
+  box-shadow: var(--frame-ring);
+}
+
+.arena__party[open] {
+  padding-bottom: 16px;
+}
+
+.arena__party[open] > summary {
+  margin-bottom: 12px;
+}
+
+/* ---- Debug Drawer (ADR 010): after the action bar, never over it ---- */
+.debug-drawer {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 24px;
+  padding: 16px;
+  background: var(--surface);
+}
+
+.debug-drawer[hidden] {
+  display: none;
+}
+
+.debug-drawer__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.debug-drawer__title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+}
+
+.debug-drawer__raw {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.debug-drawer__json {
+  max-height: 320px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  color: var(--ink);
+  background: var(--sunken);
+}
+
 .moves__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -143,24 +143,56 @@ export function handLine(hand: TableHand, you: 0 | 1): HandLine {
   };
 }
 
-// The line under the headline: what the current step means, in the table's own numbers.
-export function tableHint(step: TableStep, view: TableView | null): string {
-  const buyIn = view?.buyIn || LIARS_TABLE.buyIn;
+// The one line under the headline: what to do now, in player words and without numbers (the numbers live in the
+// button, the chips, and the rules below it). docs/ui-ux-overhaul/01-ux-audit-and-dev-cleanup.md section 7.
+export function tableHint(step: TableStep): string {
   switch (step.kind) {
     case 'sit':
-      return `Sitting down takes ${buyIn} RPSC from your wallet and gives you ${LIARS_TABLE.startChips} chips. Five hands, and the chips left at the end come back as RPSC.`;
+      return 'Your chips come back as RPSC when the table ends.';
+    case 'wait_for_opponent':
+      return 'The table starts when both players sit.';
+    case 'declare':
+    case 'declared':
+      return 'Say any move. It can be a lie.';
+    case 'lock':
+    case 'locked':
+      return 'Play your real move. It stays hidden until the reveal.';
+    case 'call':
+    case 'called':
+      return 'Think their claim is a lie? Call it.';
+    case 'finished':
+      return 'More chips wins the table.';
+    case 'cancelled':
+      return step.wasSeated ? 'Your buy-in is on its way back.' : 'Nothing was taken from you.';
+    case 'not_a_player':
+      return 'Leave this session to find your own table.';
+  }
+}
+
+// "How this hand works": the full rules of the current step, in the table's own numbers, opened on demand. During a
+// hand the stake and the active house rule are spelled out too, because they change how a hand is won.
+export function tableRules(step: TableStep, view: TableView | null): string {
+  const buyIn = view?.buyIn || LIARS_TABLE.buyIn;
+  const hands = view?.handsTotal || LIARS_TABLE.hands;
+  const inHand = (text: string) => {
+    const stake = `The hand winner takes ${stakeFor(view?.houseRule ?? 'NONE')} chips from the other player.`;
+    const rule = view && view.houseRule !== 'NONE' ? ` ${HOUSE_RULE_TEXT[view.houseRule]}` : '';
+    return `${text} ${stake}${rule}`;
+  };
+  switch (step.kind) {
+    case 'sit':
+      return `Sitting down takes ${buyIn} RPSC from your wallet and gives you ${LIARS_TABLE.startChips} chips. ${hands} hands, and the chips left at the end come back as RPSC.`;
     case 'wait_for_opponent':
       return `If your opponent does not sit within ${LIARS_TABLE.sitSeconds} seconds, the table is cancelled and your buy-in comes back.`;
     case 'declare':
     case 'declared':
-      // The house rule changes how a hand is won, so it is spelled out where each hand starts.
-      return `Declare any move. It may be a lie. Both declarations open together.${view && view.houseRule !== 'NONE' ? ` ${HOUSE_RULE_TEXT[view.houseRule]}` : ''}`;
+      return inHand(`Declare any move. It may be a lie. Both declarations open together. Each phase lasts ${LIARS_TABLE.phaseSeconds} seconds.`);
     case 'lock':
     case 'locked':
-      return 'Lock the move you really play. It can differ from what you declared, and it stays hidden until the reveal.';
+      return inHand('Lock the move you really play. It can differ from what you declared, and it stays hidden until the reveal.');
     case 'call':
     case 'called':
-      return `Call if you think their declaration is a lie. Right, and they pay you ${LIARS_TABLE.callPenalty} chips. Wrong, and you pay them ${LIARS_TABLE.callPenalty}.`;
+      return inHand(`Call if you think their declaration is a lie. Right, and they pay you ${LIARS_TABLE.callPenalty} chips. Wrong, and you pay them ${LIARS_TABLE.callPenalty}.`);
     case 'finished':
       return 'The player with more chips wins the table. Your chips come back as RPSC.';
     case 'cancelled':
@@ -168,4 +200,34 @@ export function tableHint(step: TableStep, view: TableView | null): string {
     case 'not_a_player':
       return 'Your account holds neither seat at this table. Leave the session to find your own.';
   }
+}
+
+// One seat as a player pod shows it (docs/ui-ux-overhaul/03-liars-table-choreography.md section 1). The table is not
+// turn based: both seats act in every phase, so the "turn" is whoever still owes this phase an action. Only whether a
+// seat acted is known, never what (the referee does not send the opponent's lock or call).
+export type SeatState = 'absent' | 'acting' | 'ready' | 'idle';
+
+export interface SeatStatus {
+  state: SeatState;
+  label: string;
+  // The spotlight: this seat still owes an action, and it is the one to watch. When both owe, it is yours.
+  spotlight: boolean;
+}
+
+const actedIn = (seat: TableView['seats'][number], phase: TableView['phase']): boolean =>
+  phase === 'DECLARE' ? seat.hasDeclared : phase === 'LOCK' ? seat.locked : phase === 'CALL' ? seat.actedCall : true;
+
+export function seatStatus(view: TableView | null, seat: 0 | 1): SeatStatus {
+  const s = view?.seats[seat];
+  if (!view || !s) return { state: 'absent', label: 'Not seated', spotlight: false };
+  const mine = view.yourSeat === seat;
+  if (view.status === 'WAITING') {
+    if (s.seated) return { state: 'ready', label: 'Seated', spotlight: false };
+    return { state: 'absent', label: 'Not seated', spotlight: !mine && Boolean(view.yourSeat !== null && view.seats[view.yourSeat]?.seated) };
+  }
+  if (view.status !== 'ACTIVE') return { state: 'idle', label: '', spotlight: false };
+  if (actedIn(s, view.phase)) return { state: 'ready', label: 'Ready', spotlight: false };
+  const you = view.yourSeat === null ? undefined : view.seats[view.yourSeat];
+  const youOwe = you ? !actedIn(you, view.phase) : false;
+  return { state: 'acting', label: mine ? 'Your move' : 'Thinking', spotlight: mine || !youOwe };
 }

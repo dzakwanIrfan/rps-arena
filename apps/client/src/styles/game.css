@@ -1,0 +1,320 @@
+/* Gameplay kit (ADR 010, docs/ui-ux-overhaul/02 section 5). F3 draws the table still; motion arrives in F4 under
+   ui-design.md section 4a. Colours are the gameplay roles in tokens.css; every role also has words next to it. */
+
+/* ---- Table zones: HUD, their seat, your seat, action bar ---- */
+.table-view {
+  display: grid;
+  gap: 16px;
+}
+
+.table-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.table-actions:empty {
+  display: none;
+}
+
+/* ---- Hand track: five pips; revealed hands show a letter, not only a colour ---- */
+.hand-track {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand-track__pip {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--ink-muted);
+  background: var(--sunken);
+  box-shadow: var(--frame-ring);
+}
+
+.hand-track__pip--current {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow:
+    0 -3px 0 0 var(--ink),
+    0 3px 0 0 var(--ink),
+    -3px 0 0 0 var(--ink),
+    3px 0 0 0 var(--ink);
+}
+
+.hand-track__pip--win {
+  color: var(--on-sage);
+  background: var(--sage);
+}
+
+.hand-track__pip--lose {
+  color: var(--on-ash);
+  background: var(--ash);
+}
+
+.hand-track__pip--draw {
+  color: var(--on-ochre);
+  background: var(--ochre);
+}
+
+/* The letter replaces the number once a hand is revealed: W, L, or D. */
+.hand-track__pip--win > [aria-hidden]::after {
+  content: 'W';
+}
+
+.hand-track__pip--lose > [aria-hidden]::after {
+  content: 'L';
+}
+
+.hand-track__pip--draw > [aria-hidden]::after {
+  content: 'D';
+}
+
+.hand-track__pip--win > [aria-hidden],
+.hand-track__pip--lose > [aria-hidden],
+.hand-track__pip--draw > [aria-hidden] {
+  font-size: 0;
+}
+
+.hand-track__pip--win > [aria-hidden]::after,
+.hand-track__pip--lose > [aria-hidden]::after,
+.hand-track__pip--draw > [aria-hidden]::after {
+  font-size: 1rem;
+}
+
+/* ---- House rule plaque: short label, full rule on demand ---- */
+.plaque {
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--surface);
+}
+
+.plaque__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.plaque--plain .plaque__summary {
+  color: var(--ink-muted);
+}
+
+.plaque__detail {
+  max-width: 36ch;
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+/* ---- Phase meter: ten segments in a sunken track, and the seconds ---- */
+.phase-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.phase-meter__bar {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--sunken);
+  box-shadow: var(--frame-ring);
+}
+
+.phase-meter__seg {
+  width: 6px;
+  height: 14px;
+}
+
+.phase-meter__seg.is-on {
+  background: var(--edge);
+}
+
+.phase-meter--urgent .phase-meter__seg.is-on {
+  background: var(--role-urgent);
+}
+
+.phase-meter__time {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.phase-meter--urgent .phase-meter__time {
+  color: var(--role-urgent);
+}
+
+/* ---- Player pod: one seat. The spotlight frame marks who still owes this phase an action ---- */
+.pod {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--surface);
+}
+
+.pod--spotlight {
+  box-shadow:
+    0 -3px 0 0 var(--role-spotlight),
+    0 3px 0 0 var(--role-spotlight),
+    -3px 0 0 0 var(--role-spotlight),
+    3px 0 0 0 var(--role-spotlight);
+}
+
+.pod__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.pod__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.pod__pip {
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink-muted);
+}
+
+/* The accent belongs to the spotlight only; a seat that is still thinking but not watched stays muted. */
+.pod--spotlight .pod__pip--acting {
+  color: var(--role-spotlight);
+}
+
+.pod__pip--ready {
+  color: var(--role-ready);
+}
+
+.pod__chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pod__chip-count {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pod__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ---- Move card: a claim or a lock, face down until it is public ---- */
+.move-card {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 88px;
+  margin: 0;
+}
+
+.move-card__face {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 64px;
+  background: var(--sunken);
+  box-shadow: var(--frame-ring);
+}
+
+.move-card--up .move-card__face {
+  background: var(--raised);
+}
+
+.move-card__caption {
+  display: grid;
+  justify-items: center;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.move-card__value {
+  color: var(--ink);
+}
+
+.move-card--empty .move-card__value {
+  color: var(--ink-muted);
+}
+
+/* ---- Hand history: the revealed hands as sentences, on demand ---- */
+.table-history > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+/* Gameplay disclosures (rules, hand history, party, house rule) show that they open: summary is display flex, which
+   drops the browser's own marker, so a plain + / - in the UI font says it instead. */
+.arena__rules > summary::before,
+.arena__party > summary::before,
+.table-history > summary::before,
+.plaque__summary::after {
+  content: '+';
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  font-family: var(--font-ui);
+  color: var(--ink-muted);
+}
+
+.arena__rules[open] > summary::before,
+.arena__party[open] > summary::before,
+.table-history[open] > summary::before,
+.plaque[open] .plaque__summary::after {
+  content: '-';
+}
+
+.arena__rules > summary,
+.arena__party > summary,
+.table-history > summary {
+  gap: 8px;
+}
+
+@media (max-width: 399px) {
+  .pod {
+    padding: 12px;
+  }
+
+  .phase-meter {
+    margin-left: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .pod--spotlight,
+  .hand-track__pip--current {
+    border: 3px solid Highlight;
+  }
+
+  .phase-meter__seg.is-on {
+    background: CanvasText;
+  }
+}

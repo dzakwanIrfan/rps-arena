@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DebugDrawer } from '../components/game/DebugDrawer';
 import { Field } from '../components/ui/Field';
 import { Notice } from '../components/ui/Notice';
 import { PixelBadge } from '../components/ui/PixelBadge';
@@ -104,6 +105,20 @@ export function Gallery() {
           ))}
         </div>
         <TableBoard table={TABLE_FIXTURES[tableStep] ?? TABLE_FIXTURES.Lock!} opponentName="RPS Tester 2" />
+      </PixelCard>
+
+      {/* ADR 010: the gameplay Debug Drawer, open, with the kind of rows the Arena puts in it. */}
+      <PixelCard titleId="g-debug" title="Debug drawer">
+        <DebugDrawer open onClose={() => undefined}>
+          <dl className="score">
+            <ScoreRow label="Match phase" value="in_session" />
+            <ScoreRow label="Referee" value="table" />
+            <ScoreRow label="Session ID" value="c65d4936654842999a349ab8a5f92411" />
+            <ScoreRow label="Table error code" value="unavailable" />
+          </dl>
+          <p className="debug-drawer__raw">Reading the table failed with HTTP 503 (the table answered HTTP 503).</p>
+          <pre className="debug-drawer__json">{JSON.stringify(TABLE_FIXTURES.Lock?.view ?? null, null, 2)}</pre>
+        </DebugDrawer>
       </PixelCard>
 
       <PixelCard titleId="g-list" title="Rows">

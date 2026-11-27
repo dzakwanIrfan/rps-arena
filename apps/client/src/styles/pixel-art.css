@@ -174,3 +174,22 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* Liar's Table pieces (ADR 010). Materials only from the sprite table in ui-design.md section 5. */
+.px-chip {
+  --px-f: var(--mat-terracotta);
+  --px-s: var(--mat-terracotta-shade);
+  --px-h: var(--mat-paper);
+}
+
+.px-card-back {
+  --px-f: var(--mat-terracotta-shade);
+  --px-s: var(--mat-terracotta);
+  --px-h: var(--mat-paper);
+}
+
+.px-lock {
+  --px-f: var(--mat-steel);
+  --px-s: var(--mat-stone-shade);
+  --px-h: var(--mat-stone-hi);
+}

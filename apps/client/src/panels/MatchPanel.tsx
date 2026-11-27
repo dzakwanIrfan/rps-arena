@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LIARS_TABLE } from '@rps-arena/shared/liars';
 import { RPS_WIN_REWARD } from '@rps-arena/shared/rules';
 import { MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
 import { isActiveStatus, type SessionView } from '../ags/session';
 import { displayNameOf } from '../ags/users';
+import { DebugDrawer } from '../components/game/DebugDrawer';
 import { MoveIcon, ScreenIcon } from '../components/pixel-art/icons';
 import { cx } from '../components/ui/cx';
 import { Field } from '../components/ui/Field';
 import { Notice } from '../components/ui/Notice';
-import { PixelBadge } from '../components/ui/PixelBadge';
 import { PixelButton } from '../components/ui/PixelButton';
 import { PixelCard } from '../components/ui/PixelCard';
 import { PixelModal } from '../components/ui/PixelModal';
@@ -28,7 +28,9 @@ import {
   startPrivateDuel,
 } from '../match/matchStore';
 import { valueOf } from '../state/load';
-import { isTableOver, tableHeadline, tableHint, tableStep } from '../table/tableMachine';
+import { closeDebug, installDebugShortcut, useDebugOpen } from '../state/debugDrawer';
+import { isTableOver, tableHeadline, tableHint, tableRules, tableStep } from '../table/tableMachine';
+import type { TableStoreState } from '../table/tableStore';
 import { usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
@@ -56,11 +58,13 @@ export function MatchPanel() {
   // ADR 009: an rps-table session is a Liar's Table; its words come from the table, not from the classic round.
   const atTable = match.phase === 'in_session' && referee.kind === 'table';
   const step = tableStep(table.view);
+  useEffect(installDebugShortcut, []);
   let status = headline(match, myMove, opponentMoved, referee);
-  let hint = match.phase === 'in_session' && referee.kind === 'waiting' ? 'AMS is assigning a dedicated server to this duel; the moves open once it answers.' : subline(match.phase);
+  // Player words only; the technical reason (AMS, the referee, Lobby) is in the Debug Drawer (ADR 010).
+  let hint = match.phase === 'in_session' && referee.kind === 'waiting' ? 'The moves open in a moment.' : subline(match.phase);
   if (atTable) {
     status = table.loading ? 'Opening the table' : tableHeadline(step, table.view);
-    hint = table.loading ? 'Reading the table from the Liar\'s Table referee.' : tableHint(step, table.view);
+    hint = table.loading ? '' : tableHint(step);
   }
 
   return (
@@ -75,7 +79,13 @@ export function MatchPanel() {
             {formatDuration((now - match.since) / 1000)}
           </p>
         ) : null}
-        <p className="status-line">{hint}</p>
+        {hint ? <p className="status-line">{hint}</p> : null}
+        {atTable && !table.loading ? (
+          <details className="arena__rules">
+            <summary>How this hand works</summary>
+            <p>{tableRules(step, table.view)}</p>
+          </details>
+        ) : null}
 
         {match.phase === 'idle' && match.notice ? <Notice live={false}>{match.notice}</Notice> : null}
         {store.error ? (
@@ -83,16 +93,17 @@ export function MatchPanel() {
             {store.error}
           </Notice>
         ) : null}
-        {!connected ? <Notice live={false}>Waiting for the Lobby connection; match updates arrive through it.</Notice> : null}
+        {!connected ? <Notice live={false}>Reconnecting to the game. Match updates resume once you are back online.</Notice> : null}
         {opponent.kind === 'left' && match.phase === 'in_session' ? (
           <Notice>{nameOf(opponent.userId)} left the match. Leave it to play again.</Notice>
         ) : null}
 
-        {duel ? (
-          <dl className="score arena__info">
-            <ScoreRow label="Opponent" value={opponentText(opponent)} />
-            <ScoreRow label="Game session" value={shortId(duel.id)} />
-          </dl>
+        {duel && !atTable ? (
+          // At a Liar's Table the opponent's seat carries the name instead.
+          <p className="arena__opponent">
+            Against <strong>{opponent.kind === 'waiting' ? 'the other player' : nameOf(opponent.userId)}</strong>
+            {opponent.kind === 'invited' ? ' (invited, not joined yet)' : opponent.kind === 'left' ? ' (left the match)' : ''}
+          </p>
         ) : null}
 
         {atTable ? <TableView opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)} /> : null}
@@ -100,10 +111,54 @@ export function MatchPanel() {
         {match.phase === 'resolved' ? <VerdictCard me={me} result={match.result} /> : null}
 
         <ActionSlot connected={connected} tableOver={atTable && isTableOver(table.view)} />
+        <ArenaDebug opponent={opponent} atTable={atTable} table={table} connected={connected} />
       </PixelCard>
 
-      <PartyCard me={me} party={store.party} busy={busy} inMatch={match.phase !== 'idle'} />
+      {match.phase === 'in_session' ? (
+        // One focal point during a duel: the party folds away until the match is over.
+        <details className="arena__party">
+          <summary>{store.party ? `Party · ${store.party.members.length} ${store.party.members.length === 1 ? 'member' : 'members'}` : 'Play with a friend'}</summary>
+          <PartyCard me={me} party={store.party} busy={busy} inMatch />
+        </details>
+      ) : (
+        <PartyCard me={me} party={store.party} busy={busy} inMatch={match.phase !== 'idle'} />
+      )}
     </div>
+  );
+}
+
+// Everything a developer needs about this match, hidden from players (ADR 010). The "Opponent" and "Game session"
+// rows are an E2E contract (scripts/lib/e2e.mjs bothInSession reads them through textContent, hidden or not).
+function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnType<typeof opponentStatus>; atTable: boolean; table: TableStoreState; connected: boolean }) {
+  const open = useDebugOpen();
+  const { match, duel, referee, errorCode } = useMatch();
+  const now = useNow(open && atTable && table.view?.phaseDeadline ? 1_000 : null);
+  const deadline = table.view?.phaseDeadline ?? null;
+  const notes: string[] = [];
+  if (!connected) notes.push('Lobby WebSocket is down; session and matchmaking notifications wait for the reconnect.');
+  if (match.phase === 'in_session' && referee.kind === 'waiting') notes.push('AMS is assigning a dedicated server to this duel; the moves open once it answers.');
+  if (atTable && table.loading) notes.push("Reading the table from the Liar's Table referee (Extend Service Extension).");
+  return (
+    <DebugDrawer open={open} onClose={closeDebug}>
+      <dl className="score">
+        <ScoreRow label="Match phase" value={match.phase} />
+        <ScoreRow label="Referee" value={referee.kind} />
+        {duel ? <ScoreRow label="Opponent" value={opponentText(opponent)} /> : null}
+        {duel ? <ScoreRow label="Game session" value={shortId(duel.id)} /> : null}
+        {duel ? <ScoreRow label="Session ID" value={duel.id} /> : null}
+        {errorCode ? <ScoreRow label="Match error code" value={errorCode} /> : null}
+        {atTable && table.view ? <ScoreRow label="Table" value={`${table.view.status} · ${table.view.phase} · hand ${table.view.hand}`} /> : null}
+        {atTable && deadline !== null ? <ScoreRow label="Phase deadline" value={`${deadline} (${Math.max(0, Math.round((deadline - now) / 1000))} s left)`} /> : null}
+        {atTable && table.errorCode ? <ScoreRow label="Table error code" value={table.errorCode} /> : null}
+      </dl>
+      {atTable && table.error ? <p className="debug-drawer__raw">{table.error}</p> : null}
+      {notes.map((note) => (
+        <p key={note} className="debug-drawer__raw">
+          {note}
+        </p>
+      ))}
+      {atTable && table.view ? <pre className="debug-drawer__json">{JSON.stringify(table.view, null, 2)}</pre> : null}
+    </DebugDrawer>
   );
 }
 
@@ -253,7 +308,7 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
 // wallet really grew (state/player.ts), never assumed (R-38). Both skins come from the referee's result (ADR 006),
 // so both screens draw the same thing, and nothing about a skin exists before the round is decided.
 function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
-  const { reward, updating, progress, inventory } = usePlayer();
+  const { reward, progress, inventory } = usePlayer();
   const verdict = verdictOf(result, me);
   const opponentId = Object.keys(result.moves).find((id) => id !== me);
   const mine = result.moves[me];
@@ -292,7 +347,7 @@ function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
         />
       </div>
       <p className="verdict__earned">
-        {updating ? <PixelBadge tone="info">Updating</PixelBadge> : null} {earned}
+        {earned}
       </p>
     </div>
   );

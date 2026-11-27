@@ -6,7 +6,10 @@ import { PixelSprite, type PixelSpriteProps } from './PixelSprite';
 import { skinArtFor } from './skins';
 import type { Sprite } from './sprite';
 import {
+  CARD_BACK,
+  CHIP,
   COIN,
+  LOCK,
   ENVELOPE,
   ICON_ACCOUNT,
   ICON_ARENA,
@@ -59,6 +62,10 @@ export function ScreenIcon({ screen, scale = 2 }: { screen: ScreenId; scale?: Sc
 
 export const CoinIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={COIN} scale={scale} className="px-coin" />;
 export const TrophyIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={TROPHY} scale={scale} className="px-trophy" />;
+// Liar's Table pieces (ADR 010). Decorative next to their text label; pass a title where the icon stands alone.
+export const ChipIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={CHIP} scale={scale} className="px-chip" />;
+export const CardBackIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={CARD_BACK} scale={scale} className="px-card-back" />;
+export const LockIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={LOCK} scale={scale} className="px-lock" />;
 export const InviteIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={ENVELOPE} scale={scale} className="px-envelope" />;
 
 export function ConnectionIcon({ kind, scale = 2 }: { kind: Connection['kind']; scale?: Scale }) {
