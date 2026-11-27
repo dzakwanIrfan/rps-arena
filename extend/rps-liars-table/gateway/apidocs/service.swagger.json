@@ -1,0 +1,460 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "RPS Arena Liar's Table",
+    "version": "1.0"
+  },
+  "tags": [
+    {
+      "name": "LiarsTable"
+    }
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "paths": {
+    "/v1/tables/{sessionId}": {
+      "get": {
+        "summary": "Get the table",
+        "operationId": "LiarsTable_GetTable",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/liarstableTableView"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "LiarsTable"
+        ],
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/tables/{sessionId}/hands/{hand}/call": {
+      "post": {
+        "summary": "Call or pass",
+        "operationId": "LiarsTable_Call",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/liarstableTableView"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "hand",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/LiarsTableCallBody"
+            }
+          }
+        ],
+        "tags": [
+          "LiarsTable"
+        ],
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/tables/{sessionId}/hands/{hand}/declare": {
+      "post": {
+        "summary": "Declare a move",
+        "operationId": "LiarsTable_Declare",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/liarstableTableView"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "hand",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/LiarsTableDeclareBody"
+            }
+          }
+        ],
+        "tags": [
+          "LiarsTable"
+        ],
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/tables/{sessionId}/hands/{hand}/lock": {
+      "post": {
+        "summary": "Lock the real move",
+        "operationId": "LiarsTable_Lock",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/liarstableTableView"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "hand",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/LiarsTableLockBody"
+            }
+          }
+        ],
+        "tags": [
+          "LiarsTable"
+        ],
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/tables/{sessionId}/sit": {
+      "post": {
+        "summary": "Sit at a table",
+        "operationId": "LiarsTable_Sit",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/liarstableTableView"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/LiarsTableSitBody"
+            }
+          }
+        ],
+        "tags": [
+          "LiarsTable"
+        ],
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "LiarsTableCallBody": {
+      "type": "object",
+      "properties": {
+        "call": {
+          "type": "boolean"
+        }
+      }
+    },
+    "LiarsTableDeclareBody": {
+      "type": "object",
+      "properties": {
+        "move": {
+          "type": "string",
+          "title": "rock | paper | scissors"
+        }
+      }
+    },
+    "LiarsTableLockBody": {
+      "type": "object",
+      "properties": {
+        "move": {
+          "type": "string",
+          "title": "rock | paper | scissors"
+        }
+      }
+    },
+    "LiarsTableSitBody": {
+      "type": "object"
+    },
+    "liarstableHandView": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "seats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/liarstableSeatHandView"
+          },
+          "title": "index matches TableView.seats"
+        },
+        "winner": {
+          "type": "integer",
+          "format": "int32",
+          "title": "seat index, -1 on a draw"
+        },
+        "chipsAfter": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      }
+    },
+    "liarstableSeatHandView": {
+      "type": "object",
+      "properties": {
+        "declared": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "string"
+        },
+        "called": {
+          "type": "boolean"
+        },
+        "lied": {
+          "type": "boolean"
+        }
+      }
+    },
+    "liarstableSeatView": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "seated": {
+          "type": "boolean"
+        },
+        "chips": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "declared": {
+          "type": "string",
+          "title": "current hand; the opponent's stays empty until both have declared (declarations open together)"
+        },
+        "locked": {
+          "type": "boolean",
+          "title": "whether this seat has locked the current hand"
+        },
+        "lockedMove": {
+          "type": "string",
+          "title": "only filled for the viewer's own seat"
+        },
+        "actedCall": {
+          "type": "boolean",
+          "title": "whether this seat has called or passed this hand"
+        },
+        "hasDeclared": {
+          "type": "boolean",
+          "title": "whether this seat has declared this hand"
+        }
+      }
+    },
+    "liarstableTableView": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "title": "WAITING | ACTIVE | FINISHED | CANCELLED"
+        },
+        "houseRule": {
+          "type": "string"
+        },
+        "bannedMove": {
+          "type": "string"
+        },
+        "hand": {
+          "type": "integer",
+          "format": "int32",
+          "title": "current hand, 1..5"
+        },
+        "phase": {
+          "type": "string",
+          "title": "DECLARE | LOCK | CALL | DONE"
+        },
+        "phaseDeadlineMs": {
+          "type": "string",
+          "format": "int64",
+          "title": "unix milliseconds; 0 when no phase is running"
+        },
+        "yourSeat": {
+          "type": "integer",
+          "format": "int32",
+          "title": "index into seats, -1 when the viewer is not seated"
+        },
+        "seats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/liarstableSeatView"
+          }
+        },
+        "hands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/liarstableHandView"
+          },
+          "title": "revealed hands, oldest first"
+        },
+        "buyIn": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "handsTotal": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "protobufAny": {
+      "type": "object",
+      "properties": {
+        "@type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": {}
+    },
+    "rpcStatus": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/protobufAny"
+          }
+        }
+      }
+    }
+  },
+  "securityDefinitions": {
+    "Bearer": {
+      "type": "apiKey",
+      "name": "Authorization",
+      "in": "header"
+    }
+  }
+}

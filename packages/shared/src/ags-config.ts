@@ -3,10 +3,12 @@
 export const AGS_CONFIG = {
   // AGS: party and game session are both sessions; the template sets their rules and cannot be renamed later.
   // duelAms is the same duel with dsSource AMS: Session claims a dedicated server for it (ADR 007).
-  sessionTemplates: { party: 'rps-party', duel: 'rps-duel', duelAms: 'rps-duel-ams' },
+  // table is Liar's Table (ADR 009): its sessions get attributes.house_rule from the Session Manager override.
+  sessionTemplates: { party: 'rps-party', duel: 'rps-duel', duelAms: 'rps-duel-ams', table: 'rps-table' },
   // AGS: Matchmaking v2. The client queues into a pool; the pool points to the ruleset and a duel template.
   // poolAms leads to rps-duel-ams, so its matches are refereed by a dedicated server on AMS.
-  matchmaking: { pool: 'rps-quick', poolAms: 'rps-quick-ams', ruleset: 'rps-1v1' },
+  // poolTable leads to the rps-table template; its matches are refereed by the Extend app rps-liars-table.
+  matchmaking: { pool: 'rps-quick', poolAms: 'rps-quick-ams', poolTable: 'rps-table', ruleset: 'rps-1v1' },
   // AMS (ADR 007): a fleet answers claims carrying claimKey; images are named <imagePrefix>-<version>-<git sha>, and
   // each image gets its own fleet of the same name (production fleet images are immutable). `fleet` names the first
   // one, created before that was known.
@@ -45,5 +47,9 @@ export const AGS_CONFIG = {
   // upgradeCodeContext is the verification-code context IAM expects when a headless account becomes a full one.
   identity: { devicePlatform: 'device', discordPlatform: 'discord', upgradeCodeContext: 'upgradeHeadlessAccount' },
   // AGS: freeform Lobby notification topic the backend sends when it resolves a match (no Admin Portal setup needed).
-  lobbyTopics: { matchResolved: 'rps_match_resolved' },
+  // tableUpdate: rps-liars-table after any table change (payload {sessionId}); tableSettled: rps-table-treasurer once
+  // a table's chips or refunds are paid (payload {sessionId}).
+  lobbyTopics: { matchResolved: 'rps_match_resolved', tableUpdate: 'rps_table_update', tableSettled: 'rps_table_settled' },
+  // AGS Extend (ADR 009): app names in namespace dzakwan-rpsarena and the Async Messaging topic between two of them.
+  extend: { houseRules: 'rps-house-rules', liarsTable: 'rps-liars-table', treasurer: 'rps-table-treasurer', tableEventsTopic: 'rps-table-events' },
 } as const;

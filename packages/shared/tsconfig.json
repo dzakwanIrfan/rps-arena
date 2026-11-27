@@ -5,7 +5,9 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     // Runs in both the browser and Node, so no ambient globals from either runtime.
-    "types": []
+    "types": [],
+    // Lets tests import the parity vectors in test-vectors/ (shared with the Go referee).
+    "resolveJsonModule": true
   },
   "include": ["src"]
 }

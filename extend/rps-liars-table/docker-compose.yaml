@@ -1,0 +1,44 @@
+# Local run of rps-liars-table (ADR 009) with its own MongoDB. Secrets come from this folder's .env (gitignored),
+# never from the RPS Arena root .env.
+services:
+  app:
+    build: .
+    ports:
+      - "6565:6565"
+      - "8080:8080"
+      - "8000:8000"
+    environment:
+      - AB_CLIENT_ID=${AB_CLIENT_ID}
+      - AB_CLIENT_SECRET=${AB_CLIENT_SECRET}
+      - AB_BASE_URL=${AB_BASE_URL}
+      - AB_NAMESPACE=${AB_NAMESPACE}
+      - PLUGIN_GRPC_SERVER_AUTH_ENABLED
+      - BASE_PATH
+      - ASYNC_MESSAGING_PUBLISHER_ENABLED=false # locally, table events are only logged
+      - ASYNC_MESSAGING_PUBLISHER_GRPC_PORT
+      - DOCDB_HOST=mongodb:27017
+      - DOCDB_USERNAME=admin
+      - DOCDB_PASSWORD=password
+      - DOCDB_DATABASE_NAME=liars_table
+      - CORS_ENABLED=true
+      - CORS_ALLOWED_ORIGINS=http://localhost:5173
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT=http://host.docker.internal:9411/api/v2/spans # Zipkin
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+  mongodb:
+    image: mongo:8.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD=password # local container only
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 })"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s

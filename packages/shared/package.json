@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./ags-config": "./src/ags-config.ts",
+    "./liars": "./src/liars.ts",
     "./rules": "./src/rules.ts",
     "./skins": "./src/skins.ts",
     "./telemetry-events": "./src/telemetry-events.ts",

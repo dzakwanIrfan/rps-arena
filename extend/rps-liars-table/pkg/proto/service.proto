@@ -1,0 +1,150 @@
+// Liar's Table (RPS Arena ADR 009): a best-of-5 bluffing duel. Every RPC is called by a player with their own
+// access token (Bearer only, no admin permission). The player is always the token's `sub`; membership of the
+// rps-table game session is checked by the service itself.
+
+syntax = "proto3";
+
+option go_package = "rps-liars-table/pkg/pb";
+
+package liarstable;
+
+import "google/api/annotations.proto";
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+service LiarsTable {
+  // Take a seat at the table of this game session. Debits the buy-in once.
+  rpc Sit(SitRequest) returns (TableView) {
+    option (google.api.http) = {
+      post: "/v1/tables/{session_id}/sit"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Sit at a table"
+      security: { security_requirement: { key: "Bearer" value: {} } }
+    };
+  }
+
+  // Announce a move for the current hand. The opponent sees it at once; it may be a lie.
+  rpc Declare(MoveRequest) returns (TableView) {
+    option (google.api.http) = {
+      post: "/v1/tables/{session_id}/hands/{hand}/declare"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Declare a move"
+      security: { security_requirement: { key: "Bearer" value: {} } }
+    };
+  }
+
+  // Lock the real move for the current hand. Hidden from the opponent until the hand is revealed.
+  rpc Lock(MoveRequest) returns (TableView) {
+    option (google.api.http) = {
+      post: "/v1/tables/{session_id}/hands/{hand}/lock"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Lock the real move"
+      security: { security_requirement: { key: "Bearer" value: {} } }
+    };
+  }
+
+  // Accuse the opponent's declaration of being a lie (call = true) or let it stand (call = false).
+  rpc Call(CallRequest) returns (TableView) {
+    option (google.api.http) = {
+      post: "/v1/tables/{session_id}/hands/{hand}/call"
+      body: "*"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Call or pass"
+      security: { security_requirement: { key: "Bearer" value: {} } }
+    };
+  }
+
+  // The table as this player may see it.
+  rpc GetTable(GetTableRequest) returns (TableView) {
+    option (google.api.http) = {
+      get: "/v1/tables/{session_id}"
+    };
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      summary: "Get the table"
+      security: { security_requirement: { key: "Bearer" value: {} } }
+    };
+  }
+}
+
+message SitRequest {
+  string session_id = 1;
+}
+
+message MoveRequest {
+  string session_id = 1;
+  int32 hand = 2;
+  string move = 3; // rock | paper | scissors
+}
+
+message CallRequest {
+  string session_id = 1;
+  int32 hand = 2;
+  bool call = 3;
+}
+
+message GetTableRequest {
+  string session_id = 1;
+}
+
+message SeatView {
+  string user_id = 1;
+  bool seated = 2;
+  int32 chips = 3;
+  string declared = 4; // current hand; the opponent's stays empty until both have declared (declarations open together)
+  bool locked = 5; // whether this seat has locked the current hand
+  string locked_move = 6; // only filled for the viewer's own seat
+  bool acted_call = 7; // whether this seat has called or passed this hand
+  bool has_declared = 8; // whether this seat has declared this hand
+}
+
+message SeatHandView {
+  string declared = 1;
+  string locked = 2;
+  bool called = 3;
+  bool lied = 4;
+}
+
+message HandView {
+  int32 number = 1;
+  repeated SeatHandView seats = 2; // index matches TableView.seats
+  int32 winner = 3; // seat index, -1 on a draw
+  repeated int32 chips_after = 4;
+}
+
+message TableView {
+  string session_id = 1;
+  string status = 2; // WAITING | ACTIVE | FINISHED | CANCELLED
+  string house_rule = 3;
+  string banned_move = 4;
+  int32 hand = 5; // current hand, 1..5
+  string phase = 6; // DECLARE | LOCK | CALL | DONE
+  int64 phase_deadline_ms = 7; // unix milliseconds; 0 when no phase is running
+  int32 your_seat = 8; // index into seats, -1 when the viewer is not seated
+  repeated SeatView seats = 9;
+  repeated HandView hands = 10; // revealed hands, oldest first
+  int32 buy_in = 11;
+  int32 hands_total = 12;
+}
+
+option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger) = {
+  info: {
+    title: "RPS Arena Liar's Table";
+    version: "1.0";
+  };
+  security_definitions: {
+    security: {
+      key: "Bearer";
+      value: {
+        type: TYPE_API_KEY;
+        in: IN_HEADER;
+        name: "Authorization";
+      }
+    }
+  };
+};

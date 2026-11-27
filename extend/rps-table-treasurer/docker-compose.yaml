@@ -1,0 +1,38 @@
+# Local run of rps-table-treasurer (ADR 009) with its own ledger database. Host ports differ from rps-liars-table so
+# both can run at once. Secrets come from this folder's .env (gitignored), never from the RPS Arena root .env.
+# Send it a table event locally with grpcurl against localhost:6566 (see README).
+services:
+  app:
+    build: .
+    ports:
+      - "6566:6565"
+      - "8081:8080"
+    environment:
+      - AB_CLIENT_ID=${AB_CLIENT_ID}
+      - AB_CLIENT_SECRET=${AB_CLIENT_SECRET}
+      - AB_BASE_URL=${AB_BASE_URL}
+      - AB_NAMESPACE=${AB_NAMESPACE}
+      - DOCDB_HOST=mongodb:27017
+      - DOCDB_USERNAME=admin
+      - DOCDB_PASSWORD=password
+      - DOCDB_DATABASE_NAME=table_treasury
+      - OTEL_EXPORTER_ZIPKIN_ENDPOINT=http://host.docker.internal:9411/api/v2/spans # Zipkin
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+  mongodb:
+    image: mongo:8.0
+    ports:
+      - "27018:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD=password # local container only
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 })"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
