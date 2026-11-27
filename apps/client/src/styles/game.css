@@ -550,3 +550,49 @@
     transform: translateY(8px);
   }
 }
+
+/* ---- F6: the classic duel on the kit. Two seats side by side from 600 px, stacked below. ---- */
+.duel-seats {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 600px) {
+  .duel-seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Side by side, your seat sits on the left. */
+  .duel-seats > .pod--you {
+    order: -1;
+  }
+}
+
+.payout-cue--lead {
+  margin: 0 8px 0 0;
+}
+
+/* The clash: everything is in the DOM at once (E2E reads it on resolve); only the order of appearance is staged.
+   0 ms both moves turn over (theirs a stagger later), then VS, the stamp, and what the round earned. No shake: in
+   the classic duel nothing is a call verdict (ui-design.md section 4a). */
+@media (prefers-reduced-motion: no-preference) {
+  .verdict-card--clash .verdict__sprite {
+    animation: card-flip var(--dur-flip) var(--ease-step) both;
+  }
+
+  .verdict-card--clash .verdict__move + .verdict__vs + .verdict__move .verdict__sprite {
+    animation-delay: var(--stagger);
+  }
+
+  .verdict-card--clash .verdict__vs {
+    animation: stamp-in var(--dur-beat) var(--ease-step) calc(var(--dur-flip) + var(--stagger)) both;
+  }
+
+  .verdict-card--clash .verdict {
+    animation: stamp-in var(--dur-flip) var(--ease-step) calc(var(--dur-flip) + var(--dur-beat) + var(--stagger)) both;
+  }
+
+  .verdict-card--clash .verdict__earned {
+    animation: control-in var(--dur-beat) var(--ease-step) calc(var(--dur-flip) * 2 + var(--dur-beat) + var(--stagger)) both;
+  }
+}

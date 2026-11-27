@@ -8,6 +8,8 @@ import { PixelCard } from '../components/ui/PixelCard';
 import { PixelModal } from '../components/ui/PixelModal';
 import { RowList } from '../components/ui/RowList';
 import { ScoreRow } from '../components/ui/ScoreRow';
+import { DuelSeats } from '../panels/DuelSeats';
+import { VerdictCard } from '../panels/MatchPanel';
 import { TableBoard } from '../panels/TableView';
 import { VerdictMove } from '../panels/VerdictMove';
 import { applyTheme, type Theme } from '../theme';
@@ -33,6 +35,7 @@ export function Gallery() {
   const [pressed, setPressed] = useState(true);
   const [tableStep, setTableStep] = useState('Lock');
   const demoStage = useSequencer(demo);
+  const [clash, setClash] = useState(0);
   const demoTable = { ...TABLE_FIXTURES.Lock!, view: REVEAL_DEMO.after };
   const switchTheme = (next: Theme) => {
     applyTheme(next, { remember: false });
@@ -118,6 +121,21 @@ export function Gallery() {
           ))}
         </div>
         <TableBoard table={TABLE_FIXTURES[tableStep] ?? TABLE_FIXTURES.Lock!} opponentName="RPS Tester 2" />
+      </PixelCard>
+
+      {/* UI overhaul F6: the classic duel on the kit, and its clash (replay remounts the card). */}
+      <PixelCard titleId="g-duel" title="Classic duel">
+        <DuelSeats opponentName="RPS Tester 2" opponent="present" myMove={null} mySkin={null} opponentMoved={false} connecting={false} />
+        <DuelSeats opponentName="RPS Tester 2" opponent="present" myMove="scissors" mySkin="skin-scissors-garden" opponentMoved={false} connecting={false} />
+        <DuelSeats opponentName="RPS Tester 2" opponent="present" myMove={null} mySkin={null} opponentMoved={false} connecting />
+        <div className="px-actions">
+          <PixelButton onClick={() => setClash((n) => n + 1)}>Replay the clash</PixelButton>
+        </div>
+        <VerdictCard
+          key={clash}
+          me="me"
+          result={{ sessionId: 'gallery', moves: { me: 'scissors', them: 'paper' }, winnerUserId: 'me', skins: { me: 'skin-scissors-garden' }, resolvedAt: '2026-11-27T00:00:00.000Z' }}
+        />
       </PixelCard>
 
       <PixelCard titleId="g-reveal" title="Reveal choreography">

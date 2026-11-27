@@ -11,8 +11,10 @@ export function MoveCard({
   role,
   stamp,
   flip = false,
+  skin,
 }: {
-  kind: 'claim' | 'lock';
+  // claim and lock: Liar's Table; pick: the classic duel's one move.
+  kind: 'claim' | 'lock' | 'pick';
   move: Move | null;
   // empty: nothing played yet; down: played but hidden; up: shown.
   state: 'empty' | 'down' | 'up';
@@ -21,8 +23,11 @@ export function MoveCard({
   stamp?: 'honest' | 'bluff' | null;
   // Turning over right now (the cards_flip beat); the CSS animation only runs with motion allowed.
   flip?: boolean;
+  // A skin SKU for the drawing only. Never written as data-skin: before the referee decides, a non-empty data-skin
+  // in the Arena counts as a leak (scripts/e2e-skins.mjs).
+  skin?: string | null;
 }) {
-  const caption = kind === 'claim' ? 'Claim' : 'Lock';
+  const caption = kind === 'claim' ? 'Claim' : kind === 'lock' ? 'Lock' : 'Pick';
   return (
     <figure
       className={cx('move-card', `move-card--${state}`, flip && 'move-card--flip', stamp && `move-card--${stamp}`)}
@@ -32,7 +37,7 @@ export function MoveCard({
       {...(role && state === 'up' ? { 'data-role': role } : {})}
     >
       <div className="move-card__face">
-        {state === 'up' && move ? <MoveIcon move={move} scale={2} /> : state === 'down' ? kind === 'lock' ? <LockIcon scale={2} /> : <CardBackIcon scale={2} /> : null}
+        {state === 'up' && move ? <MoveIcon move={move} skin={skin} scale={2} /> : state === 'down' ? kind === 'lock' ? <LockIcon scale={2} /> : <CardBackIcon scale={2} /> : null}
       </div>
       {stamp ? (
         <span className="move-card__stamp" data-stamp={stamp}>

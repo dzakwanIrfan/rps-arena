@@ -215,6 +215,12 @@ Peringatan dari `UX_AUDIT.md:467` berlaku di sini: kalau teks pindah ke elemen b
 - `node scripts/e2e-ams.mjs --cloud` kalau fleet dinyalakan (berbiaya, jadi tanyakan user dulu);
 - Delivery Gate.
 
+**Catatan pelaksanaan F6 (2026-11-27):**
+- `duelBeats.ts` tidak dibuat. Clash klasik memakai CSS bertahap, alasannya di ADR 010 bagian Konsekuensi.
+- Kursi duel ada di `panels/DuelSeats.tsx` (`duelSeatStatus`, dengan pip Connecting, Left, dan Not joined yet).
+- Status-line "You chose …" dihapus karena kursi kamu sudah menunjukkannya, dan hint tidak lagi menyebut "referee".
+- `e2e-ams` cloud tidak dijalankan karena fleet berbiaya. Headline dan `data-referee` tidak berubah.
+
 ## 4. Checklist setiap checkpoint
 
 Dari `ui-design.md` §11 dan `CLAUDE.md`:

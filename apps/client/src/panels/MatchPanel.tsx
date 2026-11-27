@@ -5,7 +5,7 @@ import { MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
 import { isActiveStatus, type SessionView } from '../ags/session';
 import { displayNameOf } from '../ags/users';
 import { DebugDrawer } from '../components/game/DebugDrawer';
-import { MoveIcon, ScreenIcon } from '../components/pixel-art/icons';
+import { CoinIcon, MoveIcon, ScreenIcon } from '../components/pixel-art/icons';
 import { cx } from '../components/ui/cx';
 import { Field } from '../components/ui/Field';
 import { Notice } from '../components/ui/Notice';
@@ -38,6 +38,7 @@ import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
 import { headline, nextStepFor, opponentStatus, VERDICT_TEXT, verdictOf } from './arena';
 import { nameForSku } from './store';
+import { DuelSeats, type DuelOpponent } from './DuelSeats';
 import { TableView, useTable } from './TableView';
 import { VerdictMove } from './VerdictMove';
 
@@ -99,8 +100,8 @@ export function MatchPanel() {
           <Notice>{nameOf(opponent.userId)} left the match. Leave it to play again.</Notice>
         ) : null}
 
-        {duel && !atTable ? (
-          // At a Liar's Table the opponent's seat carries the name instead.
+        {duel && !atTable && match.phase !== 'in_session' ? (
+          // During a round (and at a Liar's Table) the opponent's seat carries the name instead.
           <p className="arena__opponent">
             Against <strong>{opponent.kind === 'waiting' ? 'the other player' : nameOf(opponent.userId)}</strong>
             {opponent.kind === 'invited' ? ' (invited, not joined yet)' : opponent.kind === 'left' ? ' (left the match)' : ''}
@@ -108,7 +109,16 @@ export function MatchPanel() {
         ) : null}
 
         {atTable ? <TableView opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)} /> : null}
-        {match.phase === 'in_session' && !atTable ? <MovePicker myMove={myMove} busy={busy || referee.kind === 'waiting' || referee.kind === 'failed'} /> : null}
+        {match.phase === 'in_session' && !atTable ? (
+          <ClassicRound
+            opponentName={opponent.kind === 'present' || opponent.kind === 'invited' || opponent.kind === 'left' ? nameOf(opponent.userId) : 'Your opponent'}
+            opponent={opponent.kind}
+            myMove={myMove}
+            opponentMoved={opponentMoved}
+            connecting={referee.kind === 'waiting'}
+            busy={busy || referee.kind === 'waiting' || referee.kind === 'failed'}
+          />
+        ) : null}
         {match.phase === 'resolved' ? <VerdictCard me={me} result={match.result} /> : null}
 
         <ActionSlot connected={connected} tableOver={atTable && isTableOver(table.view)} />
@@ -176,7 +186,7 @@ function subline(phase: string): string {
     case 'matched':
       return 'Joining the game session…';
     case 'in_session':
-      return 'Pick once. The referee keeps both moves hidden until the round is decided.';
+      return 'Pick once. Your move stays hidden until you both pick.';
     default:
       return 'Play again, or leave the match to free your seat.';
   }
@@ -284,6 +294,35 @@ function ActionSlot({ connected, tableOver }: { connected: boolean; tableOver: b
   );
 }
 
+// UI overhaul F6: the classic round on the gameplay kit. Both seats, then the move grid in the same action area as the
+// Liar's Table, so the F5 fade-in applies to it too.
+function ClassicRound({
+  opponentName,
+  opponent,
+  myMove,
+  opponentMoved,
+  connecting,
+  busy,
+}: {
+  opponentName: string;
+  opponent: DuelOpponent;
+  myMove: Move | null;
+  opponentMoved: boolean;
+  connecting: boolean;
+  busy: boolean;
+}) {
+  const { inventory } = usePlayer();
+  const loadout = valueOf(inventory)?.loadout ?? {};
+  return (
+    <>
+      <DuelSeats opponentName={opponentName} opponent={opponent} myMove={myMove} mySkin={myMove ? (loadout[myMove] ?? null) : null} opponentMoved={opponentMoved} connecting={connecting} />
+      <div className="table-actions">
+        <MovePicker myMove={myMove} busy={busy} />
+      </div>
+    </>
+  );
+}
+
 function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
   const { inventory } = usePlayer();
   const loadout = valueOf(inventory)?.loadout ?? {};
@@ -304,7 +343,6 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
           </button>
         ))}
       </div>
-      {myMove ? <p className="status-line">You chose {myMove}. It stays hidden from your opponent until the referee decides.</p> : null}
     </div>
   );
 }
@@ -312,7 +350,7 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
 // The referee's stamp, both moves drawn, and what the match earned: the reward shows as received only after the
 // wallet really grew (state/player.ts), never assumed (R-38). Both skins come from the referee's result (ADR 006),
 // so both screens draw the same thing, and nothing about a skin exists before the round is decided.
-function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
+export function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
   const { reward, progress, inventory } = usePlayer();
   const verdict = verdictOf(result, me);
   const opponentId = Object.keys(result.moves).find((id) => id !== me);
@@ -332,7 +370,9 @@ function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
   }
 
   return (
-    <div className={cx('verdict-card', `verdict-card--${verdict}`)} data-verdict={verdict}>
+    // UI overhaul F6: the clash (both moves turn over, VS, the stamp, then what it earned) is staged in CSS on
+    // elements that exist from the first frame, because the E2E scripts read them as soon as the round resolves.
+    <div className={cx('verdict-card', 'verdict-card--clash', `verdict-card--${verdict}`)} data-verdict={verdict}>
       <p className="verdict" role="status">
         {VERDICT_TEXT[verdict]}
       </p>
@@ -352,6 +392,11 @@ function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
         />
       </div>
       <p className="verdict__earned">
+        {verdict === 'win' && reward?.status === 'received' ? (
+          <span className="payout-cue payout-cue--lead" aria-hidden="true">
+            <CoinIcon scale={2} />
+          </span>
+        ) : null}
         {earned}
       </p>
     </div>

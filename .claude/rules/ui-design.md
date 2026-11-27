@@ -146,6 +146,7 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   - `?motion=instant` membuat semuanya 0, untuk run lokal cepat.
 
   Urutan beat dan atribut tetap sama di semua mode.
+- **Duel klasik (F6):** kursi memakai kit yang sama (`panels/DuelSeats.tsx`: pod, kartu `pick`, spotlight pada siapa yang belum memilih). Clash hasil dipentaskan dengan CSS bertahap pada elemen yang langsung ter-render (`.verdict-card--clash`): flip kedua move, VS, stempel, lalu hadiah dalam ±1,2 s. Tanpa shake, karena tidak ada vonis call. Sequencer dipakai khusus meja.
 - **Forced colors:** bingkai spotlight dan stempel memakai `border: 3px solid CanvasText`; perannya tetap terbaca dari teks.
 - **`.score-row`:** label, titik pixel persegi (`linear-gradient`, bukan `border: dotted`), lalu nilai rata kanan.
 - **Spasi:** 4 / 8 / 12 / 16 / 24 / 32 / 48 px.
@@ -332,6 +333,8 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - mulai F2: score-row "Opponent" dan "Game session" pindah ke Debug Drawer, yang selalu ter-mount (`hidden`), sehingga `textContent` tetap terbaca;
   - sejak F3 (berlaku): `.table-view [data-seat="you"|"them"][data-chips][data-pod-status][data-spotlight]` di Player Pod menggantikan score-row "Your chips"; `[data-house-rule]` (plaque `<details>`) menggantikan score-row "House rule"; `[data-hand]` pindah ke pip Hand Track; kartu `[data-card-kind][data-face]` membawa `data-move` hanya saat terbuka, dan `data-role="table-claim"` hanya pada klaim lawan yang terbuka;
   - sejak F4 (berlaku): `.table-view[data-sequencer="idle"|"playing"][data-beat]` (presentasi; `data-table-status` dan `data-table-phase` tetap otoritatif dari store), region `[data-role="table-beat"]` (slot setinggi tetap di antara dua pod, `pointer-events: none`), tombol "Skip" menggantikan kontrol selama beat yang memblokir, dan helper `waitBeatsIdle` sebelum membaca klaim, chip akhir, dan verdict. Kartu hand yang sedang di-reveal tidak membawa `data-role="table-claim"` (role itu milik klaim publik hand yang sedang berjalan). `e2e-table` dijalankan dua kali: motion normal dan `--reduced-motion`.
+
+  - sejak F6 (berlaku): selama duel klasik, kursi tampil sebagai `.duel-seats [data-seat]` dengan kartu `[data-card-kind="pick"]`. Tidak ada atribut `data-skin` di kursi (skin pick sendiri hanya menjadi kelas palet di svg), karena `e2e-skins` menganggap `data-skin` non-kosong sebelum resolve sebagai kebocoran. `.verdict`, `[data-role="opponent-move"][data-skin]`, dan caption `.verdict__move` tetap ter-render sejak frame pertama `resolved`.
 
   Uji kebocoran meja kemudian membaca `[data-role="match-status"]`, `[data-seat="them"]`, dan `[data-role="table-beat"]`, dan punya cek negatif bahwa selector itu menemukan elemen.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
