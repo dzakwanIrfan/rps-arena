@@ -223,9 +223,9 @@ ags extend deploy-app --app rps-house-rules --namespace dzakwan-rpsarena --json 
 Ulangi dari `extend/rps-liars-table` (app `rps-liars-table`) dan `extend/rps-table-treasurer` (app `rps-table-treasurer`). User harus anggota grup `docker`; `ags` tidak dijalankan dengan `sudo`.
 
 - Ganti versi tag setiap ada perubahan kode (`v0.1.1`, `v0.1.2`, ...). Tag yang sama tidak menimpa image lama dengan aman.
-- [ ] Ketiga image ter-upload (`ags extend list-images --app <nama> --namespace dzakwan-rpsarena`).
-- [ ] Ketiga app ter-deploy. Kalau statusnya belum RUNNING setelah beberapa menit: `ags extend start-app --app <nama> --namespace dzakwan-rpsarena` (VERIFY: apakah deploy langsung menyalakan app).
-- [ ] Cek: `ags csm apps get --app <nama> --namespace dzakwan-rpsarena` menunjukkan app berjalan.
+- [x] Ketiga image ter-upload (`ags extend list-images --app <nama> --namespace dzakwan-rpsarena`).
+- [x] Ketiga app ter-deploy. Kalau statusnya belum RUNNING setelah beberapa menit: `ags extend start-app --app <nama> --namespace dzakwan-rpsarena` (VERIFY: apakah deploy langsung menyalakan app).
+- [x] Cek: `ags csm apps get --app <nama> --namespace dzakwan-rpsarena` menunjukkan app berjalan.
 - [ ] `rps-table-treasurer` dideploy setelah subscribe (langkah 4). Kalau subscribe dilakukan setelah deploy, restart app-nya.
 
 ### Langkah 7 · Permission tiap app
@@ -249,7 +249,7 @@ Modul dan aksinya (namespace ini menolak permission kustom):
 | | Cloud Save / Player Records | Read, Update | `rps-history` |
 | | Lobby / Notification | Create | `rps_table_settled` |
 
-- [ ] Permission terpasang. Kalau app sudah berjalan, restart app supaya token server-nya berisi permission baru.
+- [x] Permission terpasang. Kalau app sudah berjalan, restart app supaya token server-nya berisi permission baru.
 - VERIFY: modul Wallet [Read] untuk `GET .../wallets/currencies/{currencyCode}/transactions`. `ags describe` tidak mencantumkan permission-nya. Kalau 403, catat di `docs/progress.md`.
 
 ### Langkah 8 · Template dan pool `rps-table`
@@ -261,13 +261,13 @@ pnpm ags:setup --apply --namespace dzakwan-rpsarena
 
 Hasilnya: template `rps-table` (NONE, 2–2, Auto Join, `grpcSessionConfig {appName: rps-house-rules, functionFlag: 1}`) dan pool `rps-table` (ruleset `rps-1v1`).
 
-- [ ] Cek: `ags session templates get --name rps-table --namespace dzakwan-rpsarena --format json --no-input` memuat `grpcSessionConfig`.
+- [x] Cek: `ags session templates get --name rps-table --namespace dzakwan-rpsarena --format json --no-input` memuat `grpcSessionConfig`.
 
 ### Langkah 9 · Uji
 
-- [ ] `pnpm dev`, lalu `node scripts/e2e-table.mjs`. User1 dan user2 butuh minimal 20 RPSC.
-- [ ] Atau manual: dua browser (satu biasa, satu incognito), login user1 dan user2, keduanya klik "Play Liar's Table · 20 RPSC".
-- [ ] Bukti yang dicatat di `docs/progress.md`: attribute `house_rule` di session, saldo −20 saat duduk, saldo akhir = awal − 20 + chip akhir, `rps-history` berisi `mode: "liars-table"`, refund pada meja batal.
+- [x] `pnpm dev`, lalu `node scripts/e2e-table.mjs`. User1 dan user2 butuh minimal 20 RPSC.
+- [x] Atau manual: dua browser (satu biasa, satu incognito), login user1 dan user2, keduanya klik "Play Liar's Table · 20 RPSC".
+- [x] Bukti yang dicatat di `docs/progress.md`: attribute `house_rule` di session, saldo −20 saat duduk, saldo akhir = awal − 20 + chip akhir, `rps-history` berisi `mode: "liars-table"`, refund pada meja batal.
 
 ### Langkah 10 · Stop semuanya (biaya)
 
