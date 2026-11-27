@@ -37,7 +37,10 @@ export function PlayerPod({
     >
       <div className="pod__head">
         <h3 className="pod__name">{name}</h3>
-        {label ? <span className={cx('pod__pip', `pod__pip--${state}`)}>{label}</span> : null}
+        {label ? (
+          // An unwatched seat that still owes an action "thinks": three dots, three cycles, then still (R-39).
+          <span className={cx('pod__pip', `pod__pip--${state}`, state === 'acting' && !spotlight && 'pod__pip--thinking')}>{label}</span>
+        ) : null}
         {chips === null ? null : (
           <span className="pod__chips">
             <ChipIcon scale={2} />

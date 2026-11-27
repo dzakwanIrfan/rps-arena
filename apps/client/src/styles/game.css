@@ -469,3 +469,84 @@
     border: 3px solid CanvasText;
   }
 }
+
+/* ---- F5 juice (ui-design.md section 4a). Opacity only on the action bar: its click targets never move. ---- */
+.pod__pip--thinking::after {
+  content: '...';
+  display: inline-block;
+  width: 3ch;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.payout-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--role-ready);
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Three dots, three cycles (about 3.6 s), then they stay: no endless loop. */
+  .pod__pip--thinking::after {
+    animation: thinking-dots 1.2s steps(4, end) 3 both;
+  }
+
+  /* A new phase's controls fade in one after another; opacity only, so nothing moves under the pointer. */
+  .table-actions .move-button,
+  .table-actions .px-btn {
+    animation: control-in var(--dur-beat) var(--ease-step) both;
+  }
+
+  .table-actions .move-button:nth-child(2),
+  .table-actions .px-btn:nth-child(2) {
+    animation-delay: var(--stagger);
+  }
+
+  .table-actions .move-button:nth-child(3) {
+    animation-delay: calc(var(--stagger) * 2);
+  }
+
+  /* A hand result is stamped onto its pip when it settles. */
+  .hand-track__pip--win,
+  .hand-track__pip--lose,
+  .hand-track__pip--draw {
+    animation: stamp-in var(--dur-beat) var(--ease-step) both;
+  }
+
+  /* The table verdict lands like a stamp, then the coins rise once the payout is confirmed. */
+  .table-view .verdict {
+    animation: stamp-in var(--dur-flip) var(--ease-step) both;
+  }
+
+  .payout-cue {
+    animation: coin-rise var(--dur-travel) var(--ease-travel) both;
+  }
+}
+
+/* steps(4, end) over 0 to 4ch shows 0, 1, 2, 3 dots; the last frame holds all three. */
+@keyframes thinking-dots {
+  from {
+    width: 0;
+  }
+  to {
+    width: 4ch;
+  }
+}
+
+@keyframes control-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes coin-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

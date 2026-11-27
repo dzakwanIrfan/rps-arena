@@ -5,7 +5,7 @@ import type { TableHand, TableSeat, TableView as Table } from '../ags/liarsTable
 import { MoveCard } from '../components/game/MoveCard';
 import { PlayerPod } from '../components/game/PlayerPod';
 import { HandTrack, HouseRulePlaque, PhaseMeter, type HandResult } from '../components/game/TableHud';
-import { MoveIcon } from '../components/pixel-art/icons';
+import { CoinIcon, MoveIcon } from '../components/pixel-art/icons';
 import { cx } from '../components/ui/cx';
 import { Notice } from '../components/ui/Notice';
 import { PixelButton } from '../components/ui/PixelButton';
@@ -289,7 +289,15 @@ function TableResult({ step, settled }: { step: Extract<TableStep, { kind: 'fini
       <p className="verdict" role="status">
         {VERDICT_TEXT[step.outcome]}
       </p>
-      <p className="verdict__earned">{settled ? `Paid out: ${step.mine} RPSC back to your wallet.` : `Your ${step.mine} chips are on their way back as RPSC.`}</p>
+      <p className="verdict__earned">
+        {settled ? `Paid out: ${step.mine} RPSC back to your wallet.` : `Your ${step.mine} chips are on their way back as RPSC.`}
+        {settled && step.mine > 0 ? (
+          // The coins land once the treasurer (Event Handler) reported the payout; the sentence above already says it.
+          <span className="payout-cue" aria-hidden="true">
+            <CoinIcon scale={2} />+{step.mine}
+          </span>
+        ) : null}
+      </p>
     </div>
   );
 }

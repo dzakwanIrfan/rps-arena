@@ -13,7 +13,7 @@ export function DebugDrawer({ open, onClose, children }: { open: boolean; onClos
         </h3>
         <PixelButton onClick={onClose}>Close debug</PixelButton>
       </div>
-      <p className="status-line debug-drawer__note">Ctrl+Shift+D toggles this panel. Escape closes it.</p>
+      <p className="debug-drawer__note">Ctrl+Shift+D toggles this panel. Escape closes it.</p>
       {children}
     </aside>
   );

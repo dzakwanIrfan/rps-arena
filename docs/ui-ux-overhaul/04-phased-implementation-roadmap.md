@@ -191,6 +191,14 @@ Peringatan dari `UX_AUDIT.md:467` berlaku di sini: kalau teks pindah ke elemen b
 - Delivery Gate;
 - rekaman layar singkat satu meja penuh untuk review user.
 
+**Catatan pelaksanaan F5 (2026-11-27):**
+- Efek tekan tidak perlu ditambah, karena tombol dan `.move-button` sudah turun 3 px saat ditekan sejak UI v2.
+- Stagger kontrol fase memakai opacity saja, bukan transform, supaya target klik di Action Bar tidak pernah bergeser.
+- Pip "Thinking" bergerak 3 siklus (±3,6 s), lalu titiknya diam.
+- Pip hand distempel saat hasilnya keluar.
+- Stempel verdict meja, dan koin "+N" yang muncul hanya setelah payout dilaporkan Event Handler.
+- Audit `document.getAnimations()`: tidak ada animasi tanpa akhir, tidak ada yang lebih dari 5 s, dan tidak ada animasi sama sekali di mode reduced.
+
 ### F6 · Duel klasik
 
 **Scope file:**
