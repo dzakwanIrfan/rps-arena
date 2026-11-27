@@ -10,7 +10,7 @@ Berlaku untuk semua pekerjaan UI di `apps/client`: komponen, CSS, layout, ikon, 
 ## 1. Arah
 
 - **Design Read:** game client web untuk satu developer yang belajar AGS dengan dua akun uji. Bahasa visualnya layar handheld 8-bit yang pudar dan hangat.
-- **Dial:** ENERGY 2 / RHYTHM 2 / MOTION 1.
+- **Dial:** ENERGY 2 / RHYTHM 2. MOTION per permukaan (ADR 010): shell dan layar non-gameplay MOTION 1; permukaan gameplay (kartu Arena saat match berjalan atau selesai, termasuk Liar's Table) MOTION 3 menurut §4a.
 - **Motif identitas** di setiap layar:
   - bingkai pixel bertakik: border 3 px dengan sudut terpotong satu pixel;
   - palette swap: sprite yang sama berganti palet sesuai state.
@@ -55,6 +55,18 @@ Aturan:
   - satu aksen: terracotta.
 
   Warna baru hanya boleh masuk lewat tabel ini.
+- Peran gameplay (ADR 010) adalah alias token di atas, bukan warna baru. Komponen di `components/game/` memakai peran, bukan token dasar:
+
+  | Token peran | Alias | Pakai | Teks pendamping wajib |
+  | --- | --- | --- | --- |
+  | `--role-spotlight` | `--terracotta-ink` | bingkai pod yang masih harus bertindak | pip "Your move" / "Thinking" |
+  | `--role-ready` | `--sage-ink` | pod yang sudah bertindak; klaim jujur | pip "Ready"; stempel "HONEST" |
+  | `--role-bluff` | `--ochre-ink` | klaim yang ternyata bohong | stempel "BLUFF" |
+  | `--role-right-call` | `--sage-ink` | call yang benar | banner "Right call" |
+  | `--role-wrong-call` | `--ash-ink` | call yang salah, pihak yang membayar | banner "Wrong call" |
+  | `--role-urgent` | `--ochre-ink` | Phase Meter di 10 detik terakhir | angka detik |
+
+  Kontrasnya sama dengan token yang dialiaskan. Pasangan baru (teks di atas segmen meter, misalnya) tetap dihitung dengan skrip.
 - Menang, kalah, dan seri tidak pernah ditunjukkan dengan warna saja. Selalu ada teks ("You win", "You lose", "Draw") atau badge berlabel.
 - Tema:
   - Parchment dan Slate. Default mengikuti `prefers-color-scheme`, dan toggle di layar Account menimpanya (`src/theme.ts`).
@@ -92,9 +104,49 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 - **Fokus:** `:focus-visible` memakai `outline: 3px solid var(--ink)` dengan `outline-offset: 4px` di semua elemen interaktif, di kedua tema.
 - **Kursor:** pointer untuk kontrol aktif dan not-allowed untuk kontrol nonaktif, diatur di base layer (R-39).
 - **Forced colors:** di `@media (forced-colors: active)`, bingkai box-shadow diganti `border: 3px solid CanvasText`.
-- **Gerak (MOTION 1):**
+- **Gerak shell (MOTION 1):**
   - yang boleh: perubahan warna saat hover/fokus (≤ 120 ms, di dalam `prefers-reduced-motion: no-preference`) dan geser saat ditekan;
   - yang dilarang: loop, animasi masuk, kedip, dan parallax.
+  - Permukaan gameplay mengikuti §4a.
+
+### 4a. Gerak gameplay (MOTION 3, ADR 010)
+
+Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal dari token di `styles/tokens.css`. `lib/motion.ts` membacanya, dan Visual Sequencer (`components/game/sequencer.ts`) memutar beat sesuai durasi itu. Rinciannya ada di `docs/ui-ux-overhaul/02-theme-tokens-and-ui-kit.md` dan `03-liars-table-choreography.md`.
+
+| Token | Nilai | Untuk |
+| --- | --- | --- |
+| `--dur-tap` | 80ms | umpan balik tekan |
+| `--dur-beat` | 240ms | pip berganti, chip menetap, spotlight pindah |
+| `--dur-flip` | 320ms | kartu berbalik |
+| `--dur-travel` | 480ms | chip mengalir antar-pod |
+| `--dur-banner` | 900ms | banner fase (batas atas sebelum kontrol aktif) |
+| `--dur-hold` | 600ms (reduced: 300ms) | jeda sebelum vonis call |
+| `--stagger` | 60ms | jarak antar-elemen dalam satu kelompok |
+| `--ease-step` / `--ease-travel` | `steps(4, end)` / `steps(8, end)` | easing bertangga 8-bit |
+| `--shake-amp` / `--shake-dur` | 3px / 240ms | shake vonis call |
+
+- **Yang boleh, masing-masing dengan tujuan:**
+  - banner fase: fase berganti dan apa yang diminta;
+  - flip kartu: tersembunyi menjadi terbuka;
+  - chip mengalir + floating cue: siapa membayar siapa dan berapa;
+  - spotlight pindah: siapa yang masih harus bertindak;
+  - stagger: kelompok dibaca berurutan;
+  - shake: vonis call, paling banyak satu per hand;
+  - stempel verdict: meja ditutup.
+- **Yang dilarang:**
+  - loop tanpa akhir; gerak lebih dari 5 detik wajib berhenti sendiri (R-39);
+  - kedip lebih dari 3 kali per detik dan kilatan layar penuh;
+  - parallax dan gerak terkait scroll;
+  - gerak apa pun di shell;
+  - gerak pada Action Bar selain umpan balik tekan, karena target klik tidak boleh berpindah;
+  - shake di luar vonis call.
+- **Anggaran:** banner fase ≤ 900 ms dan sekuens reveal ≤ 4 detik sebelum kontrol aktif. Antrean di-flush kalau sisa fase di bawah 5 detik. Tombol "Skip" tersedia selama sekuens yang memblokir.
+- **Mode:**
+  - `prefers-reduced-motion: reduce` membuat semua durasi 0 kecuali hold 300 ms; tidak ada shake, flip, atau perjalanan chip;
+  - `?motion=instant` membuat semuanya 0, untuk run lokal cepat.
+
+  Urutan beat dan atribut tetap sama di semua mode.
+- **Forced colors:** bingkai spotlight dan stempel memakai `border: 3px solid CanvasText`; perannya tetap terbaca dari teks.
 - **`.score-row`:** label, titik pixel persegi (`linear-gradient`, bukan `border: dotted`), lalu nilai rata kanan.
 - **Spasi:** 4 / 8 / 12 / 16 / 24 / 32 / 48 px.
 
@@ -213,6 +265,7 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
 ## 7. Komponen
 
 - **Primitif** di `components/ui/`: PixelButton, PixelCard, PixelBadge, PixelModal, Field, Notice, RowList, ScoreRow. Panel wajib memakai primitif ini. Jangan menulis sendiri kerangka `section`/`h2`, `p.error`, daftar berjudul, atau toggle (D-01 sampai D-13 di `UX_AUDIT.md`).
+- **Kit gameplay** di `components/game/` (ADR 010) menyusun primitif `components/ui/` dan tidak menggandakannya. Daftar komponen dan aturannya ada di `docs/ui-ux-overhaul/02-theme-tokens-and-ui-kit.md` §5. Komponen kit tidak memanggil store atau SDK; panel yang menghubungkannya.
 - **Tombol utama:** satu tombol `primary` per layar.
 - **Toggle:** label tetap + `aria-pressed` (pola WAI-ARIA APG). Label tidak berubah mengikuti state.
 - **PixelModal:**
@@ -272,6 +325,12 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - "Refresh token now", "Ask the backend who I am", tombol activity, dan "Simulate connection drop (dev only)" ada di layar Log;
   - klik di layar yang tidak aktif didahului helper `openScreen`; sign out lewat `clickSignOut`, yang menerima konfirmasi bila pemain masih antre atau dalam duel.
 - **Liar's Table** (ADR 009): `.table-view[data-table-status][data-table-phase]`, deklarasi lawan di `[data-role="table-claim"][data-move]` (publik menurut aturan, setelah kedua pemain declare), baris hand `[data-hand]` di daftar "Revealed hands", tombol "Play Liar's Table · 20 RPSC", "Take a seat · 20 RPSC", "Call the bluff", "Let it stand", "Leave the table", "Back to the Arena". Lock lawan tidak pernah dirender sebelum reveal.
+- **UI/UX overhaul** (ADR 010, `docs/ui-ux-overhaul/04-phased-implementation-roadmap.md` §2) menambah kontrak secara bertahap:
+  - mulai F2: score-row "Opponent" dan "Game session" pindah ke Debug Drawer, yang selalu ter-mount (`hidden`), sehingga `textContent` tetap terbaca;
+  - mulai F3: `[data-seat="you"|"them"][data-chips]` di Player Pod menggantikan score-row "Your chips"; `[data-house-rule]` menggantikan score-row "House rule"; `[data-hand]` pindah ke pip Hand Track;
+  - mulai F4: `.table-view[data-sequencer="idle"|"playing"][data-beat]` (presentasi; `data-table-status` dan `data-table-phase` tetap otoritatif dari store), region `[data-role="table-beat"]`, dan helper `waitBeatsIdle`.
+
+  Uji kebocoran meja kemudian membaca `[data-role="match-status"]`, `[data-seat="them"]`, dan `[data-role="table-beat"]`, dan punya cek negatif bahwa selector itu menemukan elemen.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI

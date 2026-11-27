@@ -170,3 +170,9 @@ export function reportConsole({ report }, sides) {
 export async function leaveDuelIfAny(page) {
   if (await page.evaluate(`document.body.innerText.includes('Leave the match')`)) await page.click('button', 'Leave the match');
 }
+
+/** Waits until the gameplay Visual Sequencer has played every queued beat (ADR 010). A board without the attribute
+ * (before UI overhaul F4) counts as idle, so callers can use it already. */
+export async function waitBeatsIdle(page, { timeoutMs = 15_000 } = {}) {
+  await page.waitFor(`(document.querySelector('.table-view')?.dataset.sequencer ?? 'idle') === 'idle'`, { label: 'beats idle', timeoutMs });
+}

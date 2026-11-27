@@ -65,6 +65,42 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
+  /* Gameplay roles (ADR 010): aliases of the tokens above, so both themes follow without a second block.
+     Every role is shown with text too (a pip, a stamp, a banner), never by colour alone. */
+  --role-spotlight: var(--terracotta-ink);
+  --role-ready: var(--sage-ink);
+  --role-bluff: var(--ochre-ink);
+  --role-right-call: var(--sage-ink);
+  --role-wrong-call: var(--ash-ink);
+  --role-urgent: var(--ochre-ink);
+  /* Gameplay motion (MOTION 3 on gameplay surfaces only, ui-design.md section 4a). lib/motion.ts reads these, so the
+     Visual Sequencer and the CSS keyframes share one set of numbers. Stepped easing keeps the 8-bit feel. */
+  --dur-tap: 80ms;
+  --dur-beat: 240ms;
+  --dur-flip: 320ms;
+  --dur-travel: 480ms;
+  --dur-banner: 900ms;
+  --dur-hold: 600ms;
+  --stagger: 60ms;
+  --ease-step: steps(4, end);
+  --ease-travel: steps(8, end);
+  --shake-amp: 3px;
+  --shake-dur: 240ms;
+}
+
+/* Reduced motion: nothing travels, flips, or shakes; a short hold keeps the order of a reveal readable. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-tap: 0ms;
+    --dur-beat: 0ms;
+    --dur-flip: 0ms;
+    --dur-travel: 0ms;
+    --dur-banner: 0ms;
+    --dur-hold: 300ms;
+    --stagger: 0ms;
+    --shake-amp: 0px;
+    --shake-dur: 0ms;
+  }
 }
 
 /* Slate (dark). Kept in two blocks because CSS cannot share one rule between a media query and an attribute selector. */

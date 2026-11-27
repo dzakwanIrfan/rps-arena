@@ -16,7 +16,7 @@ Ringkasan arah visual untuk client `apps/client`. Spesifikasi lengkap ada di `.c
   - bingkai pixel bertakik (border 3 px dengan sudut terpotong);
   - palette swap: sprite yang sama berganti palet sesuai state, misalnya batu yang kalah memudar ke abu-abu.
 - **Satu aksen:** terracotta, hanya untuk aksi utama dan move yang dipilih.
-- **Dial:** ENERGY 2 / RHYTHM 2 / MOTION 1.
+- **Dial:** ENERGY 2 / RHYTHM 2. MOTION 1 untuk shell dan layar non-gameplay, MOTION 3 untuk permukaan gameplay (ADR 010, `.claude/rules/ui-design.md` §4a).
 - **Design Read:** game client web untuk satu developer yang belajar AGS dengan dua akun uji.
 
 ## Keputusan

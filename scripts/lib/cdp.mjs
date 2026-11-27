@@ -17,9 +17,10 @@ export function safeUrl(url) {
   }
 }
 
-export async function launchChrome({ port = 9334, width = 1280, height = 800, headless = true } = {}) {
+export async function launchChrome({ port = 9334, width = 1280, height = 800, headless = true, reducedMotion = false } = {}) {
   // A throwaway profile: no cookies or sessions from the user's real browser, deleted on close.
   // headless: false opens a visible window, for steps only a person may do (typing their own password).
+  // reducedMotion: the page sees prefers-reduced-motion: reduce, so gameplay beats run at their reduced durations (ADR 010).
   const profile = mkdtempSync(join(tmpdir(), 'rps-e2e-'));
   const proc = spawn(
     'google-chrome',
@@ -50,6 +51,7 @@ export async function launchChrome({ port = 9334, width = 1280, height = 800, he
   }
   const page = await Page.connect(target.webSocketDebuggerUrl);
   await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  if (reducedMotion) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   return {
     page,
     async close() {
