@@ -30,6 +30,7 @@ import {
 import { valueOf } from '../state/load';
 import { closeDebug, installDebugShortcut, useDebugOpen } from '../state/debugDrawer';
 import { isTableOver, tableHeadline, tableHint, tableRules, tableStep } from '../table/tableMachine';
+import { useTableStage } from '../table/tableSequencer';
 import type { TableStoreState } from '../table/tableStore';
 import { usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
@@ -134,6 +135,7 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
   const { match, duel, referee, errorCode } = useMatch();
   const now = useNow(open && atTable && table.view?.phaseDeadline ? 1_000 : null);
   const deadline = table.view?.phaseDeadline ?? null;
+  const stage = useTableStage();
   const notes: string[] = [];
   if (!connected) notes.push('Lobby WebSocket is down; session and matchmaking notifications wait for the reconnect.');
   if (match.phase === 'in_session' && referee.kind === 'waiting') notes.push('AMS is assigning a dedicated server to this duel; the moves open once it answers.');
@@ -150,6 +152,9 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
         {atTable && table.view ? <ScoreRow label="Table" value={`${table.view.status} · ${table.view.phase} · hand ${table.view.hand}`} /> : null}
         {atTable && deadline !== null ? <ScoreRow label="Phase deadline" value={`${deadline} (${Math.max(0, Math.round((deadline - now) / 1000))} s left)`} /> : null}
         {atTable && table.errorCode ? <ScoreRow label="Table error code" value={table.errorCode} /> : null}
+        {atTable ? <ScoreRow label="Beat" value={stage.beat ? `${stage.beat.kind}${stage.beat.hand ? ` (hand ${stage.beat.hand})` : ''}${stage.blocked ? ', blocking' : ''}` : 'idle'} /> : null}
+        {atTable ? <ScoreRow label="Queued beats" value={String(stage.queued)} /> : null}
+        {atTable && stage.beat?.mismatch ? <ScoreRow label="Replay mismatch" value="chips jumped to the referee's chipsAfter" /> : null}
       </dl>
       {atTable && table.error ? <p className="debug-drawer__raw">{table.error}</p> : null}
       {notes.map((note) => (

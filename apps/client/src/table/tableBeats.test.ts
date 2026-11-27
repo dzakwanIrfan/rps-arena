@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TableHand, TableSeat, TableView } from '../ags/liarsTable';
 import { DEFAULT_DURATIONS as D, INSTANT_DURATIONS } from '../lib/motion';
-import { beatsBetween, type TableBeat } from './tableBeats';
+import { beatsBetween, beatText, type TableBeat } from './tableBeats';
 
 const seat = (patch: Partial<TableSeat> = {}): TableSeat => ({
   userId: 'u',
@@ -149,5 +149,54 @@ describe('beatsBetween', () => {
     const beats = beatsBetween(before, after, INSTANT_DURATIONS);
     expect(kinds(beats)).toEqual(kinds(beatsBetween(before, after, D)));
     expect(beats.every((b) => b.ms === 0)).toBe(true);
+  });
+});
+
+describe('beat details for the board', () => {
+  const before = view({ hand: 3, phase: 'CALL', hands: [earlier(1, [20, 20]), earlier(2, [24, 16])], seats: [seat({ chips: 24 }), seat({ chips: 16 })] });
+  const after = view({ hand: 4, phase: 'DECLARE', hands: [...before.hands, handThree], seats: [seat({ chips: 36 }), seat({ chips: 4 })] });
+  const beats = beatsBetween(before, after, D);
+
+  it('stamps who lied and shakes only on the first call verdict of the hand', () => {
+    expect(beats.find((b) => b.kind === 'stamps')?.lied).toEqual([false, true]);
+    expect(beats.filter((b) => b.kind === 'call_verdict').map((b) => Boolean(b.shake))).toEqual([true, false]);
+  });
+
+  it('words each beat from your side, with the amounts that really moved', () => {
+    const text = beats.map((b) => beatText(b, 0, 'RPS Tester 2'));
+    expect(text).toEqual([
+      'Hand 3 revealed',
+      null,
+      'RPS Tester 2 bluffed, you told the truth',
+      'You win the hand: +4',
+      'Liar! Right call: +4',
+      'Liar! RPS Tester 2 called wrong: +4',
+      null,
+      'Hand 4: declare',
+    ]);
+    // The other seat hears the mirror image.
+    expect(beatText(beats[4]!, 1, 'RPS Tester 1')).toBe('Liar! RPS Tester 1 caught your bluff: -4');
+  });
+
+  it('never names a move before the cards are up', () => {
+    const lockPhase = beatsBetween(view(), view({ phase: 'LOCK', seats: [seat({ declared: 'rock', hasDeclared: true }), seat({ declared: 'paper', hasDeclared: true })] }), D);
+    for (const b of lockPhase) expect(beatText(b, 0, 'Them') ?? '').not.toMatch(/rock|paper|scissors/);
+  });
+});
+
+describe('reduced motion', () => {
+  it('holds each speaking beat for the hold when nothing moves, and stays instant in instant mode', () => {
+    const before = view({ phase: 'CALL' });
+    const after = view({ hand: 2, hands: [earlier(1, [20, 20])] });
+    const reduced = beatsBetween(before, after, { ...INSTANT_DURATIONS, hold: 300 });
+    expect(reduced.map((b) => [b.kind, b.ms])).toEqual([
+      ['reveal_start', 300],
+      ['cards_flip', 0],
+      ['stamps', 300],
+      ['stake_transfer', 300],
+      ['hand_settled', 0],
+      ['phase_open', 300],
+    ]);
+    expect(beatsBetween(before, after, INSTANT_DURATIONS).every((b) => b.ms === 0)).toBe(true);
   });
 });

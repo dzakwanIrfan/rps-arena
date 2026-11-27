@@ -9,17 +9,23 @@ export function MoveCard({
   move,
   state,
   role,
+  stamp,
+  flip = false,
 }: {
   kind: 'claim' | 'lock';
   move: Move | null;
   // empty: nothing played yet; down: played but hidden; up: shown.
   state: 'empty' | 'down' | 'up';
   role?: string;
+  // After a reveal: whether this claim matched the lock (ADR 010). Always words, never colour alone.
+  stamp?: 'honest' | 'bluff' | null;
+  // Turning over right now (the cards_flip beat); the CSS animation only runs with motion allowed.
+  flip?: boolean;
 }) {
   const caption = kind === 'claim' ? 'Claim' : 'Lock';
   return (
     <figure
-      className={cx('move-card', `move-card--${state}`)}
+      className={cx('move-card', `move-card--${state}`, flip && 'move-card--flip', stamp && `move-card--${stamp}`)}
       data-card-kind={kind}
       data-face={state}
       {...(state === 'up' && move ? { 'data-move': move } : {})}
@@ -28,6 +34,11 @@ export function MoveCard({
       <div className="move-card__face">
         {state === 'up' && move ? <MoveIcon move={move} scale={2} /> : state === 'down' ? kind === 'lock' ? <LockIcon scale={2} /> : <CardBackIcon scale={2} /> : null}
       </div>
+      {stamp ? (
+        <span className="move-card__stamp" data-stamp={stamp}>
+          {stamp === 'bluff' ? 'BLUFF' : 'HONEST'}
+        </span>
+      ) : null}
       <figcaption className="move-card__caption">
         {caption}
         <span className="move-card__value">{state === 'up' && move ? move : state === 'down' ? 'hidden' : 'none yet'}</span>

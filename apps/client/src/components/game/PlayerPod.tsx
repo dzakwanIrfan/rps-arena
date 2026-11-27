@@ -13,6 +13,7 @@ export function PlayerPod({
   state,
   label,
   spotlight,
+  delta,
   children,
 }: {
   side: 'you' | 'them';
@@ -21,6 +22,8 @@ export function PlayerPod({
   state: PodState;
   label: string;
   spotlight: boolean;
+  // Chips moving in or out right now: a floating +4 / -4 cue. `key` restarts its animation for each beat.
+  delta?: { amount: number; key: string } | null;
   children?: ReactNode;
 }) {
   return (
@@ -39,6 +42,11 @@ export function PlayerPod({
           <span className="pod__chips">
             <ChipIcon scale={2} />
             <span className="pod__chip-count">{chips}</span>
+            {delta && delta.amount !== 0 ? (
+              <span key={delta.key} className={cx('pod__delta', delta.amount > 0 ? 'pod__delta--in' : 'pod__delta--out')} aria-hidden="true">
+                {delta.amount > 0 ? `+${delta.amount}` : `${delta.amount}`}
+              </span>
+            ) : null}
             <span className="sr-only"> chips</span>
           </span>
         )}

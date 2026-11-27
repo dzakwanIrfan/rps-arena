@@ -12,7 +12,18 @@ import { TableBoard } from '../panels/TableView';
 import { VerdictMove } from '../panels/VerdictMove';
 import { applyTheme, type Theme } from '../theme';
 import { SpriteSheet } from './SpriteSheet';
-import { TABLE_FIXTURES } from './tableFixtures';
+import { createSequencer, useSequencer } from '../components/game/sequencer';
+import { motionDurations, motionMode } from '../lib/motion';
+import { beatsBetween, type TableBeat, type TableSnapshot } from '../table/tableBeats';
+import { REVEAL_DEMO, TABLE_FIXTURES } from './tableFixtures';
+
+// ADR 010: one local Visual Sequencer for the gallery, so the documented reveal can be played and reviewed.
+const demoSnapshot = (view: TableSnapshot['view']): TableSnapshot => ({ view, chips: [view.seats[0]!.chips, view.seats[1]!.chips] });
+const demo = createSequencer<TableSnapshot | null, TableBeat>(null);
+const playDemo = () => {
+  demo.reset(demoSnapshot(REVEAL_DEMO.before));
+  demo.push(beatsBetween(REVEAL_DEMO.before, REVEAL_DEMO.after, motionDurations(motionMode())), demoSnapshot(REVEAL_DEMO.after));
+};
 
 // Dev-only review page at #__ui (never in the navigation): every primitive and sprite in both themes, for the
 // design review and the screenshots that back each Delivery Gate report.
@@ -21,6 +32,8 @@ export function Gallery() {
   const [modalOpen, setModalOpen] = useState(false);
   const [pressed, setPressed] = useState(true);
   const [tableStep, setTableStep] = useState('Lock');
+  const demoStage = useSequencer(demo);
+  const demoTable = { ...TABLE_FIXTURES.Lock!, view: REVEAL_DEMO.after };
   const switchTheme = (next: Theme) => {
     applyTheme(next, { remember: false });
     setTheme(next);
@@ -105,6 +118,13 @@ export function Gallery() {
           ))}
         </div>
         <TableBoard table={TABLE_FIXTURES[tableStep] ?? TABLE_FIXTURES.Lock!} opponentName="RPS Tester 2" />
+      </PixelCard>
+
+      <PixelCard titleId="g-reveal" title="Reveal choreography">
+        <div className="px-actions">
+          <PixelButton onClick={playDemo}>Play the reveal</PixelButton>
+        </div>
+        <TableBoard table={demoTable} stage={demoStage.displayed ? demoStage : undefined} onSkip={() => demo.skip()} opponentName="RPS Tester 2" />
       </PixelCard>
 
       {/* ADR 010: the gameplay Debug Drawer, open, with the kind of rows the Arena puts in it. */}

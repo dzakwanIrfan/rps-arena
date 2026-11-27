@@ -166,6 +166,12 @@ Peringatan dari `UX_AUDIT.md:467` berlaku di sini: kalau teks pindah ke elemen b
 - emulasi reduced-motion manual;
 - Delivery Gate.
 
+**Catatan pelaksanaan F4 (2026-11-27):**
+- Banner "Liar!" memakai ink terbalik, bukan terracotta, karena terracotta adalah satu-satunya aksen untuk aksi utama.
+- Kartu hand yang sedang di-reveal tidak membawa `data-role="table-claim"`.
+- Di mode reduced, beat yang membawa teks tertahan selama `--dur-hold` (300 ms), sedangkan beat tanpa teks (`cards_flip`, `hand_settled`) instan. Karena itu cek beat di E2E memakai `stake_transfer`, bukan `hand_settled`.
+- Bagian F5 yang sudah ikut masuk F4: shake vonis (satu per hand, hanya area meja) dan flip kartu.
+
 ### F5 · Game juice
 
 **Scope file:**

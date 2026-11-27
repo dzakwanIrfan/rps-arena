@@ -7,12 +7,12 @@
 //   4. both screens agree on the result, chips add up to 40, and after rps_table_settled each wallet equals
 //      before - 20 + final chips (paid by the Event Handler);
 //   5. a table where only one player sits is cancelled after 60 s and that player's buy-in comes back.
-// Usage: node scripts/e2e-table.mjs [--skip-cancel]   (needs `pnpm dev`, the three Extend apps running, and
+// Usage: node scripts/e2e-table.mjs [--skip-cancel] [--reduced-motion]   (needs `pnpm dev`, the three Extend apps running, and
 // `pnpm ags:setup --apply`; see docs/admin-portal-checklist.md Phase 11). Test users 1 and 2 need 20 RPSC each.
 // Exit code 2 means BLOCKED: configuration or funds are missing, so the run proves nothing about the code yet.
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
-import { bothInSession, dumpState, lobbyConnected, matchError, phaseIs, reportConsole, reporter, signInDev, signOut } from './lib/e2e.mjs';
+import { bothInSession, dumpState, lobbyConnected, matchError, phaseIs, reportConsole, reporter, signInDev, signOut, waitBeatsIdle } from './lib/e2e.mjs';
 
 const BUY_IN = 20;
 const MOVES = ['rock', 'paper', 'scissors'];
@@ -25,6 +25,14 @@ const handsShown = (page) => page.evaluate(`document.querySelectorAll('.table-vi
 const claim = (page) => page.evaluate(`document.querySelector('[data-role="table-claim"]')?.dataset.move ?? null`);
 const tableError = `(document.querySelector('.table-view .error')?.textContent ?? '')`;
 const canPick = (move) => `[...document.querySelectorAll('.table-view .move-button')].some((el) => el.textContent.includes(${JSON.stringify(move)}) && !el.disabled)`;
+// ADR 010: record every beat the Visual Sequencer plays, on the page itself, so a short beat is never missed by a poll.
+const recordBeats = (page) =>
+  page.evaluate(`(() => {
+    window.__beats = [];
+    const seen = () => { const el = document.querySelector('.table-view'); const b = el?.dataset.beat; if (b && window.__beats.at(-1) !== b) window.__beats.push(b); };
+    new MutationObserver(seen).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-beat'] });
+  })()`);
+const beatsSeen = (page) => page.evaluate(`window.__beats ?? []`);
 const banned = (page) => page.evaluate(`[...document.querySelectorAll('.table-view .move-button')].find((el) => el.disabled && el.textContent.includes('banned'))?.querySelector('.move-button__label')?.textContent ?? null`);
 
 async function waitBalance(page, want, label) {
@@ -47,8 +55,11 @@ run(async () => {
   const results = reporter();
   const { report } = results;
   const skipCancel = process.argv.includes('--skip-cancel');
-  const a = await launchChrome({ port: 9361 });
-  const b = await launchChrome({ port: 9362 });
+  // --reduced-motion: both browsers ask for prefers-reduced-motion: reduce, so every beat runs at its reduced length.
+  const reducedMotion = process.argv.includes('--reduced-motion');
+  if (reducedMotion) console.log('[INFO] prefers-reduced-motion: reduce');
+  const a = await launchChrome({ port: 9361, reducedMotion });
+  const b = await launchChrome({ port: 9362, reducedMotion });
   try {
     await signInDev(a.page, 1);
     await signInDev(b.page, 2);
@@ -89,6 +100,7 @@ run(async () => {
     const rule = await a.page.evaluate(`document.querySelector('.table-view [data-house-rule] summary')?.textContent ?? ''`);
     console.log(`[INFO] house rule from the Session Manager override: ${rule || '(none shown)'}`);
 
+    await recordBeats(a.page);
     // 3. Play until the table ends. A is honest and calls; B bluffs and lets A's declaration stand.
     let hiddenWhileDeclaring = true;
     let lockNeverShown = true;
@@ -109,6 +121,8 @@ run(async () => {
       await b.page.click('.table-view .move-button', bSays);
 
       await Promise.all([a.page, b.page].map((p) => p.waitFor(`document.querySelector('.table-view')?.dataset.tablePhase === 'LOCK'`, { label: `hand ${hand}: lock phase`, timeoutMs: 40_000 })));
+      // The seats show the sequencer's snapshot: let the "claims are open" beat land before reading them.
+      await Promise.all([a.page, b.page].map((p) => waitBeatsIdle(p)));
       if ((await claim(a.page)) !== bSays || (await claim(b.page)) !== aMove) claimsMatch = false;
       await b.page.waitFor(canPick(bPlays), { label: `hand ${hand}: B can lock` });
       await b.page.click('.table-view .move-button', bPlays);
@@ -116,7 +130,7 @@ run(async () => {
       // SECURITY: before the reveal, nothing on A's screen may carry B's locked move (only B's public declaration).
       // UI overhaul F3: everything about B on A's screen lives in B's seat ([data-seat="them"]). A's own seat is left out
       // on purpose: A's cards are open to A and may name the same move.
-      const leakScope = `[...document.querySelectorAll('[data-role="match-status"], .table-view [data-seat="them"], [data-role="table-claim"]')]`;
+      const leakScope = `[...document.querySelectorAll('[data-role="match-status"], .table-view [data-seat="them"], [data-role="table-claim"], [data-role="table-beat"]')]`;
       if (!(await a.page.evaluate(`${leakScope}.some((el) => el.matches('[data-seat="them"]'))`))) leakCheckSawSeat = false;
       const leak = await a.page.evaluate(`${leakScope}.some((el) => el.textContent.includes(${JSON.stringify(bPlays)}))`);
       if (leak && bPlays !== bSays) lockNeverShown = false;
@@ -132,9 +146,20 @@ run(async () => {
     report('declarations stay hidden until both players declared', hiddenWhileDeclaring);
     report("each player sees the other's declaration in the lock phase", claimsMatch);
     report("the opponent's lock never shows before the reveal", lockNeverShown && leakCheckSawSeat, leakCheckSawSeat ? '' : "B's seat was not on A's screen, so the leak check read nothing");
+    // ADR 010: each revealed hand played its reveal before settling (beats, not a jump), on A's screen.
+    await waitBeatsIdle(a.page, { timeoutMs: 30_000 });
+    const beats = await beatsSeen(a.page);
+    // stake_transfer always speaks, so it stays on screen even under reduced motion (hold), unlike hand_settled,
+    // which is instant there and never shows as a data-beat.
+    const reveals = beats.filter((x) => x === 'reveal_start').length;
+    const stakes = beats.filter((x) => x === 'stake_transfer').length;
+    const ordered = beats.indexOf('reveal_start') !== -1 && beats.indexOf('reveal_start') < beats.indexOf('stake_transfer');
+    report('each revealed hand plays its reveal in order', ordered && reveals >= 4 && stakes >= reveals, `${reveals} reveals, ${stakes} chip transfers`);
 
     // 4. Result on both screens, then the Event Handler pays the chips back.
     const finished = await Promise.all([a.page, b.page].map((p) => p.waitFor(`document.querySelector('.table-view')?.dataset.tableStatus === 'FINISHED'`, { label: 'table finished', timeoutMs: 60_000 }).then(() => true, () => false)));
+    // The last reveal and the final stamp play after FINISHED arrives: read the result once the beats are done.
+    await Promise.all([a.page, b.page].map((p) => waitBeatsIdle(p, { timeoutMs: 30_000 })));
     report('the table finishes', finished.every(Boolean), `hands shown ${await handsShown(a.page)}`);
     // UI overhaul F3: chips are on the player's own seat as data-chips.
     const chipsOf = (page) => page.evaluate(`Number(document.querySelector('.table-view [data-seat="you"]')?.dataset.chips)`);

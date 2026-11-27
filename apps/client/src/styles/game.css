@@ -318,3 +318,154 @@
     background: CanvasText;
   }
 }
+
+/* ---- F4 choreography (ui-design.md section 4a). Durations come from the motion tokens; the Visual Sequencer waits
+   the same amount. Layout never depends on a beat: the stage keeps its height, so no click target moves. ---- */
+.table-felt {
+  display: grid;
+  gap: 12px;
+}
+
+/* The beat stage between the seats: one line of what just happened, also the live region. */
+.table-center {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.table-banner {
+  padding: 6px 12px;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--frame-ring);
+}
+
+/* "Liar!": inverted ink, the loudest thing on the table without spending the terracotta accent. */
+.table-banner--call {
+  color: var(--surface);
+  background: var(--ink);
+}
+
+/* Revealed claims: HONEST or BLUFF in words, on the claim card. */
+.move-card {
+  position: relative;
+}
+
+.move-card__stamp {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 2px 4px;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  background: var(--surface);
+  box-shadow: var(--frame-ring);
+}
+
+.move-card__stamp[data-stamp='honest'] {
+  color: var(--role-ready);
+}
+
+.move-card__stamp[data-stamp='bluff'] {
+  color: var(--role-bluff);
+}
+
+/* Chips moving: a floating +4 / -4 next to the count. */
+.pod__chips {
+  position: relative;
+}
+
+.pod__delta {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 8px);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+.pod__delta--in {
+  color: var(--role-ready);
+}
+
+.pod__delta--out {
+  color: var(--role-wrong-call);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .table-banner {
+    animation: table-banner-in var(--dur-beat) var(--ease-step) both;
+  }
+
+  .move-card--flip .move-card__face {
+    animation: card-flip var(--dur-flip) var(--ease-step) both;
+  }
+
+  .move-card__stamp {
+    animation: stamp-in var(--dur-beat) var(--ease-step) both;
+  }
+
+  .pod__delta {
+    animation: chip-float var(--dur-travel) var(--ease-travel) both;
+  }
+
+  .table-felt--shake {
+    animation: felt-shake var(--shake-dur) var(--ease-step) both;
+  }
+}
+
+@keyframes table-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* A card turning over: squeeze to a sliver and back, in steps. */
+@keyframes card-flip {
+  50% {
+    transform: scaleX(0.1);
+  }
+}
+
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@keyframes chip-float {
+  from {
+    opacity: 1;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes felt-shake {
+  25% {
+    transform: translateX(calc(-1 * var(--shake-amp)));
+  }
+  75% {
+    transform: translateX(var(--shake-amp));
+  }
+}
+
+@media (forced-colors: active) {
+  .table-banner,
+  .move-card__stamp {
+    border: 3px solid CanvasText;
+  }
+}

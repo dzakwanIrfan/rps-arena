@@ -42,12 +42,25 @@ export interface TableBeat extends Beat<TableSnapshot> {
   amount?: number;
   right?: boolean; // call_verdict: the call was right
   mismatch?: boolean; // hand_settled: the client's replay of the hand did not match the referee; shown as is
+  lied?: [boolean, boolean]; // stamps: which seats played something else than they declared
+  shake?: boolean; // call_verdict: the one shake of this hand (ui-design.md section 4a: at most one per hand)
 }
 
 const other = (seat: Seat): Seat => (seat === 0 ? 1 : 0);
 const chipsOf = (view: TableView): [number, number] => [view.seats[0]?.chips ?? 0, view.seats[1]?.chips ?? 0];
 
 export function beatsBetween(prev: TableView | null, next: TableView, d: MotionDurations): TableBeat[] {
+  return withHolds(rawBeats(prev, next, d), d);
+}
+
+// Reduced motion: nothing moves (durations 0), but a beat that says something stays up for the hold, so the order of
+// a reveal can still be read. Instant mode has hold 0 too and stays instant.
+const SPEAKS = new Set<TableBeatKind>(['claims_open', 'phase_open', 'reveal_start', 'stamps', 'stake_transfer', 'call_verdict', 'table_finished', 'table_cancelled']);
+function withHolds(beats: TableBeat[], d: MotionDurations): TableBeat[] {
+  return beats.map((b) => (b.ms === 0 && SPEAKS.has(b.kind) ? { ...b, ms: d.hold } : b));
+}
+
+function rawBeats(prev: TableView | null, next: TableView, d: MotionDurations): TableBeat[] {
   // A first view (reload, sign-in, adopted duel) or another table is shown as it is.
   if (!prev || prev.sessionId !== next.sessionId) return [];
   const you = next.yourSeat;
@@ -107,12 +120,14 @@ function revealBeats(hand: TableHand, before: [number, number], view: TableView,
   const open: TableBeat[] = [
     { kind: 'reveal_start', hand: hand.number, ms: d.beat + d.stagger, blocking: true, snapshot: at(before) },
     { kind: 'cards_flip', hand: hand.number, ms: d.flip + d.stagger, blocking: true, snapshot: at(before) },
-    { kind: 'stamps', hand: hand.number, ms: d.beat, blocking: true, snapshot: at(before) },
+    { kind: 'stamps', hand: hand.number, ms: d.beat, blocking: true, snapshot: at(before), lied: [Boolean(hand.seats[0]?.lied), Boolean(hand.seats[1]?.lied)] },
   ];
 
   const steps = replay(hand, before, view);
   if (!steps) return [...open, { ...settled, mismatch: true }];
-  return [...open, ...steps.map((s) => ({ ...s, hand: hand.number, blocking: true, snapshot: at(s.chips) }) as TableBeat), settled].map((b) =>
+  const firstCall = steps.findIndex((s) => s.kind === 'call_verdict');
+  const played = steps.map((s, i) => ({ ...s, hand: hand.number, blocking: true, snapshot: at(s.chips), ...(i === firstCall ? { shake: true } : {}) }) as TableBeat);
+  return [...open, ...played, settled].map((b) =>
     b.kind === 'stake_transfer' ? { ...b, ms: d.travel } : b.kind === 'call_verdict' ? { ...b, ms: d.hold + d.travel } : b,
   );
 }
@@ -168,4 +183,41 @@ function replay(hand: TableHand, before: [number, number], view: TableView): Ste
     steps.push({ kind: 'call_verdict', seat: caller, right, from: payer, to: other(payer), amount, chips: [chips[0], chips[1]], ms: 0 });
   }
   return chips[0] === final[0] && chips[1] === final[1] ? steps : null;
+}
+
+// What a beat says out loud: the banner text and the [data-role="table-beat"] live region. null: nothing to say (the
+// pods already show it). SECURITY: nothing here names the opponent's lock before cards_flip, and the referee never
+// sends it before the reveal anyway.
+export function beatText(beat: TableBeat, you: Seat | null, them: string): string | null {
+  const mine = (seat: Seat | undefined) => seat !== undefined && seat === you;
+  switch (beat.kind) {
+    case 'seat_taken':
+      return mine(beat.seat) ? null : `${them} sat down`;
+    case 'claims_open':
+      return 'Claims are open';
+    case 'phase_open':
+      return beat.phase === 'CALL' ? 'Liar or not?' : `Hand ${beat.hand ?? ''}: declare`;
+    case 'reveal_start':
+      return `Hand ${beat.hand ?? ''} revealed`;
+    case 'stamps': {
+      if (!beat.lied || you === null) return null;
+      const theirs = beat.lied[other(you)] ? `${them} bluffed` : `${them} told the truth`;
+      const yours = beat.lied[you] ? 'you bluffed' : 'you told the truth';
+      return `${theirs}, ${yours}`;
+    }
+    case 'stake_transfer':
+      if (!beat.amount) return 'Draw: no chips move';
+      return mine(beat.to) ? `You win the hand: +${beat.amount}` : `${them} wins the hand: +${beat.amount}`;
+    case 'call_verdict': {
+      const amount = beat.amount ?? 0;
+      if (mine(beat.seat)) return beat.right ? `Liar! Right call: +${amount}` : `Liar! Wrong call: -${amount}`;
+      return beat.right ? `Liar! ${them} caught your bluff: -${amount}` : `Liar! ${them} called wrong: +${amount}`;
+    }
+    case 'table_finished':
+      return 'Table over';
+    case 'table_cancelled':
+      return 'Table cancelled';
+    default:
+      return null;
+  }
 }
