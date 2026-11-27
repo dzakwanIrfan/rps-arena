@@ -184,13 +184,12 @@ func main() {
 		ldg = ledger.NewMemory()
 		logger.Warn("using in-memory ledger; do not use with more than one replica")
 	} else {
-		uri := ledger.ConnectionString(
-			common.GetEnv("DOCDB_HOST", "mongodb:27017"),
-			common.GetEnv("DOCDB_USERNAME", "admin"),
-			common.GetEnv("DOCDB_PASSWORD", "password"),
-			common.GetEnv("DOCDB_CA_CERT_FILE_PATH", ""),
-		)
-		mongoLedger, err := ledger.NewMongo(context.Background(), uri, common.GetEnv("DOCDB_DATABASE_NAME", "table_treasury"))
+		host, caFile := common.GetEnv("DOCDB_HOST", "mongodb:27017"), common.GetEnv("DOCDB_CA_CERT_FILE_PATH", "")
+		database := common.GetEnv("DOCDB_DATABASE_NAME", "table_treasury")
+		uri := ledger.ConnectionString(host, common.GetEnv("DOCDB_USERNAME", "admin"), common.GetEnv("DOCDB_PASSWORD", "password"), caFile)
+		logger.Info("opening the ledger", "host", host, "database", database, "tls", caFile != "")
+		budget := time.Duration(common.GetEnvInt("DOCDB_CONNECT_SECONDS", 120)) * time.Second
+		mongoLedger, err := ledger.ConnectWithRetry(context.Background(), uri, database, budget, logger)
 		if err != nil {
 			logger.Error("failed to open the ledger", "error", err)
 			os.Exit(1)

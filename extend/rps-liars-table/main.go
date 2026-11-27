@@ -193,13 +193,12 @@ func main() {
 		tableStore = store.NewMemory()
 		logger.Warn("using in-memory table store; do not use with more than one replica")
 	} else {
-		uri := store.ConnectionString(
-			common.GetEnv("DOCDB_HOST", "mongodb:27017"),
-			common.GetEnv("DOCDB_USERNAME", "admin"),
-			common.GetEnv("DOCDB_PASSWORD", "password"),
-			common.GetEnv("DOCDB_CA_CERT_FILE_PATH", ""),
-		)
-		mongoStore, err := store.NewMongo(ctx, uri, common.GetEnv("DOCDB_DATABASE_NAME", "liars_table"))
+		host, caFile := common.GetEnv("DOCDB_HOST", "mongodb:27017"), common.GetEnv("DOCDB_CA_CERT_FILE_PATH", "")
+		database := common.GetEnv("DOCDB_DATABASE_NAME", "liars_table")
+		uri := store.ConnectionString(host, common.GetEnv("DOCDB_USERNAME", "admin"), common.GetEnv("DOCDB_PASSWORD", "password"), caFile)
+		logger.Info("opening the table store", "host", host, "database", database, "tls", caFile != "")
+		budget := time.Duration(common.GetEnvInt("DOCDB_CONNECT_SECONDS", 120)) * time.Second
+		mongoStore, err := store.ConnectWithRetry(ctx, uri, database, budget, logger)
 		if err != nil {
 			logger.Error("failed to open the table store", "error", err)
 			os.Exit(1)

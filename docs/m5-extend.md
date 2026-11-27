@@ -94,6 +94,7 @@ Hal yang tidak bisa diverifikasi dari docs, README, atau kode saat materi disusu
 4. Status HTTP dan kode error apa yang diterima client saat Cloud Save Validator menjawab `isSuccess: false`?
 5. Apakah `deploy-app` langsung menyalakan app, atau tetap perlu `start-app`?
 6. Apakah reward bawaan achievement (event `achievementRewardClaimed`) cukup untuk bonus koin, tanpa Event Handler?
+7. Kenapa app Extend di `dzakwan-rpsarena` mendapat `connection reset by peer` saat ping ke cluster NoSQL Trial `extend-nosql-dzakwan-internal` (2026-11-27)? `DOCDB_*` dari CSM sudah terpasang, dan URI memakai TLS dengan CA bundle dari CSM. Apakah cluster baru butuh waktu atau langkah jaringan tambahan sebelum bisa dijangkau app?
 
 ## Catatan
 
