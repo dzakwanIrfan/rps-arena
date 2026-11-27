@@ -277,3 +277,28 @@ func TestGetTableDoesNotSaveWhenNothingChanged(t *testing.T) {
 		t.Fatalf("GetTable saved: %d -> %d", before.Version, after.Version)
 	}
 }
+
+func TestGetTableBeforeAnySitIsWaitingAndUnsaved(t *testing.T) {
+	h := newHarness("BANNED_MOVE")
+	v, err := h.srv.GetTable(as("bob"), &pb.GetTableRequest{SessionId: "s1"})
+	if err != nil {
+		t.Fatal("a member reading a new match should get the WAITING table:", err)
+	}
+	if v.Status != "WAITING" || v.YourSeat != 1 || v.BannedMove != "paper" || len(v.Seats) != 2 || v.Seats[0].Seated || v.PhaseDeadlineMs != 0 {
+		t.Fatalf("unexpected waiting view: %+v", v)
+	}
+	if _, err := h.srv.Store.Get(context.Background(), "s1"); err != store.ErrNotFound {
+		t.Fatalf("GetTable must not store a table: %v", err)
+	}
+	if _, err := h.srv.GetTable(as("mallory"), &pb.GetTableRequest{SessionId: "s1"}); code(err) != codes.PermissionDenied {
+		t.Fatalf("non-member should be denied, got %v", err)
+	}
+}
+
+func TestGetTableWithOnePlayerLeftIsNotFound(t *testing.T) {
+	h := newHarness("NONE")
+	h.srv.Sessions.(*fakeSessions).s.Members[1].Status = "LEFT"
+	if _, err := h.srv.GetTable(as("alice"), &pb.GetTableRequest{SessionId: "s1"}); code(err) != codes.NotFound {
+		t.Fatalf("want NotFound, got %v", err)
+	}
+}

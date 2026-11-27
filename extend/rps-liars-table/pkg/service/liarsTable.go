@@ -93,7 +93,7 @@ func toStatus(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, errNoTableYet):
 		return status.Error(codes.NotFound, "no table for this session yet; sit first")
 	case errors.Is(err, table.ErrNotAtTable):
 		return status.Error(codes.PermissionDenied, err.Error())
@@ -194,18 +194,22 @@ func activeMembers(sess *agsapi.Session) []agsapi.Member {
 	return out
 }
 
-// openTable returns the table of a session, creating it from the session when this is the first Sit.
-func (s *Server) openTable(ctx context.Context, sessionID, userID string) error {
+// errNoTableYet: the session has no stored table and cannot have one yet, because it does not hold two joined players.
+var errNoTableYet = errors.New("no table for this session yet")
+
+// tableFromSession checks that the caller may sit at the session's table and builds that table from the session,
+// without storing it.
+func (s *Server) tableFromSession(ctx context.Context, sessionID, userID string) (*table.Table, error) {
 	sess, err := s.Sessions.Get(ctx, sessionID)
 	if errors.Is(err, agsapi.ErrSessionNotFound) {
-		return status.Error(codes.NotFound, "game session not found")
+		return nil, status.Error(codes.NotFound, "game session not found")
 	}
 	if err != nil {
 		s.Log.Error("read game session", "session", sessionID, "error", err)
-		return status.Error(codes.Unavailable, "could not read the game session")
+		return nil, status.Error(codes.Unavailable, "could not read the game session")
 	}
 	if sess.Template != s.Config.Template {
-		return status.Error(codes.FailedPrecondition, "this session is not a Liar's Table session")
+		return nil, status.Error(codes.FailedPrecondition, "this session is not a Liar's Table session")
 	}
 	members := activeMembers(sess)
 	isMember := false
@@ -213,19 +217,30 @@ func (s *Server) openTable(ctx context.Context, sessionID, userID string) error 
 		isMember = isMember || m.UserID == userID
 	}
 	if !isMember {
-		return status.Error(codes.PermissionDenied, "you are not a member of this session")
-	}
-	if _, err := s.Store.Get(ctx, sessionID); err == nil {
-		return nil
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return err
+		return nil, status.Error(codes.PermissionDenied, "you are not a member of this session")
 	}
 	if len(members) != 2 {
-		return status.Error(codes.FailedPrecondition, "a table needs exactly two joined players")
+		return nil, errNoTableYet
 	}
 	banned, _ := sess.Attributes["banned_move"].(string)
-	t := table.New(sessionID, s.Config.Namespace, [2]string{members[0].UserID, members[1].UserID},
-		table.ParseRule(sess.Attributes["house_rule"]), table.Move(banned), s.Now())
+	return table.New(sessionID, s.Config.Namespace, [2]string{members[0].UserID, members[1].UserID},
+		table.ParseRule(sess.Attributes["house_rule"]), table.Move(banned), s.Now()), nil
+}
+
+// openTable makes sure the session's table is stored, creating it from the session when this is the first Sit.
+func (s *Server) openTable(ctx context.Context, sessionID, userID string) error {
+	t, err := s.tableFromSession(ctx, sessionID, userID)
+	if err != nil && !errors.Is(err, errNoTableYet) {
+		return err
+	}
+	if _, getErr := s.Store.Get(ctx, sessionID); getErr == nil {
+		return nil
+	} else if !errors.Is(getErr, store.ErrNotFound) {
+		return getErr
+	}
+	if err != nil {
+		return status.Error(codes.FailedPrecondition, "a table needs exactly two joined players")
+	}
 	if err := s.Store.Insert(ctx, t); err != nil && !errors.Is(err, store.ErrConflict) {
 		return err
 	}
@@ -356,6 +371,11 @@ func (s *Server) GetTable(ctx context.Context, req *pb.GetTableRequest) (*pb.Tab
 		}
 		return false, nil
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		// Nobody has sat yet. That is the normal state of a new match, not an error: answer with the WAITING table
+		// built from the session, unsaved, so a read never creates a table and never starts its sit timer.
+		t, err = s.tableFromSession(ctx, req.SessionId, userID)
+	}
 	if err != nil {
 		return nil, toStatus(err)
 	}
