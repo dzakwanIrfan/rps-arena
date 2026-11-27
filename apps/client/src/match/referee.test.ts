@@ -5,6 +5,12 @@ import { refereeBase, refereeFor } from './referee';
 const session = (template: string, ds: SessionView['ds'] = null): SessionView => ({ id: 's-1', template, leaderId: 'a', members: [], inviteTimeout: 60, ds, createdAt: '2026-11-19T00:00:00Z' });
 
 describe('refereeFor', () => {
+  it('sends rps-table to the Liar\'s Table Service Extension, never to the classic referee API', () => {
+    const referee = refereeFor(session('rps-table'));
+    expect(referee).toEqual({ kind: 'table' });
+    expect(refereeBase(referee)).toBeNull();
+  });
+
   it('sends rps-duel (and no session) to the local backend', () => {
     expect(refereeFor(null)).toEqual({ kind: 'backend' });
     expect(refereeFor(session('rps-duel', { status: 'AVAILABLE', host: '1.2.3.4', port: 7777 }))).toEqual({ kind: 'backend' });

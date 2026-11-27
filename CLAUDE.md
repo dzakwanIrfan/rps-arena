@@ -33,7 +33,8 @@ apps/server/src/ags/       serverToken.ts, agsFetch.ts, wrapper per layanan
 apps/server/src/plugins/   auth.ts (verifikasi JWT pemain)
 apps/server/src/routes/    health.ts, me.ts, matches.ts
 apps/server/src/services/  match.ts, progression.ts, economy.ts
-packages/shared/src/       ags-config.ts (kode stat, template, pool, SKU), types.ts, telemetry-events.ts
+packages/shared/src/       ags-config.ts (kode stat, template, pool, SKU), types.ts, telemetry-events.ts, liars.ts
+extend/                    tiga app Extend Go untuk Liar's Table (ADR 009): rps-house-rules, rps-liars-table, rps-table-treasurer; tes: pnpm extend:test
 scripts/                   check-env, ags-smoke, ags-call, scan-secrets (tidak pernah mencetak secret)
 docs/                      progress.md, journal.md (milik user), adr/
 .claude/                   settings.json, hooks/guard-secrets.mjs, rules/

@@ -124,6 +124,19 @@ run(async () => {
       mutate(`session template ${T.duelAms}: regions ${duelAms.requestedRegions}, claim keys ${duelAms.preferredClaimKeys}`, ['session', 'templates', 'update', '--name', T.duelAms], duelAms);
     } else console.log(`[EXISTS]  session template ${T.duelAms}`);
   }
+  // Phase 11 · Liar's Table (ADR 009): an rps-duel twin whose creation goes through the Session Manager override.
+  // AGS: functionFlag is a bitmask of the session events forwarded to the Extend app; 1 = OnSessionCreated only.
+  // Create the Extend app rps-house-rules first (docs/admin-portal-checklist.md Phase 11); a session whose override
+  // is down is still created, without a house rule, and the referee plays NONE.
+  ensure(`session template ${T.table}`, ['session', 'templates', 'get', '--name', T.table], ['session', 'templates', 'create'], {
+    ...template,
+    name: T.table,
+    joinability: 'INVITE_ONLY',
+    minPlayers: 2,
+    maxPlayers: 2,
+    autoJoin: true,
+    grpcSessionConfig: { appName: AGS_CONFIG.extend.houseRules, functionFlag: 1 },
+  });
   ensure(`ruleset ${M.ruleset}`, ['matchmaking', 'rule-sets', 'get', '--ruleset', M.ruleset], ['matchmaking', 'rule-sets', 'create'], {
     name: M.ruleset,
     enable_custom_match_function: false,
@@ -133,6 +146,17 @@ run(async () => {
     name: M.pool,
     rule_set: M.ruleset,
     session_template: T.duel,
+    match_function: 'default',
+    match_function_override: {},
+    ticket_expiration_seconds: 120,
+    backfill_ticket_expiration_seconds: 60,
+    backfill_proposal_expiration_seconds: 60,
+    auto_accept_backfill_proposal: false,
+  });
+  ensure(`match pool ${M.poolTable}`, ['matchmaking', 'match-pools', 'get', '--pool', M.poolTable], ['matchmaking', 'match-pools', 'create'], {
+    name: M.poolTable,
+    rule_set: M.ruleset,
+    session_template: T.table,
     match_function: 'default',
     match_function_override: {},
     ticket_expiration_seconds: 120,

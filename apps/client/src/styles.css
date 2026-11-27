@@ -216,6 +216,43 @@
   box-shadow: 0 -3px 0 0 var(--ochre-ink), 0 3px 0 0 var(--ochre-ink), -3px 0 0 0 var(--ochre-ink), 3px 0 0 0 var(--ochre-ink);
 }
 
+/* ---- Liar's Table (ADR 009): same Arena parts, plus the opponent's claim and the revealed hands ---- */
+.table-view {
+  display: grid;
+  gap: 16px;
+}
+
+/* The opponent's declaration: the one public fact of a hand, drawn with the move sprite it names. */
+.table-claim {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--sunken);
+  box-shadow: var(--frame-ring);
+}
+
+.table-claim .status-line {
+  color: var(--ink);
+}
+
+.table-hand {
+  display: grid;
+  gap: 4px;
+}
+
+.table-hand__detail {
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.move-button__note {
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
 /* The referee's stamp. Not rotated: a rotated pixel font loses its crisp edges. */
 .verdict {
   margin: 0;

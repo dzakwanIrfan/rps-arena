@@ -7,9 +7,11 @@ import { PixelCard } from '../components/ui/PixelCard';
 import { PixelModal } from '../components/ui/PixelModal';
 import { RowList } from '../components/ui/RowList';
 import { ScoreRow } from '../components/ui/ScoreRow';
+import { TableBoard } from '../panels/TableView';
 import { VerdictMove } from '../panels/VerdictMove';
 import { applyTheme, type Theme } from '../theme';
 import { SpriteSheet } from './SpriteSheet';
+import { TABLE_FIXTURES } from './tableFixtures';
 
 // Dev-only review page at #__ui (never in the navigation): every primitive and sprite in both themes, for the
 // design review and the screenshots that back each Delivery Gate report.
@@ -17,6 +19,7 @@ export function Gallery() {
   const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'));
   const [modalOpen, setModalOpen] = useState(false);
   const [pressed, setPressed] = useState(true);
+  const [tableStep, setTableStep] = useState('Lock');
   const switchTheme = (next: Theme) => {
     applyTheme(next, { remember: false });
     setTheme(next);
@@ -89,6 +92,18 @@ export function Gallery() {
           </div>
           <p className="verdict__earned">+10 RPSC received. Wins 5.</p>
         </div>
+      </PixelCard>
+
+      {/* ADR 009: every step of a Liar's Table, drawn from store snapshots; the buttons call a store with no table. */}
+      <PixelCard titleId="g-table" title="Liar's Table">
+        <div className="px-actions">
+          {Object.keys(TABLE_FIXTURES).map((name) => (
+            <PixelButton key={name} pressed={tableStep === name} onClick={() => setTableStep(name)}>
+              {name}
+            </PixelButton>
+          ))}
+        </div>
+        <TableBoard table={TABLE_FIXTURES[tableStep] ?? TABLE_FIXTURES.Lock!} opponentName="RPS Tester 2" />
       </PixelCard>
 
       <PixelCard titleId="g-list" title="Rows">

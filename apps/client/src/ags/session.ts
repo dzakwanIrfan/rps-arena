@@ -24,7 +24,8 @@ export interface SessionView {
   createdAt: string;
 }
 
-const DUEL_TEMPLATES = new Set<string>([AGS_CONFIG.sessionTemplates.duel, AGS_CONFIG.sessionTemplates.duelAms]);
+// ADR 009: an rps-table session is a duel too; its referee is the Liar's Table Service Extension.
+const DUEL_TEMPLATES = new Set<string>([AGS_CONFIG.sessionTemplates.duel, AGS_CONFIG.sessionTemplates.duelAms, AGS_CONFIG.sessionTemplates.table]);
 
 // AGS: members stay in the list after they leave; only these statuses mean "in the session now". JOINED verified live;
 // VERIFY: CONNECTED, which a dedicated server would set.

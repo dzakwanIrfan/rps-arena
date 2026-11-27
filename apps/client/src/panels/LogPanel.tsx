@@ -147,6 +147,8 @@ function refereeText(referee: Referee, inDuel: boolean): string {
       return `AMS server ${referee.baseUrl.replace('http://', '')}`;
     case 'waiting':
       return `AMS server ${referee.status ? referee.status.toLowerCase() : 'not requested yet'}`;
+    case 'table':
+      return 'Extend Service Extension rps-liars-table';
     default:
       return `AMS server failed (${referee.status})`;
   }

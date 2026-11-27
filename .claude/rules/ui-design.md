@@ -237,6 +237,7 @@ Font di-self-host lewat `@fontsource` versi 5.3.0 (exact, OFL-1.1), sehingga tid
   - `createdAt` dan `inviteTimeout` di `SessionView`;
   - `achievementDefinitions()` di `progression.ts`;
   - ADR 008: modul baru `account.ts` (identitas, aturan upgrade dari config IAM, pra-validasi, upgrade, `canUnlink`, unlink, Discord) dan `deviceId.ts`; katalog error upgrade `upgradeProblem` di `panels/account.ts`; `guestLogin()` dan `refreshAccount()` di `auth.ts`, serta `agsErrorCode()` dan `oauthErrorDescription()` di `errors.ts`. Store-nya `state/identity.ts`.
+  - ADR 009: modul baru `liarsTable.ts` (satu-satunya pemanggil Service Extension `rps-liars-table`, lewat `fetch` dengan token pemain), dan template `rps-table` di daftar duel `session.ts`. Store-nya `table/tableStore.ts`, aturan tampilannya `table/tableMachine.ts`.
 
   Fungsi, signature, dan pemanggilan SDK yang sudah ada tidak berubah, kecuali perubahan skin per move yang dicatat di ADR 006:
   - `commerce.ts`: `skinOffers()` (katalog `/skins`), `equippedSkinFor(move)`, dan `rememberLoadout()` menggantikan `equippedSkin` dan `rememberEquippedSkin`;
@@ -265,11 +266,12 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - "Buy" di kartu membuka pratinjau; pembelian lewat tombol "Buy · …" di dalam `dialog[open]`, lalu dialog menawarkan "Equip on <Move>";
   - kartu verdict: `[data-role="opponent-move"]` membawa `data-skin` (SKU skin lawan dari hasil wasit, atau kosong), dan caption menyebut nama skinnya;
   - ADR 007, server match AMS:
-    - `[data-match-phase]` membawa `data-referee` (`backend` / `server` / `waiting` / `failed`);
+    - `[data-match-phase]` membawa `data-referee` (`backend` / `server` / `waiting` / `failed`, dan `table` untuk Liar's Table, ADR 009);
     - layar Log punya kartu `[data-match-server]` (`backend` / `ams`) dengan toggle "AMS dedicated server" dan baris skor "Current referee";
     - selama `waiting`, headline-nya "Connecting to the match server" dan kartu move nonaktif;
   - "Refresh token now", "Ask the backend who I am", tombol activity, dan "Simulate connection drop (dev only)" ada di layar Log;
   - klik di layar yang tidak aktif didahului helper `openScreen`; sign out lewat `clickSignOut`, yang menerima konfirmasi bila pemain masih antre atau dalam duel.
+- **Liar's Table** (ADR 009): `.table-view[data-table-status][data-table-phase]`, deklarasi lawan di `[data-role="table-claim"][data-move]` (publik menurut aturan, setelah kedua pemain declare), baris hand `[data-hand]` di daftar "Revealed hands", tombol "Play Liar's Table · 20 RPSC", "Take a seat · 20 RPSC", "Call the bluff", "Let it stand", "Leave the table", "Back to the Arena". Lock lawan tidak pernah dirender sebelum reveal.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI

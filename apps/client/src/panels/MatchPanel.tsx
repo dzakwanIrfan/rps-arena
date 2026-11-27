@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LIARS_TABLE } from '@rps-arena/shared/liars';
 import { RPS_WIN_REWARD } from '@rps-arena/shared/rules';
 import { MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
 import { isActiveStatus, type SessionView } from '../ags/session';
@@ -27,12 +28,14 @@ import {
   startPrivateDuel,
 } from '../match/matchStore';
 import { valueOf } from '../state/load';
+import { isTableOver, tableHeadline, tableHint, tableStep } from '../table/tableMachine';
 import { usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
 import { headline, nextStepFor, opponentStatus, VERDICT_TEXT, verdictOf } from './arena';
 import { nameForSku } from './store';
+import { TableView, useTable } from './TableView';
 import { VerdictMove } from './VerdictMove';
 
 const nameOf = (userId: string): string => displayNameOf(userId) ?? `player ${userId.slice(0, 6)}`;
@@ -49,12 +52,22 @@ export function MatchPanel() {
   const now = useNow(match.phase === 'queueing' ? 1_000 : null);
   const connected = connection.kind === 'connected';
   const opponent = opponentStatus(duel, me);
+  const table = useTable();
+  // ADR 009: an rps-table session is a Liar's Table; its words come from the table, not from the classic round.
+  const atTable = match.phase === 'in_session' && referee.kind === 'table';
+  const step = tableStep(table.view);
+  let status = headline(match, myMove, opponentMoved, referee);
+  let hint = match.phase === 'in_session' && referee.kind === 'waiting' ? 'AMS is assigning a dedicated server to this duel; the moves open once it answers.' : subline(match.phase);
+  if (atTable) {
+    status = table.loading ? 'Opening the table' : tableHeadline(step, table.view);
+    hint = table.loading ? 'Reading the table from the Liar\'s Table referee.' : tableHint(step, table.view);
+  }
 
   return (
     <div className="arena" data-match-phase={match.phase} data-referee={referee.kind}>
       <PixelCard titleId="arena-title" title="Arena" icon={<ScreenIcon screen="arena" />} variant="raised" className="arena__card">
         <p className="arena__headline" data-role="match-status" role="status">
-          {headline(match, myMove, opponentMoved, referee)}
+          {status}
         </p>
         {match.phase === 'queueing' ? (
           <p className="arena__timer">
@@ -62,7 +75,7 @@ export function MatchPanel() {
             {formatDuration((now - match.since) / 1000)}
           </p>
         ) : null}
-        <p className="status-line">{match.phase === 'in_session' && referee.kind === 'waiting' ? 'AMS is assigning a dedicated server to this duel; the moves open once it answers.' : subline(match.phase)}</p>
+        <p className="status-line">{hint}</p>
 
         {match.phase === 'idle' && match.notice ? <Notice live={false}>{match.notice}</Notice> : null}
         {store.error ? (
@@ -82,10 +95,11 @@ export function MatchPanel() {
           </dl>
         ) : null}
 
-        {match.phase === 'in_session' ? <MovePicker myMove={myMove} busy={busy || referee.kind === 'waiting' || referee.kind === 'failed'} /> : null}
+        {atTable ? <TableView opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)} /> : null}
+        {match.phase === 'in_session' && !atTable ? <MovePicker myMove={myMove} busy={busy || referee.kind === 'waiting' || referee.kind === 'failed'} /> : null}
         {match.phase === 'resolved' ? <VerdictCard me={me} result={match.result} /> : null}
 
-        <ActionSlot connected={connected} />
+        <ActionSlot connected={connected} tableOver={atTable && isTableOver(table.view)} />
       </PixelCard>
 
       <PartyCard me={me} party={store.party} busy={busy} inMatch={match.phase !== 'idle'} />
@@ -121,10 +135,15 @@ function nextStep(code: string | null) {
 }
 
 // One slot whose first button keeps its place across phases, so keyboard focus survives a phase change (UX-30).
-function ActionSlot({ connected }: { connected: boolean }) {
-  const { match, busy } = useMatch();
+function ActionSlot({ connected, tableOver }: { connected: boolean; tableOver: boolean }) {
+  const { match, busy, referee } = useMatch();
+  const { wallet } = usePlayer();
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const live = match.phase === 'matched' || match.phase === 'in_session';
+  const atTable = referee.kind === 'table' && match.phase === 'in_session';
+  const live = (match.phase === 'matched' || match.phase === 'in_session') && !tableOver;
+  const balance = valueOf(wallet);
+  // The referee refuses a seat without the buy-in anyway; saying so here saves a queue that cannot end at a table.
+  const tableBlocker = balance !== null && balance < LIARS_TABLE.buyIn ? `Liar's Table needs ${LIARS_TABLE.buyIn} RPSC to sit. You have ${balance}.` : null;
 
   let main;
   if (match.phase === 'idle' || match.phase === 'resolved') {
@@ -139,25 +158,46 @@ function ActionSlot({ connected }: { connected: boolean }) {
         Cancel matchmaking
       </PixelButton>
     );
+  } else if (tableOver) {
+    main = (
+      <PixelButton key="main" variant="primary" disabled={busy} onClick={() => void leaveDuel()}>
+        Back to the Arena
+      </PixelButton>
+    );
   } else {
     main = (
       <PixelButton key="main" disabled={busy} onClick={() => setConfirmLeave(true)}>
-        Leave the match
+        {atTable ? 'Leave the table' : 'Leave the match'}
       </PixelButton>
     );
   }
+  const idle = match.phase === 'idle' || match.phase === 'resolved';
 
   return (
     <div className="px-actions arena__actions">
       {main}
+      {idle ? (
+        <PixelButton
+          disabled={!connected || busy || tableBlocker !== null}
+          aria-describedby={tableBlocker ? 'table-blocker' : 'table-about'}
+          onClick={() => void quickMatch('table')}
+        >
+          {`Play Liar's Table · ${LIARS_TABLE.buyIn} RPSC`}
+        </PixelButton>
+      ) : null}
       {match.phase === 'resolved' ? (
         <PixelButton disabled={busy} onClick={() => void leaveDuel()}>
           Leave the match
         </PixelButton>
       ) : null}
+      {idle ? (
+        <p id={tableBlocker ? 'table-blocker' : 'table-about'} className="status-line arena__mode-note">
+          {tableBlocker ?? `Liar's Table: ${LIARS_TABLE.hands} hands of declaring, bluffing, and calling bluffs. Chips left at the end come back as RPSC.`}
+        </p>
+      ) : null}
       <PixelModal
         open={confirmLeave && live}
-        title="Leave this duel?"
+        title={atTable ? 'Leave this table?' : 'Leave this duel?'}
         onClose={() => setConfirmLeave(false)}
         actions={
           <>
@@ -169,12 +209,16 @@ function ActionSlot({ connected }: { connected: boolean }) {
                 void leaveDuel();
               }}
             >
-              Leave the duel
+              {atTable ? 'Leave the table' : 'Leave the duel'}
             </PixelButton>
           </>
         }
       >
-        <p>The round is not decided yet, so it counts for nobody. Your opponent sees that you left.</p>
+        <p>
+          {atTable
+            ? 'Your seat keeps playing without you: random declarations, honest locks, no calls. The chips it ends with still come back to you as RPSC.'
+            : 'The round is not decided yet, so it counts for nobody. Your opponent sees that you left.'}
+        </p>
       </PixelModal>
     </div>
   );

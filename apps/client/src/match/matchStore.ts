@@ -6,6 +6,7 @@ import { equippedSkinFor } from '../ags/commerce';
 import { track } from '../ags/telemetry';
 import { BackendError, fetchMatchStatus, submitMove } from '../api';
 import { describeError, httpStatusOf } from '../ags/errors';
+import { getTable } from '../ags/liarsTable';
 import { onNotification, setActivity } from '../ags/lobby';
 import { cancelTicket, cancelTicketOnUnload, createTicket, ticketStatus } from '../ags/matchmaking';
 import {
@@ -167,7 +168,11 @@ async function adoptActiveDuel(origin?: QueueOrigin): Promise<boolean> {
     const referee = refereeFor(duel);
     const base = refereeBase(referee);
     const status = base ? await fetchMatchStatus(duel.id, base).catch(() => null) : null;
-    if (status?.status === 'resolved' || referee.kind === 'failed') {
+    // ADR 009: a Liar's Table session is over once its table finished or was cancelled. No table yet means nobody
+    // has sat down, so that session is still open.
+    const table = referee.kind === 'table' ? await getTable(duel.id).catch(() => null) : null;
+    const tableOver = table?.status === 'FINISHED' || table?.status === 'CANCELLED';
+    if (status?.status === 'resolved' || referee.kind === 'failed' || tableOver) {
       await leaveGameSession(duel.id).catch(ignore404);
       continue;
     }
@@ -287,14 +292,24 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export const quickMatch = () =>
-  run('Starting matchmaking', async () => {
+// classic: one round refereed by the backend or AMS (ADR 007). table: Liar's Table, refereed in Extend (ADR 009).
+export type QueueMode = 'classic' | 'table';
+
+export const quickMatch = (mode: QueueMode = 'classic') =>
+  run(mode === 'table' ? "Looking for a Liar's Table" : 'Starting matchmaking', async () => {
     // Leave the finished duel first, otherwise AGS still lists this player in it and the next match could adopt it.
     if (state.match.phase === 'resolved') await leaveGameSession(state.match.sessionId).catch(ignore404);
-    // ADR 007: the Match server setting (Log screen) picks the pool, and with it who referees the duel.
-    const server = getMatchServer();
-    const pool = matchPoolFor(server);
-    queuedTemplate = server === 'ams' ? AGS_CONFIG.sessionTemplates.duelAms : AGS_CONFIG.sessionTemplates.duel;
+    let pool: string;
+    if (mode === 'table') {
+      // AGS: the rps-table pool creates rps-table sessions, and the Session Manager override sets their house rule.
+      pool = AGS_CONFIG.matchmaking.poolTable;
+      queuedTemplate = AGS_CONFIG.sessionTemplates.table;
+    } else {
+      // ADR 007: the Match server setting (Log screen) picks the pool, and with it who referees the duel.
+      const server = getMatchServer();
+      pool = matchPoolFor(server);
+      queuedTemplate = server === 'ams' ? AGS_CONFIG.sessionTemplates.duelAms : AGS_CONFIG.sessionTemplates.duel;
+    }
     const ticketId = await createTicket(pool);
     dispatchMatch({ type: 'QUEUE_STARTED', ticketId, at: Date.now() });
     track(TELEMETRY_EVENTS.queueStarted, { pool });

@@ -2,6 +2,7 @@
 import { Agent } from 'node:https';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
+import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 
 // AGS service base paths the client calls over REST (or WebSocket for Lobby and Chat). The Lobby SDK also uses
 // /friends and /notification, so each path list comes from the installed SDK, not from service names.
@@ -30,6 +31,11 @@ export default defineConfig(({ mode }) => {
   // handshake to AGS sometimes takes longer, every attempt times out (AggregateError ETIMEDOUT) and Vite answers 502.
   // Reproduced 2026-11-18 (2 in 120 proxied requests). Reusing connections and allowing 2 s per attempt removes it.
   const agsAgent = new Agent({ keepAlive: true, autoSelectFamilyAttemptTimeout: 2_000 });
+  // ADR 009: Liar's Table is an Extend Service Extension served at {AGS}/ext-{namespace}-{app}. Dev calls /table on
+  // this origin, so the deployed app needs no CORS rule for localhost. VITE_LIARS_TABLE_DEV_TARGET=http://localhost:8000
+  // points it at the app running in docker compose instead (its BASE_PATH must be the same /ext-... path).
+  const liarsTableBasePath = `/ext-${env.VITE_AB_NAMESPACE ?? ''}-${AGS_CONFIG.extend.liarsTable}`;
+  const liarsTableTarget = env.VITE_LIARS_TABLE_DEV_TARGET || agsTarget;
 
   return {
     plugins: [react()],
@@ -42,6 +48,12 @@ export default defineConfig(({ mode }) => {
       proxy: {
         // Our backend: the browser calls /api on its own origin, so dev needs no CORS rules.
         '/api': { target: 'http://localhost:3001', rewrite: (path) => path.replace(/^\/api/, '') },
+        '/table': {
+          target: liarsTableTarget,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/table/, liarsTableBasePath),
+          ...(liarsTableTarget.startsWith('https:') ? { agent: agsAgent } : {}),
+        },
         // AGS: some services (Basic) refuse CORS preflights from localhost, so dev REST calls go same-origin through here.
         ...Object.fromEntries(AGS_PATHS.map((path) => [path, { target: agsTarget, changeOrigin: true, ws: true, agent: agsAgent }])),
       },

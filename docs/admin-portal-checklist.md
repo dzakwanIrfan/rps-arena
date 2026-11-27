@@ -121,3 +121,59 @@ Batas yang perlu diingat:
 - Buffer 0 dan min 0 berarti tidak ada server siap, sehingga setiap klaim gagal.
 - Fleet yang aktif dengan buffer 1 berarti satu VM menyala dan ditagih.
 - Satu namespace hanya boleh punya 10 registrasi DS lokal.
+
+## Phase 11: Liar's Table di Extend (ADR 009)
+
+Dikerjakan user. Saya menyiapkan dry-run dan memverifikasi read-only. Kondisi saat ditulis (2026-11-27, read-only):
+
+- `ags csm apps list` di `dzakwan-rpsarena` masih kosong.
+- `ags csm nosql get-cluster --namespace dzakwan` menjawab "cluster not found". API NoSQL merespons, tetapi belum terbukti namespace ini boleh membuat cluster (bisa jadi masih butuh allowlist).
+- `pnpm ags:setup` (dry-run) hanya akan membuat dua hal baru: template `rps-table` dan pool `rps-table`.
+
+Urutannya penting, karena template `rps-table` menunjuk ke app override.
+
+- [ ] **Docker** terpasang di mesin dev. Dipakai `ags extend image-upload` untuk build dan push image, dan `docker compose` untuk uji lokal.
+- [ ] **Tiga app Extend** di namespace game `dzakwan-rpsarena`. Lewat Admin Portal → Extend, atau `ags csm apps create --app <nama>` (cek dulu dengan `--dry-run`):
+
+  | App | Scenario | Folder |
+  | --- | --- | --- |
+  | `rps-house-rules` | `function-override` | `extend/rps-house-rules` |
+  | `rps-liars-table` | `service-extension` | `extend/rps-liars-table` |
+  | `rps-table-treasurer` | `event-handler` | `extend/rps-table-treasurer` |
+
+  Pakai ukuran terkecil dengan min dan max replica 1. Satu replica wajib untuk Service Extension selama `TABLE_STORE=memory`, dan cukup untuk uji.
+- [ ] **NoSQL.**
+  - Cluster ada di namespace studio `dzakwan`: Admin Portal → Extend → NoSQL, min DCU 0,5.
+  - Satu database per app: `liars_table` untuk `rps-liars-table` dan `table_treasury` untuk `rps-table-treasurer`.
+  - Username dan password database dipilih dan disimpan sendiri oleh user. CSM mengisi `DOCDB_*` ke app; nilainya tidak masuk repo atau chat.
+  - Kalau cluster belum bisa dibuat (allowlist), sementara set env var `TABLE_STORE=memory` di `rps-liars-table` dan `LEDGER_STORE=memory` di `rps-table-treasurer`, keduanya dengan satu replica. Konsekuensinya: state hilang saat restart, dan idempotensi Bendahara hanya bertahan selama proses hidup.
+- [ ] **Topic Async Messaging** `rps-table-events`: `ags csm topics create` dengan body `{"topicName":"rps-table-events"}`. Lalu subscribe Bendahara: `ags csm topics subscribe --app rps-table-treasurer` dengan body `{"topicNames":["rps-table-events"]}`.
+- [ ] **Env var** (`ags extend update-var`; semua default sudah benar, jadi isi hanya kalau berbeda):
+  - `rps-liars-table`: `ASYNC_MESSAGING_PUBLISHER_ENABLED=true`, `TABLE_EVENTS_TOPIC=rps-table-events`.
+  - `rps-table-treasurer`: `TABLE_EVENTS_TOPIC=rps-table-events`.
+- [ ] **Image dan deploy**, per app dari foldernya: `ags extend image-upload --app <nama> --image-tag v0.1.0 --login`, lalu `ags extend deploy-app --app <nama>` dengan body `{"imageTag":"v0.1.0"}`.
+- [ ] **Permission IAM client tiap app** (Admin Portal → Extend → app → Permissions). Memakai modul, seperti `rps-backend`, karena namespace ini menolak permission kustom:
+
+  | App | Modul | Aksi | Dipakai untuk |
+  | --- | --- | --- | --- |
+  | `rps-house-rules` | tidak ada | | tidak memanggil AGS; token dari Session divalidasi lewat JWKS |
+  | `rps-liars-table` | Session / Game Session | Read | anggota dan attribute `house_rule` session |
+  | | Platform Store / Wallet | Read, Update | debit buy-in (Update), cek transaksi `metadata.tableId` (Read) |
+  | | Lobby / Notification | Create | `rps_table_update` ke kedua pemain |
+  | `rps-table-treasurer` | Platform Store / Wallet | Read, Update | kredit payout dan refund (Update), cek transaksi (Read) |
+  | | Statistics / User's Statistics Value | Update | `rps-wins`, `rps-matches` |
+  | | Cloud Save / Player Records | Read, Update | `rps-history` |
+  | | Lobby / Notification | Create | `rps_table_settled` |
+
+  VERIFY: modul Wallet [Read] untuk `GET .../wallets/currencies/{currencyCode}/transactions`. `ags describe platform wallets list-transactions-by-currency` tidak mencantumkan permission. Kalau tanpa Read sudah jalan, hapus Read; kalau 403, catat di `docs/progress.md`.
+- [ ] **Template dan pool**: `pnpm ags:setup` (dry-run), lalu `pnpm ags:setup --apply --namespace dzakwan-rpsarena`. Hasilnya:
+  - template `rps-table` (NONE, 2–2, Auto Join, `grpcSessionConfig {appName: rps-house-rules, functionFlag: 1}`);
+  - pool `rps-table` (ruleset `rps-1v1`).
+- [ ] **Uji**: Liar's Table dengan user1 dan user2, lalu skenario batal (refund).
+- [ ] **Setelah uji: stop semuanya.** `ags extend stop-app --app <nama>` untuk ketiga app dan `ags csm nosql stop-cluster --namespace dzakwan`. VM Extend $0,198/jam per VM. NoSQL ditagih per DCU-hour dan storage.
+
+Cek read-only setelah setiap langkah:
+
+- `ags csm apps get --app <nama> --namespace dzakwan-rpsarena`
+- `ags csm topics list --namespace dzakwan-rpsarena`
+- `ags session templates get --name rps-table --namespace dzakwan-rpsarena`

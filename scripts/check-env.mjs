@@ -57,6 +57,14 @@ run(async () => {
   const discordSecrets = Object.keys(process.env).filter((k) => /DISCORD/i.test(k) && /SECRET/i.test(k));
   if (discordSecrets.length) add('DISCORD secret', 'ERROR', `${discordSecrets.join(', ')}: secret Discord hanya diisi di Admin Portal, hapus dari .env`);
 
+  // 3c. Liar's Table Service Extension (ADR 009, optional). Unset, dev proxies /table to the deployed app in AGS.
+  for (const key of ['VITE_LIARS_TABLE_URL', 'VITE_LIARS_TABLE_DEV_TARGET']) {
+    const raw = v(key);
+    if (!raw) continue;
+    if (!isUrl(raw) && !raw.startsWith('/')) add(key, 'ERROR', 'bukan URL valid');
+    else add(key, 'OK', raw.startsWith('/') ? raw : isUrl(raw).origin);
+  }
+
   // 4. Confidential client rps-backend (secret: never printed)
   const backendId = v('AB_BACKEND_CLIENT_ID');
   if (!backendId) add('AB_BACKEND_CLIENT_ID', 'ERROR', 'kosong');
