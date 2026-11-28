@@ -84,6 +84,7 @@ export function createPasses(scope: ResourceScope, ramps: readonly Ramp[]): Pass
         uSteps: { value: initial.steps },
         uRoom: { value: rampIndex('room') },
         uInk: { value: rampIndex('ink') },
+        uPaper: { value: rampIndex('paper') },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: COMPOSITOR_FRAG,

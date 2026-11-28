@@ -8,6 +8,8 @@
 //      second slot without losing its context; every pixel is a palette colour in Parchment and Slate; GPU memory stays
 //      flat over 20 redraws; a lost context goes flat and comes back; a second loss stays flat.
 // Every browser must finish with a clean console.
+//   Fase 2: the room, the pieces, and the props stay in the palette and the budgets, and switching scenes allocates
+//      nothing new.
 // Usage: node scripts/e2e-stage.mjs   (needs `pnpm dev`)
 import { run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
@@ -39,7 +41,7 @@ run(async () => {
     try {
       const { page } = c;
       await openGallery(page);
-      await page.click('button', 'Draw calibration');
+      await page.click('button', 'Show the calibration chart');
       await page.waitFor(`${card('stageReason')} === 'test'`, { label: 'flat decision', timeoutMs: 10_000 });
       await delay(500);
       const stage = await page.evaluate(stageExpr);
@@ -59,7 +61,7 @@ run(async () => {
     try {
       const { page } = c;
       await openGallery(page);
-      await page.click('button', 'Draw calibration');
+      await page.click('button', 'Show the calibration chart');
       await page.waitFor(`${card('stageReason')} !== 'pending'`, { label: 'auto decision', timeoutMs: 10_000 });
       const stage = await page.evaluate(stageExpr);
       report('auto policy: a software renderer stays flat', stage?.mode === 'flat' && stage?.reason === 'software-renderer', JSON.stringify(stage));
@@ -77,7 +79,7 @@ run(async () => {
     try {
       const { page } = c;
       await openGallery(page);
-      await page.click('button', 'Draw calibration');
+      await page.click('button', 'Show the calibration chart');
       await page.waitFor(`${card('stageState')} === 'running' && (${debug('info()')}?.frames ?? 0) > 0`, { label: 'stage running', timeoutMs: 20_000 });
       const stage = await page.evaluate(stageExpr);
       report('3d override: the stage runs', stage?.mode === '3d' && stage?.reason === 'test', JSON.stringify(stage));
@@ -136,6 +138,36 @@ run(async () => {
         'GPU memory stays flat over 20 redraws',
         after.geometries === baseline.geometries && after.textures === baseline.textures && after.programs === baseline.programs && after.frames > baseline.frames,
         `geometries ${baseline.geometries}->${after.geometries}, textures ${baseline.textures}->${after.textures}, programs ${baseline.programs}->${after.programs}, frames ${baseline.frames}->${after.frames}`,
+      );
+
+      // Fase 2: the room, the pieces, and the props, in both themes, inside the palette and the budgets of doc 04
+      // section 1 (draw calls 60, programs 8, geometries 64).
+      const show = async (view) => {
+        await page.click('button', `Show the ${view}`);
+        await page.waitFor(`${card('stageView')} === ${JSON.stringify(view)} && ${card('stageState')} === 'running'`, { label: `${view} shown`, timeoutMs: 15_000 });
+        await delay(300);
+      };
+      for (const view of ['room', 'pieces', 'props']) {
+        await show(view);
+        const audits = [];
+        for (const theme of ['light', 'dark']) audits.push(await auditIn(theme));
+        await page.evaluate(`document.documentElement.dataset.theme = 'light'`);
+        const info = await page.evaluate(debug('info()'));
+        const summary = await page.evaluate(debug('sceneSummary()'));
+        report(
+          `${view}: every pixel is a token colour in both themes, within the budgets`,
+          audits.every((a) => a && a.outside.length === 0 && a.colors.length >= 10) && info.drawCalls <= 60 && info.programs <= 8 && info.geometries <= 64,
+          `colours ${audits.map((a) => a?.colors.length).join('/')}, outside ${audits.map((a) => a?.outside.join(' ') || 0).join('/')}, calls ${info.drawCalls}, programs ${info.programs}, geometries ${info.geometries}`,
+        );
+        report(`${view}: every mesh comes from the room kit, a voxel sprite, or a prop builder`, summary.scene === view && summary.objects.every((n) => /^(room|prop|piece|card|chips)[:\w-]*/.test(n)), `${summary.objects.length} objects`);
+      }
+      const built = await page.evaluate(debug('info()'));
+      for (let i = 0; i < 10; i++) await show(['room', 'pieces', 'props'][i % 3]);
+      const rebuilt = await page.evaluate(debug('info()'));
+      report(
+        'switching scenes 10 times allocates nothing new',
+        rebuilt.geometries === built.geometries && rebuilt.textures === built.textures && rebuilt.programs === built.programs,
+        `geometries ${built.geometries}->${rebuilt.geometries}, textures ${built.textures}->${rebuilt.textures}, programs ${built.programs}->${rebuilt.programs}`,
       );
 
       // Context loss (doc 04 section 5): flat at once, back on restore, flat for good after a second loss.

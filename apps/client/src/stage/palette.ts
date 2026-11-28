@@ -115,3 +115,16 @@ export function paletteSet(ramps: readonly Ramp[]): Set<string> {
 }
 
 export const hexOf = (r: number, g: number, b: number): string => toHex([r, g, b]);
+
+// Where a token colour sits in the ramps: the first ramp (in RAMP_ORDER) and step that holds it, with that ramp's
+// length. Sprite roles are painted with material tokens, so every role finds its ramp; anything else is null.
+export function rampOf(hex: string, ramps: readonly Ramp[]): { ramp: number; step: number; steps: number } | null {
+  const want = parseHex(hex);
+  if (!want) return null;
+  const key = toHex(want);
+  for (let ramp = 0; ramp < ramps.length; ramp++) {
+    const step = ramps[ramp]!.colors.indexOf(key);
+    if (step !== -1) return { ramp, step, steps: ramps[ramp]!.colors.length };
+  }
+  return null;
+}

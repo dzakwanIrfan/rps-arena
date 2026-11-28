@@ -1,20 +1,13 @@
 import { Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial } from 'three';
 import { RAMP_ORDER } from '../../palette';
 import type { ResourceScope } from '../../resources';
+import type { StageScene } from './showcase';
 import { CALIBRATION_FRAG, GBUFFER_VERT } from '../pipeline/shaders';
 
 // Dev only (the #__ui gallery card "Stage 3D (dev)"): a test chart, not decoration. One board per palette ramp, the
 // light level running left to right across it, in three rows at different depths, so the palette, the dither, the
 // outline between objects, and the pixel scale can all be checked by eye and by the palette audit. It never reaches
 // the Arena (docs/threejs-immersion/05, Fase 1 Anti-Slop Checklist).
-
-export interface StageScene {
-  name: string;
-  scene: Scene;
-  camera: PerspectiveCamera;
-  // What the scene holds, for window.__rpsStageDebug.sceneSummary().
-  objects: string[];
-}
 
 export function buildCalibration(scope: ResourceScope): StageScene {
   const scene = new Scene();

@@ -1,7 +1,7 @@
 import { decideStageMode, needsProbe, type StageReason, type StageSurface } from './capability';
 import { currentMotion, stageEnv } from './env';
 import { probeWebGL, releaseProbe } from './probe';
-import type { PaletteAudit, RuntimeEvent, RuntimeInfo, StageRuntime } from './runtime/StageRuntime';
+import type { PaletteAudit, RuntimeEvent, RuntimeInfo, StageRuntime, StageView } from './runtime/StageRuntime';
 import { activeSlotElement, activeSlotName, subscribeSlots } from './slots';
 import { getStage, resetStage, setStage } from './stageStore';
 
@@ -124,9 +124,14 @@ export function stopStage(): void {
   if (getStage().state !== 'off' || getStage().mode !== 'flat') resetStage();
 }
 
-// The gallery's test chart (dev only).
-export function showCalibration(): void {
-  runtime?.show('calibration');
+// The gallery's views (dev only): the test chart and the Fase 2 approval scenes.
+export function showStageView(view: StageView): void {
+  runtime?.show(view);
+}
+
+// The art pixel size to compare in the gallery (2 or 3 CSS px, decided with the user in Fase 2).
+export function setStageArtCss(px: number): void {
+  runtime?.setArtCss(px);
 }
 
 export const stageRunning = (): boolean => runtime !== null;

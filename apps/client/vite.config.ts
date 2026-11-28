@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     // ADR 015: three.js is only reached through a dynamic import (the stage runtime), so Vite would discover it on the
     // first 3D page, re-bundle, and reload that page mid-run (a reload is a sign-out). Bundle it when the server starts.
-    optimizeDeps: { include: ['three'] },
+    optimizeDeps: { include: ['three', 'three/addons/utils/BufferGeometryUtils.js'] },
     // SECURITY: shares the repo-root .env with the server; only VITE_* keys reach the bundle (keep the default envPrefix).
     envDir: '../..',
     server: {

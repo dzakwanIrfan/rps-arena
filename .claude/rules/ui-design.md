@@ -257,8 +257,16 @@ Berlaku untuk canvas 3D di slot gameplay (`.stage-slot`). Rinciannya ada di `doc
   - bidak 3D adalah voxel dari sprite yang sudah disetujui di tabel ini;
   - ruangan dibangun dengan kit prosedural (dokumen `docs/threejs-immersion/03` §6), tanpa aset eksternal dan tanpa `.glb`;
   - aset 3D baru disetujui lewat kartu galeri "Stage 3D" di `#__ui` sebelum muncul di Arena.
-  
-  Fase 1 hanya punya bagan kalibrasi khusus dev, bukan aset.
+
+  Disetujui user 2026-11-29 (Fase 2, kartu "Stage 3D", kedua tema):
+
+  | Aset | Sumber | Catatan |
+  | --- | --- | --- |
+  | Tatami, shoji + kumiko, zataku, dua zabuton | `stage/runtime/scene/room.ts`, proporsi di `stage/roomKit.ts` | ruangan memakai token netral tema; Parchment senja, Slate malam |
+  | Lampu gantung, chōchin, kōro + senkō 10 langkah | `room.ts` | chōchin tanpa aksara; lentera dan bara emissive dengan halo dither |
+  | Bidak voxel 3 move, 9 skin, 6 frame clash | `stage/voxel.ts`, `scene/pieces.ts` | dari sprite yang sudah disetujui; warna dari kelas palet CSS yang sama dengan 2D |
+  | Kartu telungkup dan terbuka, chip, gembok, koin | `scene/showcase.ts` | chip `InstancedMesh`, tumpukan 5 |
+  | Art pixel 2 CSS px | `stage/pixelScale.ts` `ART_CSS_PX` | 3 px ditolak: gagang gunting pecah, skin batu tidak terbedakan |
 
 ## 6. Layout dan navigasi
 

@@ -27,6 +27,8 @@
   gap: var(--space-5);
 }
 
+/* The slot heights planned for the Arena (docs/threejs-immersion/02 section 3.1), so what is approved here is what
+   the Arena will show. */
 .stage-card__slot {
   height: 9rem;
   background: var(--sunken);
@@ -36,6 +38,12 @@
 @media (min-width: 600px) {
   .stage-card__slot {
     height: 10rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .stage-card__slot {
+    height: 14rem;
   }
 }
 

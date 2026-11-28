@@ -40,6 +40,7 @@ uniform sampler2D tPalette;
 uniform float uSteps[RAMPS];
 uniform float uRoom;
 uniform float uInk;
+uniform float uPaper;
 
 float bayer2(vec2 a) {
   a = floor(a);
@@ -57,21 +58,33 @@ float idAt(ivec2 p) {
 float depthAt(ivec2 p) {
   return texelFetch(tDepth, p, 0).r;
 }
+// Flag bit 1: the pixel gives light (lantern paper, the ember).
+bool emissiveAt(ivec2 p) {
+  return mod(floor(texelFetch(tG, p, 0).b * 255.0 + 0.5), 2.0) > 0.5;
+}
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   ivec2 last = textureSize(tG, 0) - 1;
   vec4 g = texelFetch(tG, p, 0);
   float id = floor(g.a * 255.0 + 0.5);
+  ivec2 right = min(p + ivec2(1, 0), last);
+  ivec2 up = min(p + ivec2(0, 1), last);
+  ivec2 left = max(p - ivec2(1, 0), ivec2(0));
+  ivec2 down = max(p - ivec2(0, 1), ivec2(0));
+  // Halo instead of bloom (doc 03 section 3, step 5): a one-pixel ring of paper at half dither coverage around a pixel
+  // that gives light, so a glow stays inside the palette.
+  bool lit = emissiveAt(p);
+  bool nearLight = !lit && (emissiveAt(left) || emissiveAt(right) || emissiveAt(up) || emissiveAt(down));
+  if (nearLight && bayer4(gl_FragCoord.xy) < 0.5) {
+    gl_FragColor = vec4(rampColor(uPaper, uSteps[int(uPaper)] - 1.0), 1.0);
+    return;
+  }
   // Background: the darkest step of the room, never an empty black.
   if (id < 0.5) {
     gl_FragColor = vec4(rampColor(uRoom, 0.0), 1.0);
     return;
   }
-  ivec2 right = min(p + ivec2(1, 0), last);
-  ivec2 up = min(p + ivec2(0, 1), last);
-  ivec2 left = max(p - ivec2(1, 0), ivec2(0));
-  ivec2 down = max(p - ivec2(0, 1), ivec2(0));
   // The silhouette on every side, and one pixel between two objects (right and up only, so the line stays 1 px).
   bool edge = idAt(left) < 0.5 || idAt(right) < 0.5 || idAt(up) < 0.5 || idAt(down) < 0.5;
   edge = edge || idAt(right) != id || idAt(up) != id;
@@ -103,4 +116,81 @@ void main() {
     return;
   }
   gl_FragColor = vec4(texelFetch(tFinal, ivec2(a), 0).rgb, 1.0);
+}`;
+
+// Every scene object (doc 03 section 4): light is one number on top of the step the sprite or the builder baked in;
+// the colour comes only from the ramp. InstancedMesh works too (three defines USE_INSTANCING and instanceMatrix).
+export const STAGE_VERT = /* glsl */ `
+attribute float aRamp;
+attribute float aBase;
+varying float vRamp;
+varying float vBase;
+varying vec3 vNormal;
+varying vec3 vWorld;
+void main() {
+  vec4 local = vec4(position, 1.0);
+  vec3 n = normal;
+#ifdef USE_INSTANCING
+  local = instanceMatrix * local;
+  n = mat3(instanceMatrix) * n;
+#endif
+  vec4 world = modelMatrix * local;
+  vWorld = world.xyz;
+  vNormal = normalize(mat3(modelMatrix) * n);
+  vRamp = aRamp;
+  vBase = aBase;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+
+export const STAGE_FRAG = /* glsl */ `
+#define MAX_BLOBS 8
+uniform float uObject;
+uniform float uFlags;
+uniform float uReceive;
+uniform float uWeave;
+uniform float uAmbient;
+uniform float uSky;
+uniform vec3 uSkyDir;
+uniform vec3 uLampPos;
+uniform vec3 uLampDir;
+uniform vec2 uLampCos;
+uniform float uLamp;
+uniform vec3 uLanternPos;
+uniform float uLantern;
+uniform float uLanternRadius;
+uniform vec3 uBlobs[MAX_BLOBS];
+uniform float uBlobCount;
+uniform float uMid;
+uniform float uContrast;
+varying float vRamp;
+varying float vBase;
+varying vec3 vNormal;
+varying vec3 vWorld;
+
+void main() {
+  vec3 N = normalize(vNormal);
+  float light = uAmbient + uSky * max(dot(N, uSkyDir), 0.0);
+  vec3 toLamp = uLampPos - vWorld;
+  vec3 L = normalize(toLamp);
+  float cone = smoothstep(uLampCos.y, uLampCos.x, dot(-L, uLampDir));
+  light += uLamp * cone * max(dot(N, L), 0.0);
+  vec3 toLantern = uLanternPos - vWorld;
+  float d = length(toLantern);
+  light += uLantern * max(dot(N, toLantern / d), 0.0) * clamp(1.0 - d / uLanternRadius, 0.0, 1.0);
+  float level = vBase + (light - uMid) * uContrast;
+  // Blob shadows on the surfaces that receive them: two hard steps, so the edge stays a pixel edge.
+  if (uReceive > 0.5) {
+    for (int i = 0; i < MAX_BLOBS; i++) {
+      if (float(i) >= uBlobCount) break;
+      vec2 q = (vWorld.xz - uBlobs[i].xy) / uBlobs[i].z;
+      float r = dot(q, q);
+      if (r < 1.0) level -= r < 0.45 ? 0.3 : 0.15;
+    }
+  }
+  // Tatami weave: rows of rush one step apart, drawn only where a row is at least two art pixels wide, so the far
+  // floor does not turn into moire.
+  if (uWeave > 0.0 && fwidth(vWorld.x) * 2.0 < uWeave) level += (mod(floor(vWorld.x / uWeave), 2.0) - 0.5) * 0.1;
+  // A light source keeps its own brightness.
+  if (mod(uFlags, 2.0) > 0.5) level = vBase;
+  gl_FragColor = vec4(vRamp / 255.0, clamp(level, 0.0, 1.0), uFlags / 255.0, uObject / 255.0);
 }`;

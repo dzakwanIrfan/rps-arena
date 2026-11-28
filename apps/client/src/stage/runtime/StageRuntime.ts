@@ -1,10 +1,15 @@
 import { NoToneMapping, Timer, WebGLRenderer } from 'three';
-import { buildRamps, hexOf, paletteSet, type Ramp } from '../palette';
-import { artGrid, type ArtGrid } from '../pixelScale';
+import { buildRamps, hexOf, luminance, paletteSet, parseHex, rampIndex, type Ramp } from '../palette';
+import { ART_CSS_PX, artGrid, type ArtGrid } from '../pixelScale';
 import type { WebGLProbe } from '../probe';
 import { createResourceScope } from '../resources';
 import { createPasses, createTargets, releaseTargets, type Targets } from './pipeline/passes';
-import { buildCalibration, type StageScene } from './scene/calibration';
+import { createStageLights } from './materials/stageMaterial';
+import { buildCalibration } from './scene/calibration';
+import { createPieceCache } from './scene/pieces';
+import { buildShowcase, type ShowcaseName, type StageScene } from './scene/showcase';
+
+export type StageView = 'calibration' | ShowcaseName;
 
 // ADR 015, docs/threejs-immersion/04: the one owner of the WebGL renderer, like audioManager.ts owns the AudioContext.
 // The only module (with its pipeline and scenes) that imports three.js, loaded with import() only when a probe says
@@ -34,7 +39,9 @@ export interface PaletteAudit {
 
 export interface StageRuntime {
   dock(slot: HTMLElement | null): void;
-  show(scene: 'calibration' | null): void;
+  show(scene: StageView | null): void;
+  // Art pixel size in CSS px (doc 03 section 1): 2, or 3 for the Fase 2 comparison.
+  setArtCss(px: number): void;
   warmup(): Promise<number>;
   info(): RuntimeInfo;
   audit(): PaletteAudit | null;
@@ -72,6 +79,14 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
   let grid: ArtGrid | null = null;
   let current: StageScene | null = null;
   let calibration: StageScene | null = null;
+  const showcases = new Map<ShowcaseName, StageScene>();
+  const lights = createStageLights();
+  const pieces = createPieceCache(scope, () => ramps);
+  let artCss = ART_CSS_PX;
+  let lastSize: [number, number, [number, number] | null] | null = null;
+  // Slate's room is near black: the lamp and the lantern light it (night); Parchment is dusk through the shoji.
+  const isNight = (r: Ramp[]) => luminance(parseHex(r[rampIndex('room')]!.colors[0]!)!) < 0.05;
+  lights.setNight(isNight(ramps));
   let slot: HTMLElement | null = null;
   let frames = 0;
   let lost = false;
@@ -119,8 +134,19 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     }
   }
 
+  function fitCamera(): void {
+    if (!current || !grid) return;
+    const aspect = grid.art[0] / grid.art[1];
+    if (current.frame) current.frame(aspect);
+    else {
+      current.camera.aspect = aspect;
+      current.camera.updateProjectionMatrix();
+    }
+  }
+
   function resize(cssW: number, cssH: number, devicePx: [number, number] | null): void {
-    const next = artGrid({ cssW, cssH, dpr: window.devicePixelRatio, devicePx });
+    lastSize = [cssW, cssH, devicePx];
+    const next = artGrid({ cssW, cssH, dpr: window.devicePixelRatio, devicePx, artCss });
     const sameArt = grid && grid.art[0] === next.art[0] && grid.art[1] === next.art[1];
     grid = next;
     if (!sameArt) {
@@ -131,10 +157,7 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     passes.blit.uniforms.uArt!.value.set(next.art[0], next.art[1]);
     passes.blit.uniforms.uK!.value = next.k;
     passes.blit.uniforms.uOffset!.value.set(Math.floor(next.pad[0] / 2), Math.floor(next.pad[1] / 2));
-    if (current) {
-      current.camera.aspect = next.art[0] / next.art[1];
-      current.camera.updateProjectionMatrix();
-    }
+    fitCamera();
     requestRender();
   }
 
@@ -158,6 +181,7 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
   const refreshPalette = () => {
     ramps = buildRamps(readToken);
     passes.setRamps(ramps);
+    lights.setNight(isNight(ramps));
     requestRender();
   };
   const themeObserver = new MutationObserver(refreshPalette);
@@ -219,14 +243,24 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       if (name === 'calibration') {
         calibration ??= buildCalibration(scope);
         current = calibration;
-        if (grid) {
-          current.camera.aspect = grid.art[0] / grid.art[1];
-          current.camera.updateProjectionMatrix();
+      } else if (name) {
+        let built = showcases.get(name);
+        if (!built) {
+          built = buildShowcase(name, { scope, lights, pieces });
+          showcases.set(name, built);
         }
+        current = built;
       } else {
         current = null;
       }
+      lights.setBlobs(current?.blobs ?? []);
+      fitCamera();
       requestRender();
+    },
+    setArtCss(px) {
+      if (px === artCss) return;
+      artCss = px;
+      if (lastSize) resize(...lastSize);
     },
     async warmup() {
       const started = performance.now();
