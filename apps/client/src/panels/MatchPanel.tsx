@@ -53,6 +53,7 @@ import { VerdictMove } from './VerdictMove';
 import { ClashStage } from '../components/game/ClashStage';
 import { clashKind, clashWinner, seedFrom } from '../match/clashScript';
 import { skipClash, useClashStage, type ClashFrame } from '../match/clashSequencer';
+import { useStage } from '../stage/stageStore';
 
 type MatchStoreRematch = MatchStoreState['rematch'];
 
@@ -76,6 +77,8 @@ export function MatchPanel() {
   const step = tableStep(table.view);
   // ADR 012: the Play again control after a round (match/rematchControl.ts).
   const rematch = currentRematch(store);
+  // ADR 015: 3D or flat, and why (docs/threejs-immersion/02 section 9.1). Flat for every player until rollout.
+  const stage3d = useStage();
   useEffect(installDebugShortcut, []);
   let status = headline(match, myMove, opponentMoved, referee);
   // Player words only; the technical reason (AMS, the referee, Lobby) is in the Debug Drawer (ADR 010).
@@ -93,6 +96,8 @@ export function MatchPanel() {
       data-match-phase={match.phase}
       data-referee={referee.kind}
       data-match-round={match.phase === 'in_session' || match.phase === 'resolved' ? String(match.round) : ''}
+      data-stage={stage3d.mode}
+      data-stage-reason={stage3d.reason}
     >
       <PixelCard titleId="arena-title" title="Arena" icon={<ScreenIcon screen="arena" />} variant="raised" className="arena__card">
         <p className="arena__headline" data-role="match-status" role="status">
@@ -178,6 +183,7 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
   const deadline = table.view?.phaseDeadline ?? null;
   const stage = useTableStage();
   const sound = useAudio();
+  const stage3d = useStage();
   const notes: string[] = [];
   if (!connected) notes.push('Lobby WebSocket is down; session and matchmaking notifications wait for the reconnect.');
   if (match.phase === 'in_session' && referee.kind === 'waiting') notes.push('AMS is assigning a dedicated server to this duel; the moves open once it answers.');
@@ -208,6 +214,20 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
         <ScoreRow label="BGM instances" value={String(sound.bgmInstances)} />
         <ScoreRow label="Last cue" value={sound.lastCue ?? 'none'} />
         <ScoreRow label="Bake time" value={bakeText(sound.bakeMs)} />
+        {/* ADR 015 (docs/threejs-immersion/02 section 4.3): the 3D stage, read by e2e-stage. */}
+        <ScoreRow label="Stage" value={stage3d.mode} />
+        <ScoreRow label="Stage reason" value={stage3d.reason} />
+        <ScoreRow label="Stage state" value={stage3d.state} />
+        <ScoreRow label="Stage tier" value={stage3d.tier} />
+        <ScoreRow label="Stage motion" value={stage3d.motion} />
+        <ScoreRow label="Art size" value={stage3d.artSize || 'not drawn yet'} />
+        <ScoreRow label="Frames" value={String(stage3d.frames)} />
+        <ScoreRow label="Draw calls" value={String(stage3d.drawCalls)} />
+        <ScoreRow label="Geometries" value={String(stage3d.geometries)} />
+        <ScoreRow label="Textures" value={String(stage3d.textures)} />
+        <ScoreRow label="Programs" value={String(stage3d.programs)} />
+        <ScoreRow label="Context losses" value={String(stage3d.losses)} />
+        <ScoreRow label="Warm-up" value={stage3d.warmupMs === null ? 'not run yet' : `${stage3d.warmupMs} ms`} />
       </dl>
       {atTable && table.error ? <p className="debug-drawer__raw">{table.error}</p> : null}
       {notes.map((note) => (

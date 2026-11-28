@@ -29,6 +29,7 @@ Ringkasan arah visual untuk client `apps/client`. Spesifikasi lengkap ada di `.c
 | Ikon dan logo | pixel art SVG buatan sendiri; Rock, Paper, Scissors digambar sebagai benda agar terbaca di 16 px |
 | Struktur | layar judul; setelah login: status bar (Lobby, Match, Wallet) dan enam layar (Arena, Friends, Progress, Store, Account, Log) |
 | Ponsel | wajib responsif. Bar bawah berisi lima layar pemain, dan Log dibuka dari status bar |
+| Stage 3D (ADR 015) | Pixel-3D bertinta: ruang meja Three.js di bawah HUD DOM, setiap pixel memakai warna token, dan fallback ke UI 2D. Masih bertahap: pemain tetap 2D sampai sebuah permukaan disetujui (`docs/threejs-immersion/05`) |
 | Detail teknis AGS | diagnostik token, simulator presence, dan Lobby log hanya ada di layar Log, yang tetap ikut ke build produksi |
 | Bahasa | UI berbahasa Inggris; dokumen belajar berbahasa Indonesia |
 

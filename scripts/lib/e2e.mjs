@@ -196,3 +196,18 @@ export const roundIs = (n) => `${phaseIs('in_session')} && document.querySelecto
 
 /** The coins on the Store wallet (hidden screens still render it). */
 export const balanceExpr = `Number(document.querySelector('[data-balance]')?.dataset.balance)`;
+
+// ---- 3D stage helpers (ADR 015, docs/threejs-immersion/02 section 9) ----
+
+/** The stage as the page reports it: the Arena's data-stage attributes, or the #__ui gallery card's. */
+export const stageExpr = `(() => {
+  const el = document.querySelector('.arena[data-stage]') ?? document.querySelector('[data-stage-card]');
+  return el ? { mode: el.dataset.stage, reason: el.dataset.stageReason, state: el.dataset.stageState ?? null } : null;
+})()`;
+
+export const stageOf = (page) => page.evaluate(stageExpr);
+
+/** Waits until no camera move or track is playing on the stage. A page without a busy slot counts as idle. */
+export async function waitStageIdle(page, { timeoutMs = 15_000 } = {}) {
+  await page.waitFor(`(document.querySelector('.stage-slot[data-stage-busy]')?.dataset.stageBusy ?? 'false') === 'false'`, { label: 'stage idle', timeoutMs });
+}

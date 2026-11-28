@@ -6,6 +6,7 @@
 //   pnpm play --debug              both windows open with the gameplay Debug Drawer (?debug=1)
 //   pnpm play --reduced-motion     both windows ask for prefers-reduced-motion: reduce
 //   pnpm play --audio 1            which window you hear: 1 (default, the first user), 2, both, or none (ADR 014)
+//   pnpm play --stage auto         the 3D stage: auto (default, the real GPU decides), flat, or 3d (ADR 015)
 //   pnpm play --layout auto        default: two screens get one window each; one screen is split in two halves
 //   pnpm play --layout split       both windows on the primary screen, left and right half
 //   pnpm play --layout monitors    one window per screen (falls back to split with one screen)
@@ -137,6 +138,9 @@ run(async () => {
   const audio = option('audio', '1');
   if (!['1', '2', 'both', 'none'].includes(audio)) throw new ScriptError('--audio takes 1, 2, both, or none');
   const heard = (i) => audio === 'both' || audio === String(i + 1);
+  // ADR 015: visible windows use the real GPU, so they follow the production policy unless asked otherwise.
+  const stage = option('stage', 'auto');
+  if (!['auto', 'flat', '3d'].includes(stage)) throw new ScriptError('--stage takes auto, flat, or 3d');
 
   console.log(`Two game windows for test users ${users.join(' and ')}${query ? ', Debug Drawer open' : ''}${reducedMotion ? ', reduced motion' : ''}, sound from ${audio === 'both' ? 'both windows' : audio === 'none' ? 'no window' : `window ${audio}`}.`);
   console.log('Note: one account signs in at one place only. Lobby drops the older connection (code 4041), so do not run');
@@ -183,6 +187,7 @@ run(async () => {
         emulateViewport: false,
         profilePrefix: 'rps-play-',
         muteAudio: !heard(i),
+        stage,
         // Wayland ignores where an app asks its window to go; XWayland (X11) honours it.
         extraArgs: process.env.XDG_SESSION_TYPE === 'wayland' && process.env.DISPLAY ? ['--ozone-platform=x11'] : [],
       });

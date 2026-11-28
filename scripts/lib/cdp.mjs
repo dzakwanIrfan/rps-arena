@@ -30,7 +30,15 @@ export async function launchChrome({
   profilePrefix = 'rps-e2e-',
   extraArgs = [],
   muteAudio = true,
+  stage = 'flat',
+  gpu = false,
 } = {}) {
+  // stage (ADR 015, docs/threejs-immersion/04 section 7.1): 'flat' (default) tells the app before its first line never to
+  // load three.js or make a WebGL context. With the default flags headless Chrome falls back to SwiftShader and logs a
+  // deprecation warning for every context (probed 2026-11-28), which page.problems would count against every script.
+  // '3d' forces the stage and opts in to SwiftShader (--use-angle=swiftshader --enable-unsafe-swiftshader, no warning); 'auto' injects
+  // nothing (the production policy). gpu: true asks for the real GPU (--enable-gpu), for performance runs.
+  if (!['flat', '3d', 'auto'].includes(stage)) throw new Error(`launchChrome: stage must be flat, 3d, or auto, not ${stage}`);
   // A throwaway profile: no cookies or sessions from the user's real browser, deleted on close.
   // headless: false opens a visible window, for steps only a person may do (typing their own password).
   // reducedMotion: the page sees prefers-reduced-motion: reduce, so gameplay beats run at their reduced durations (ADR 010).
@@ -50,8 +58,13 @@ export async function launchChrome({
       `--window-size=${width},${height}`,
       ...(x !== null && y !== null ? [`--window-position=${x},${y}`] : []),
       ...(muteAudio ? ['--mute-audio'] : []),
+      // SwiftShader picked explicitly: the automatic GPU-process fallback logs "GPU stall due to ReadPixels" for every
+      // composited frame, the explicit ANGLE backend does not (both probed 2026-11-29, Chrome 158).
+      ...(stage === '3d' && !gpu ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
+      ...(gpu ? ['--enable-gpu'] : []),
       ...extraArgs,
-      url,
+      // Always start blank, so the stage override is in place before the first real page (navigated to below).
+      'about:blank',
     ],
     // A visible window gets its own process group: Ctrl+C in the terminal then reaches only the script, which signs
     // the player out before it closes Chrome (otherwise Chrome dies first and the tokens are never revoked).
@@ -74,8 +87,12 @@ export async function launchChrome({
   // Resolves when Chrome quits, for example when the person closes a visible window.
   const exited = proc.exitCode !== null ? Promise.resolve() : new Promise((resolve) => proc.once('exit', resolve));
   const page = await Page.connect(target.webSocketDebuggerUrl);
+  if (stage !== 'auto') {
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__RPS_STAGE__ = ${JSON.stringify(stage)};` });
+  }
   if (emulateViewport) await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   if (reducedMotion) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  if (url !== 'about:blank') await page.goto(url);
   // Browser-level CDP (Browser.setWindowBounds, Browser.grantPermissions): over the browser target's websocket, opened
   // on first use, because a page session may refuse browser-wide commands.
   let browserConn = null;

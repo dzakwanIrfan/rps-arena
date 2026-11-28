@@ -1,0 +1,132 @@
+import { decideStageMode, needsProbe, type StageReason, type StageSurface } from './capability';
+import { currentMotion, stageEnv } from './env';
+import { probeWebGL, releaseProbe } from './probe';
+import type { PaletteAudit, RuntimeEvent, RuntimeInfo, StageRuntime } from './runtime/StageRuntime';
+import { activeSlotElement, activeSlotName, subscribeSlots } from './slots';
+import { getStage, resetStage, setStage } from './stageStore';
+
+// ADR 015, docs/threejs-immersion/04 sections 5 and 6: decides whether a surface draws in 3D, downloads the runtime
+// only when it may, docks the canvas into the active slot, and falls back to flat on a context loss. The app
+// (installStage.ts) and the #__ui gallery both drive it; they never run in the same page.
+
+let runtime: StageRuntime | null = null;
+let surface: StageSurface | null = null;
+let starting: Promise<void> | null = null;
+let lostCount = 0;
+let reason3d: StageReason = 'auto';
+let generation = 0;
+
+export interface StageDebug {
+  audit(): PaletteAudit | null;
+  info(): RuntimeInfo | null;
+  sceneSummary(): { scene: string | null; objects: string[] };
+  loseContext(): void;
+  restoreContext(): void;
+}
+
+declare global {
+  // Dev builds only: the E2E scripts and the gallery read the stage through this (docs/threejs-immersion/02 9.3).
+  var __rpsStageDebug: StageDebug | undefined;
+}
+
+function exposeDebug(): void {
+  if (!import.meta.env.DEV) return;
+  globalThis.__rpsStageDebug = {
+    audit: () => runtime?.audit() ?? null,
+    info: () => runtime?.info() ?? null,
+    sceneSummary: () => runtime?.sceneSummary() ?? { scene: null, objects: [] },
+    loseContext: () => runtime?.loseContext(),
+    restoreContext: () => runtime?.restoreContext(),
+  };
+}
+
+function onRuntime(event: RuntimeEvent): void {
+  if (event.type === 'info') {
+    const i = event.info;
+    setStage({ frames: i.frames, drawCalls: i.drawCalls, geometries: i.geometries, textures: i.textures, programs: i.programs, artSize: i.artSize });
+    return;
+  }
+  if (event.type === 'lost') {
+    lostCount += 1;
+    // A second loss in one session: give the GPU back and stay flat until a reload.
+    if (lostCount >= 2) {
+      runtime?.dispose();
+      runtime = null;
+      setStage({ mode: 'flat', reason: 'context-lost', state: 'off', losses: lostCount, slot: null });
+      return;
+    }
+    setStage({ mode: 'flat', reason: 'context-lost', state: 'lost', losses: lostCount });
+    return;
+  }
+  if (runtime) setStage({ mode: '3d', reason: reason3d, state: 'running' });
+}
+
+subscribeSlots(() => {
+  runtime?.dock(activeSlotElement());
+  if (runtime) setStage({ slot: activeSlotElement() ? activeSlotName() : null });
+});
+
+// Idempotent for the same surface, so a StrictMode double call or a second click starts nothing twice.
+export function startStage(next: StageSurface): Promise<void> {
+  if (surface === next && (runtime || starting)) return starting ?? Promise.resolve();
+  stopStage();
+  surface = next;
+  const env = stageEnv(next, lostCount);
+  const motion = currentMotion();
+  if (!needsProbe(env)) {
+    const d = decideStageMode({ ...env, probe: null });
+    setStage({ mode: d.mode, reason: d.reason, state: 'off', motion });
+    return Promise.resolve();
+  }
+  const probe = probeWebGL();
+  const decision = decideStageMode({ ...env, probe: probe.probe });
+  const renderer = probe.probe?.ok ? probe.probe.renderer : '';
+  if (decision.mode === 'flat') {
+    releaseProbe(probe);
+    setStage({ mode: 'flat', reason: decision.reason, state: 'off', motion, renderer });
+    return Promise.resolve();
+  }
+  reason3d = decision.reason;
+  setStage({ mode: 'flat', reason: 'pending', state: 'loading', motion, renderer });
+  const mine = ++generation;
+  starting = import('./runtime/StageRuntime')
+    .then(({ createStageRuntime }) => {
+      if (mine !== generation) {
+        releaseProbe(probe);
+        return;
+      }
+      runtime = createStageRuntime(probe, onRuntime);
+      exposeDebug();
+      const el = activeSlotElement();
+      runtime.dock(el);
+      setStage({ mode: '3d', reason: reason3d, state: 'running', slot: el ? activeSlotName() : null });
+      return runtime.warmup().then((ms) => {
+        if (mine === generation) setStage({ warmupMs: ms });
+      });
+    })
+    .catch(() => {
+      // The chunk did not load or the renderer could not start: the 2D UI is already there.
+      if (mine === generation) setStage({ mode: 'flat', reason: 'no-webgl2', state: 'off' });
+    })
+    .finally(() => {
+      if (mine === generation) starting = null;
+    });
+  return starting;
+}
+
+export function stopStage(): void {
+  generation += 1;
+  starting = null;
+  runtime?.dispose();
+  runtime = null;
+  surface = null;
+  if (import.meta.env.DEV) globalThis.__rpsStageDebug = undefined;
+  if (getStage().state !== 'off' || getStage().mode !== 'flat') resetStage();
+}
+
+// The gallery's test chart (dev only).
+export function showCalibration(): void {
+  runtime?.show('calibration');
+}
+
+export const stageRunning = (): boolean => runtime !== null;

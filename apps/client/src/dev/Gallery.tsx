@@ -18,6 +18,7 @@ import { VerdictMove } from '../panels/VerdictMove';
 import { applyTheme, type Theme } from '../theme';
 import { SoundBoard } from './SoundBoard';
 import { SpriteSheet } from './SpriteSheet';
+import { StageCard } from './StageCard';
 import { createSequencer, useSequencer } from '../components/game/sequencer';
 import { motionDurations, motionMode } from '../lib/motion';
 import { beatsBetween, type TableBeat, type TableSnapshot } from '../table/tableBeats';
@@ -102,6 +103,9 @@ export function Gallery() {
       <PixelCard titleId="g-sound-board" title="Sound board">
         <SoundBoard />
       </PixelCard>
+
+      {/* ADR 015, Fase 1: the 3D stage pipeline on a test chart (docs/threejs-immersion/05). */}
+      <StageCard />
 
       <PixelCard titleId="g-buttons" title="Buttons">
         <div className="px-actions">

@@ -1,0 +1,296 @@
+import { NoToneMapping, Timer, WebGLRenderer } from 'three';
+import { buildRamps, hexOf, paletteSet, type Ramp } from '../palette';
+import { artGrid, type ArtGrid } from '../pixelScale';
+import type { WebGLProbe } from '../probe';
+import { createResourceScope } from '../resources';
+import { createPasses, createTargets, releaseTargets, type Targets } from './pipeline/passes';
+import { buildCalibration, type StageScene } from './scene/calibration';
+
+// ADR 015, docs/threejs-immersion/04: the one owner of the WebGL renderer, like audioManager.ts owns the AudioContext.
+// The only module (with its pipeline and scenes) that imports three.js, loaded with import() only when a probe says
+// the stage may draw. It renders on demand: a frame when something changed, nothing while the picture is still.
+
+export type RuntimeEvent =
+  | { type: 'lost' }
+  | { type: 'restored' }
+  | { type: 'info'; info: RuntimeInfo };
+
+export interface RuntimeInfo {
+  frames: number;
+  drawCalls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  artSize: string;
+  live: Record<string, number>;
+}
+
+export interface PaletteAudit {
+  pixels: number;
+  colors: string[];
+  outside: string[];
+}
+
+export interface StageRuntime {
+  dock(slot: HTMLElement | null): void;
+  show(scene: 'calibration' | null): void;
+  warmup(): Promise<number>;
+  info(): RuntimeInfo;
+  audit(): PaletteAudit | null;
+  sceneSummary(): { scene: string | null; objects: string[] };
+  loseContext(): void;
+  restoreContext(): void;
+  dispose(): void;
+}
+
+const readToken = (token: string): string => {
+  try {
+    return getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+  } catch {
+    return '';
+  }
+};
+
+export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEvent) => void): StageRuntime {
+  const canvas = probe.canvas!;
+  const gl = probe.gl!;
+  canvas.className = 'stage-canvas';
+  // VERIFY (@types/three 0.187): the typing says WebGLRenderingContext; WebGLRenderer accepts only WebGL 2 since r163.
+  const renderer = new WebGLRenderer({ canvas, context: gl as unknown as WebGLRenderingContext });
+  renderer.setPixelRatio(1);
+  renderer.toneMapping = NoToneMapping;
+  renderer.info.autoReset = false;
+  renderer.setClearColor(0x000000, 0);
+
+  const scope = createResourceScope();
+  const timer = new Timer();
+  timer.connect(document);
+  let ramps: Ramp[] = buildRamps(readToken);
+  const passes = createPasses(scope, ramps);
+  let targets: Targets | null = null;
+  let grid: ArtGrid | null = null;
+  let current: StageScene | null = null;
+  let calibration: StageScene | null = null;
+  let slot: HTMLElement | null = null;
+  let frames = 0;
+  let lost = false;
+  let visible = true;
+  let dirty = false;
+  let looping = false;
+  let disposed = false;
+
+  const canRender = () => !disposed && !lost && slot !== null && visible && !document.hidden && targets !== null && current !== null;
+
+  function draw(): void {
+    if (!canRender() || !targets || !grid || !current) return;
+    renderer.info.reset();
+    renderer.setRenderTarget(targets.gbuffer);
+    renderer.clear();
+    renderer.render(current.scene, current.camera);
+    passes.compositor.uniforms.tG!.value = targets.gbuffer.texture;
+    passes.compositor.uniforms.tDepth!.value = targets.depth;
+    renderer.setRenderTarget(targets.final);
+    renderer.render(passes.compositeScene, passes.camera);
+    passes.blit.uniforms.tFinal!.value = targets.final.texture;
+    renderer.setRenderTarget(null);
+    renderer.render(passes.blitScene, passes.camera);
+    frames += 1;
+    onEvent({ type: 'info', info: info() });
+  }
+
+  function tick(time: number): void {
+    timer.update(time);
+    if (dirty && canRender()) {
+      dirty = false;
+      draw();
+    }
+    if (!dirty || !canRender()) {
+      renderer.setAnimationLoop(null);
+      looping = false;
+    }
+  }
+
+  function requestRender(): void {
+    dirty = true;
+    if (!looping && canRender()) {
+      looping = true;
+      renderer.setAnimationLoop(tick);
+    }
+  }
+
+  function resize(cssW: number, cssH: number, devicePx: [number, number] | null): void {
+    const next = artGrid({ cssW, cssH, dpr: window.devicePixelRatio, devicePx });
+    const sameArt = grid && grid.art[0] === next.art[0] && grid.art[1] === next.art[1];
+    grid = next;
+    if (!sameArt) {
+      if (targets) releaseTargets(scope, targets);
+      targets = createTargets(scope, next.art[0], next.art[1]);
+    }
+    renderer.setSize(next.device[0], next.device[1], false);
+    passes.blit.uniforms.uArt!.value.set(next.art[0], next.art[1]);
+    passes.blit.uniforms.uK!.value = next.k;
+    passes.blit.uniforms.uOffset!.value.set(Math.floor(next.pad[0] / 2), Math.floor(next.pad[1] / 2));
+    if (current) {
+      current.camera.aspect = next.art[0] / next.art[1];
+      current.camera.updateProjectionMatrix();
+    }
+    requestRender();
+  }
+
+  // The size in device pixels when the browser reports it (Chromium, Firefox); otherwise CSS px times the DPR.
+  const resizeObserver = new ResizeObserver((entries) => {
+    const entry = entries[entries.length - 1];
+    if (!entry) return;
+    const exact = entry.devicePixelContentBoxSize?.[0];
+    resize(entry.contentRect.width, entry.contentRect.height, exact ? [exact.inlineSize, exact.blockSize] : null);
+  });
+  const intersection = new IntersectionObserver((entries) => {
+    visible = entries.some((e) => e.isIntersecting);
+    if (visible && dirty) requestRender();
+  });
+  const onVisibility = () => {
+    if (!document.hidden && dirty) requestRender();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+
+  // A theme switch changes the room ramp (and the tokens the palette reads), never the meshes.
+  const refreshPalette = () => {
+    ramps = buildRamps(readToken);
+    passes.setRamps(ramps);
+    requestRender();
+  };
+  const themeObserver = new MutationObserver(refreshPalette);
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const colorScheme = matchMedia('(prefers-color-scheme: dark)');
+  colorScheme.addEventListener('change', refreshPalette);
+
+  // Docs/threejs-immersion/04 section 5. three listens too and rebuilds its own state on restore; the palette texture
+  // keeps its bytes on the CPU, so it uploads again on the next frame.
+  const onLost = (event: Event) => {
+    event.preventDefault();
+    lost = true;
+    renderer.setAnimationLoop(null);
+    looping = false;
+    onEvent({ type: 'lost' });
+  };
+  const onRestored = () => {
+    lost = false;
+    passes.palette.needsUpdate = true;
+    onEvent({ type: 'restored' });
+    requestRender();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
+
+  function info(): RuntimeInfo {
+    return {
+      frames,
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      programs: renderer.info.programs?.length ?? 0,
+      artSize: grid ? `${grid.art[0]}×${grid.art[1]} @${grid.k}` : '',
+      live: scope.live(),
+    };
+  }
+
+  return {
+    dock(next) {
+      if (next === slot) return;
+      resizeObserver.disconnect();
+      intersection.disconnect();
+      slot = next;
+      if (!next) {
+        canvas.remove();
+        return;
+      }
+      next.append(canvas);
+      try {
+        resizeObserver.observe(next, { box: 'device-pixel-content-box' });
+      } catch {
+        resizeObserver.observe(next);
+      }
+      intersection.observe(next);
+      requestRender();
+    },
+    show(name) {
+      if (name === 'calibration') {
+        calibration ??= buildCalibration(scope);
+        current = calibration;
+        if (grid) {
+          current.camera.aspect = grid.art[0] / grid.art[1];
+          current.camera.updateProjectionMatrix();
+        }
+      } else {
+        current = null;
+      }
+      requestRender();
+    },
+    async warmup() {
+      const started = performance.now();
+      calibration ??= buildCalibration(scope);
+      // compileAsync needs KHR_parallel_shader_compile and logs a console warning without it (SwiftShader has none),
+      // so fall back to the blocking compile there; either way no shader compiles in the middle of a clash.
+      const parallel = gl.getExtension('KHR_parallel_shader_compile') !== null;
+      for (const [scene, camera] of [
+        [calibration.scene, calibration.camera],
+        [passes.compositeScene, passes.camera],
+        [passes.blitScene, passes.camera],
+      ] as const) {
+        if (parallel) await renderer.compileAsync(scene, camera);
+        else renderer.compile(scene, camera);
+      }
+      return Math.round(performance.now() - started);
+    },
+    info,
+    audit() {
+      if (!targets || !grid || !current || lost) return null;
+      dirty = false;
+      const wasVisible = visible;
+      visible = true;
+      draw();
+      visible = wasVisible;
+      const [w, h] = grid.art;
+      const pixels = new Uint8Array(w * h * 4);
+      renderer.readRenderTargetPixels(targets.final, 0, 0, w, h, pixels);
+      const seen = new Set<string>();
+      for (let i = 0; i < pixels.length; i += 4) seen.add(hexOf(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!));
+      const allowed = paletteSet(ramps);
+      const colors = [...seen].sort();
+      return { pixels: w * h, colors, outside: colors.filter((c) => !allowed.has(c)) };
+    },
+    sceneSummary() {
+      return { scene: current?.name ?? null, objects: current?.objects ?? [] };
+    },
+    loseContext() {
+      renderer.forceContextLoss();
+    },
+    restoreContext() {
+      renderer.forceContextRestore();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      renderer.setAnimationLoop(null);
+      resizeObserver.disconnect();
+      intersection.disconnect();
+      themeObserver.disconnect();
+      colorScheme.removeEventListener('change', refreshPalette);
+      document.removeEventListener('visibilitychange', onVisibility);
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+      timer.disconnect();
+      timer.dispose();
+      scope.dispose();
+      renderer.dispose();
+      canvas.remove();
+      try {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {
+        // already gone
+      }
+    },
+  };
+}

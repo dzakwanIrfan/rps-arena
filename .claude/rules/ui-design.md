@@ -10,7 +10,7 @@ Berlaku untuk semua pekerjaan UI di `apps/client`: komponen, CSS, layout, ikon, 
 ## 1. Arah
 
 - **Design Read:** game client web untuk satu developer yang belajar AGS dengan dua akun uji. Bahasa visualnya layar handheld 8-bit yang pudar dan hangat.
-- **Dial:** ENERGY 2 / RHYTHM 2. MOTION per permukaan (ADR 010): shell dan layar non-gameplay MOTION 1; permukaan gameplay (kartu Arena saat match berjalan atau selesai, termasuk Liar's Table) MOTION 3 menurut §4a.
+- **Dial:** ENERGY 2 / RHYTHM 2. MOTION per permukaan (ADR 010): shell dan layar non-gameplay MOTION 1; permukaan gameplay (kartu Arena saat match berjalan atau selesai, termasuk Liar's Table) MOTION 3 menurut §4a; stage 3D (ADR 015) menurut §4b.
 - **Motif identitas** di setiap layar:
   - bingkai pixel bertakik: border 3 px dengan sudut terpotong satu pixel;
   - palette swap: sprite yang sama berganti palet sesuai state.
@@ -152,6 +152,31 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
 - **`.score-row`:** label, titik pixel persegi (`linear-gradient`, bukan `border: dotted`), lalu nilai rata kanan.
 - **Spasi:** 4 / 8 / 12 / 16 / 24 / 32 / 48 px.
 
+### 4b. Stage 3D (ADR 015)
+
+Berlaku untuk canvas 3D di slot gameplay (`.stage-slot`). Rinciannya ada di `docs/threejs-immersion/02` dan `03`. Sampai sebuah permukaan di-rollout (`apps/client/src/stage/rollout.ts`), pemain hanya melihat UI 2D di atas; stage hanya hidup di galeri `#__ui` dan lewat `?stage=3d`.
+
+- **Lapisan:**
+  - DOM tetap satu-satunya tempat teks, angka, dan kontrol;
+  - canvas dekoratif (`aria-hidden`), `pointer-events: none`, tanpa raycasting, dan tanpa elemen yang bisa difokus di dalam slot;
+  - tidak ada teks langsung di atas canvas tanpa surface token di belakangnya.
+- **Palet:** setiap pixel stage adalah warna token (palette audit 100%). Cahaya adalah petunjuk, warna adalah makna (dokumen 03 §2.4).
+- **Boleh:**
+  - kamera per beat: push-in ≤ 10%, whip 240 ms, FOV punch ≤ 4°;
+  - satu trauma shake per ronde atau hand, yang menggantikan shake DOM di mode 3D;
+  - kilatan lokal seperti ADR 013;
+  - ambient hanya di setelan Full: breathing ±0,15°, parallax mouse ≤ 1,5°, lentera, debu, reaksi BGM.
+- **Kontrol:** setelan "Calm stage" adalah kontrol pause untuk semua gerak ambient (WCAG 2.2.2). Reduced motion memaksa Calm, dan perpindahan kamera menjadi cut.
+- **Dilarang:**
+  - gyro;
+  - roll kamera lebih dari 0,15°;
+  - gerak kamera selama beat yang sedang dibaca;
+  - kilatan layar penuh;
+  - lebih dari satu shake per ronde atau hand di kedua layer;
+  - teks di WebGL;
+  - canvas yang bisa diklik.
+- **Fallback:** UI 2D hari ini (`.arena[data-stage="flat"]`). Stage menjadi flat saat context gagal atau hilang, renderer software, forced colors, Save-Data, setelan dimatikan, atau E2E.
+
 ## 5. Pixel art
 
 - **Lokasi:** `apps/client/src/components/pixel-art/`. Tanpa aset eksternal, tanpa emoji, dan tanpa library ikon.
@@ -228,6 +253,12 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   | Emblem "RPS" (`LOGO_EMBLEM`, `px-emblem`: terracotta, shade terracotta, huruf paper) | identitas game di tempat sempit: status bar ponsel dan tab browser. Favicon dibuat saat startup dari sprite yang sama (`pixel-art/favicon.ts`), dengan warna yang dibaca dari kelas `.px-emblem` |
 
 - **Persetujuan:** logo dan ikon baru disetujui user lewat galeri dev `#__ui` sebelum dipakai di app (R-23).
+- **Stage 3D (ADR 015):**
+  - bidak 3D adalah voxel dari sprite yang sudah disetujui di tabel ini;
+  - ruangan dibangun dengan kit prosedural (dokumen `docs/threejs-immersion/03` §6), tanpa aset eksternal dan tanpa `.glb`;
+  - aset 3D baru disetujui lewat kartu galeri "Stage 3D" di `#__ui` sebelum muncul di Arena.
+  
+  Fase 1 hanya punya bagan kalibrasi khusus dev, bukan aset.
 
 ## 6. Layout dan navigasi
 
@@ -369,6 +400,16 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - kartu hasil memakai `key` per ronde, jadi `[data-role="opponent-move"]` ronde sebelumnya hilang begitu ronde baru dimulai.
 - **Clash** (ADR 013): `.clash-stage[data-clash="playing|done"][data-clash-kind="slash|smash|seal|recoil"][data-clash-winner="you|them|none"][data-clash-beat]` (dekoratif, `aria-hidden`); helper `waitClashIdle` dipanggil `playDuel` setelah verdict dibaca; tombol "Skip" (`[data-clash-controls="skip"]` saat ada kontrol rematch) menggantikan kontrol hasil selama clash. Caption hasil tidak lagi menggambar sprite (`.verdict__sprite`), karena panggung yang menggambarnya: skin lawan dibaca `e2e-skins` dari `.clash-actor--them .clash-actor__face svg` (kelas palet skin), sedangkan `data-skin` tetap di `[data-role="opponent-move"]`.
 - **Audio** (ADR 014, `scripts/e2e-audio.mjs`, test user 3): score-row Debug Drawer "Audio" (`locked|unlocking|running|suspended|interrupted|closed`), "Muted" (`yes|no`), "Music", "Effects" (`50%`), "BGM instances", "Last cue", "Bake time"; toggle `.sound-mute` dengan label "Mute" + `aria-pressed`; `.statusbar__sound-settings` "Sound settings" membuka `.sound-popover` (fokus ke `#hud-music`, Escape menutup dan fokus kembali); kartu Account "Sound" dengan `#account-music`, `#account-effects`, tombol "Test sound". `launchChrome` memakai `--mute-audio` secara default. Sejak Fase 10 (director, `audio/director.ts`): `data-sfx="hover"` pada `.move-button`, "Play again", "Accept rematch" (Arena dan tray) memberi suara hover (hanya mouse); klik `.px-btn`/`.move-button` berbunyi kecuali `data-sfx="none"` (Mute, Test sound); "BGM instances" bernilai 1 setelah sign in dan setelah berapa pun rematch (`e2e-audio`, `e2e-rematch`).
+- **Stage 3D** (ADR 015, `scripts/e2e-stage.mjs` di galeri `#__ui`, tanpa akun):
+  - **Override E2E:** `launchChrome({ stage })` default `'flat'` menyuntik `globalThis.__RPS_STAGE__` sebelum script app berjalan, sehingga script lain tidak pernah memuat three.js atau membuat context WebGL.
+    - Alasannya: dengan flag default, Chrome headless mencatat warning SwiftShader per context.
+    - `'3d'` menambah `--use-angle=swiftshader --enable-unsafe-swiftshader`. Dengan SwiftShader otomatis, Chrome mencatat "GPU stall due to ReadPixels".
+    - `'auto'` tidak menyuntik apa pun.
+  - **Atribut:** `.arena[data-stage="3d|flat"][data-stage-reason]` dan `.stage-slot[data-stage-slot][data-stage-state]`. `data-stage-shot`, `data-stage-transition`, dan `data-stage-busy` menyusul di Fase 3.
+  - **Kartu galeri:** `[data-stage-card][data-stage][data-stage-reason][data-stage-state]`.
+  - **Score-row Debug Drawer:** "Stage", "Stage reason", "Stage state", "Stage tier", "Stage motion", "Art size", "Frames", "Draw calls", "Geometries", "Textures", "Programs", "Context losses", "Warm-up".
+  - **Hook dev:** `window.__rpsStageDebug` (`audit`, `info`, `sceneSummary`, `loseContext`, `restoreContext`), khusus build dev.
+  - **Helper:** `stageOf`, `waitStageIdle`.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI
@@ -382,4 +423,9 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - bar bawah tidak menutup konten.
 - Keyboard: Tab ke nav dan isi layar, Escape menutup modal, dan fokus selalu terlihat.
 - Emulasi `forced-colors: active` dan `prefers-reduced-motion: reduce`.
+- Perubahan stage 3D (ADR 015): `node scripts/e2e-stage.mjs` hijau, termasuk:
+  - palette audit 100% di kedua tema;
+  - memori GPU datar setelah redraw berulang;
+  - context loss dan restore;
+  - console bersih.
 - Laporan Delivery Gate antislop (core + human, ui, layoutmobile, copywriting) sebelum setiap checkpoint.
