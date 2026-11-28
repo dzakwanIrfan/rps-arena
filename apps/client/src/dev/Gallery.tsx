@@ -21,6 +21,31 @@ import { createSequencer, useSequencer } from '../components/game/sequencer';
 import { motionDurations, motionMode } from '../lib/motion';
 import { beatsBetween, type TableBeat, type TableSnapshot } from '../table/tableBeats';
 import { REVEAL_DEMO, TABLE_FIXTURES } from './tableFixtures';
+import type { MatchResult, Move } from '@rps-arena/shared/types';
+import { clashKind, clashScript, clashWinner, type ClashBeat } from '../match/clashScript';
+import type { ClashFrame } from '../match/clashSequencer';
+
+// ADR 013: the nine clashes of docs/rematch-clash-audio/03 §12: three wins, the same three seen as losses, three draws.
+const clashResult = (me: Move, them: Move, winner: 'me' | 'them' | null): MatchResult => ({
+  sessionId: 'gallery',
+  round: 1,
+  moves: { me, them },
+  winnerUserId: winner,
+  skins: me === 'scissors' ? { me: 'skin-scissors-garden' } : {},
+  resolvedAt: '2026-11-28T00:00:00.000Z',
+});
+const CLASH_DEMOS: { label: string; result: MatchResult }[] = [
+  { label: 'Scissors cut paper (win)', result: clashResult('scissors', 'paper', 'me') },
+  { label: 'Scissors cut paper (loss)', result: clashResult('paper', 'scissors', 'them') },
+  { label: 'Rock smashes scissors (win)', result: clashResult('rock', 'scissors', 'me') },
+  { label: 'Rock smashes scissors (loss)', result: clashResult('scissors', 'rock', 'them') },
+  { label: 'Paper seals rock (win)', result: clashResult('paper', 'rock', 'me') },
+  { label: 'Paper seals rock (loss)', result: clashResult('rock', 'paper', 'them') },
+  { label: 'Draw: rock', result: clashResult('rock', 'rock', null) },
+  { label: 'Draw: paper', result: clashResult('paper', 'paper', null) },
+  { label: 'Draw: scissors', result: clashResult('scissors', 'scissors', null) },
+];
+const clashDemoSequencer = createSequencer<ClashFrame, ClashBeat>('done');
 
 // ADR 010: one local Visual Sequencer for the gallery, so the documented reveal can be played and reviewed.
 const demoSnapshot = (view: TableSnapshot['view']): TableSnapshot => ({ view, chips: [view.seats[0]!.chips, view.seats[1]!.chips] });
@@ -39,6 +64,18 @@ export function Gallery() {
   const [tableStep, setTableStep] = useState('Lock');
   const demoStage = useSequencer(demo);
   const [clash, setClash] = useState(0);
+  const [clashDemo, setClashDemo] = useState(0);
+  const [clashMode, setClashMode] = useState<'normal' | 'instant'>('normal');
+  const clashStage = useSequencer(clashDemoSequencer);
+  const playClash = (i: number, mode: 'normal' | 'instant') => {
+    setClashDemo(i);
+    setClashMode(mode);
+    setClash((n) => n + 1);
+    const demo = CLASH_DEMOS[i]!;
+    const moves = demo.result.moves;
+    clashDemoSequencer.reset(null);
+    clashDemoSequencer.push(clashScript({ kind: clashKind(moves.me!, moves.them!), winner: clashWinner(demo.result, 'me'), durations: motionDurations(mode) }).beats, 'done');
+  };
   const [galleryLook, setGalleryLook] = useState<Look>({ icon: 'trophy', bg: 'sage', title: 'Rock Solid' });
   const demoTable = { ...TABLE_FIXTURES.Lock!, view: REVEAL_DEMO.after };
   const switchTheme = (next: Theme) => {
@@ -155,19 +192,34 @@ export function Gallery() {
       />
       <LookEditor userId="gallery" saved={defaultLook('gallery')} draft={galleryLook} onDraft={setGalleryLook} />
 
-      {/* UI overhaul F6: the classic duel on the kit, and its clash (replay remounts the card). */}
+      {/* UI overhaul F6: the classic duel on the kit. */}
       <PixelCard titleId="g-duel" title="Classic duel">
         <DuelSeats opponentName="RPS Tester 2" opponent="present" myMove={null} mySkin={null} opponentMoved={false} connecting={false} />
         <DuelSeats opponentName="RPS Tester 2" opponent="present" myMove="scissors" mySkin="skin-scissors-garden" opponentMoved={false} connecting={false} />
         <DuelSeats opponentName="RPS Tester 2" opponent="present" myMove={null} mySkin={null} opponentMoved={false} connecting />
-        <div className="px-actions">
-          <PixelButton onClick={() => setClash((n) => n + 1)}>Replay the clash</PixelButton>
+      </PixelCard>
+
+      {/* ADR 013: the clash stage, played by a local sequencer with the same script as the Arena. */}
+      <PixelCard titleId="g-clash" title="Clash choreography">
+        <div className="px-actions" role="group" aria-label="Clash to play">
+          {CLASH_DEMOS.map((d, i) => (
+            <PixelButton key={d.label} pressed={clashDemo === i} onClick={() => playClash(i, clashMode)}>
+              {d.label}
+            </PixelButton>
+          ))}
         </div>
-        <VerdictCard
-          key={clash}
-          me="me"
-          result={{ sessionId: 'gallery', round: 1, moves: { me: 'scissors', them: 'paper' }, winnerUserId: 'me', skins: { me: 'skin-scissors-garden' }, resolvedAt: '2026-11-27T00:00:00.000Z' }}
-        />
+        <div className="px-actions" role="group" aria-label="Motion">
+          <PixelButton pressed={clashMode === 'normal'} onClick={() => playClash(clashDemo, 'normal')}>
+            Normal motion
+          </PixelButton>
+          <PixelButton pressed={clashMode === 'instant'} onClick={() => playClash(clashDemo, 'instant')}>
+            Instant
+          </PixelButton>
+          <PixelButton disabled={!clashStage.playing} onClick={() => clashDemoSequencer.skip()}>
+            Skip
+          </PixelButton>
+        </div>
+        <VerdictCard key={clash} me="me" result={CLASH_DEMOS[clashDemo]!.result} frame={clashStage.displayed ?? 'done'} />
       </PixelCard>
 
       <PixelCard titleId="g-reveal" title="Reveal choreography">

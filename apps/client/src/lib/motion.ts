@@ -12,6 +12,15 @@ export interface MotionDurations {
   hold: number;
   stagger: number;
   shake: number;
+  // ADR 013: the classic duel's clash (docs/rematch-clash-audio/03 §5).
+  faceoff: number;
+  ma: number;
+  charge: number;
+  hitstop: number;
+  effect: number;
+  flash: number;
+  // Extra pause before the verdict stamp: 0 normally, 300 ms with reduced motion so the reveal still reads in order.
+  verdictHold: number;
 }
 
 // Same numbers as tokens.css, for when the stylesheet is not there (tests, the first frame before CSS loads).
@@ -24,12 +33,21 @@ export const DEFAULT_DURATIONS: Readonly<MotionDurations> = {
   hold: 600,
   stagger: 60,
   shake: 240,
+  faceoff: 280,
+  ma: 120,
+  charge: 240,
+  hitstop: 100,
+  effect: 560,
+  flash: 60,
+  verdictHold: 0,
 };
 
 // Reduced motion: nothing moves, but a short hold keeps the steps of a reveal apart (tokens.css media block).
-export const REDUCED_DURATIONS: Readonly<MotionDurations> = { tap: 0, beat: 0, flip: 0, travel: 0, banner: 0, hold: 300, stagger: 0, shake: 0 };
+const STILL = { faceoff: 0, ma: 0, charge: 0, hitstop: 0, effect: 0, flash: 0 };
 
-export const INSTANT_DURATIONS: Readonly<MotionDurations> = { tap: 0, beat: 0, flip: 0, travel: 0, banner: 0, hold: 0, stagger: 0, shake: 0 };
+export const REDUCED_DURATIONS: Readonly<MotionDurations> = { tap: 0, beat: 0, flip: 0, travel: 0, banner: 0, hold: 300, stagger: 0, shake: 0, ...STILL, verdictHold: 300 };
+
+export const INSTANT_DURATIONS: Readonly<MotionDurations> = { tap: 0, beat: 0, flip: 0, travel: 0, banner: 0, hold: 0, stagger: 0, shake: 0, ...STILL, verdictHold: 0 };
 
 const TOKEN: Record<keyof MotionDurations, string> = {
   tap: '--dur-tap',
@@ -40,6 +58,13 @@ const TOKEN: Record<keyof MotionDurations, string> = {
   hold: '--dur-hold',
   stagger: '--stagger',
   shake: '--shake-dur',
+  faceoff: '--dur-faceoff',
+  ma: '--dur-ma',
+  charge: '--dur-charge',
+  hitstop: '--dur-hitstop',
+  effect: '--dur-effect',
+  flash: '--dur-flash',
+  verdictHold: '--clash-verdict-hold',
 };
 
 // `?motion=instant` (local runs and E2E) wins; otherwise the player's reduced-motion setting.

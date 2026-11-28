@@ -572,31 +572,6 @@
   margin: 0 8px 0 0;
 }
 
-/* The clash: everything is in the DOM at once (E2E reads it on resolve); only the order of appearance is staged.
-   0 ms both moves turn over (theirs a stagger later), then VS, the stamp, and what the round earned. No shake: in
-   the classic duel nothing is a call verdict (ui-design.md section 4a). */
-@media (prefers-reduced-motion: no-preference) {
-  .verdict-card--clash .verdict__sprite {
-    animation: card-flip var(--dur-flip) var(--ease-step) both;
-  }
-
-  .verdict-card--clash .verdict__move + .verdict__vs + .verdict__move .verdict__sprite {
-    animation-delay: var(--stagger);
-  }
-
-  .verdict-card--clash .verdict__vs {
-    animation: stamp-in var(--dur-beat) var(--ease-step) calc(var(--dur-flip) + var(--stagger)) both;
-  }
-
-  .verdict-card--clash .verdict {
-    animation: stamp-in var(--dur-flip) var(--ease-step) calc(var(--dur-flip) + var(--dur-beat) + var(--stagger)) both;
-  }
-
-  .verdict-card--clash .verdict__earned {
-    animation: control-in var(--dur-beat) var(--ease-step) calc(var(--dur-flip) * 2 + var(--dur-beat) + var(--stagger)) both;
-  }
-}
-
 /* ---- ADR 012: rematch after a round. Ochre is the palette's invitation colour; every state also has words. ---- */
 /* Text font, not the pixel font: the caption column is narrow at 320 px, and the label must wrap between words. */
 .verdict__pip {
@@ -638,5 +613,357 @@
 @media (forced-colors: active) {
   .verdict__pip {
     border: 3px solid CanvasText;
+  }
+}
+
+/* ---- ADR 013: the clash stage of the classic duel (docs/rematch-clash-audio/03). ----
+   The base rules below are the still final frame: what a skipped clash, a hidden Arena, reduced motion, and the end of
+   the animation all show. The timeline only runs while the stage plays, and only with motion allowed. Every offset comes
+   from the tokens (03 section 5), so match/clashScript.ts and this CSS keep one set of numbers. */
+.verdict-card {
+  --t-reveal: var(--dur-faceoff);
+  --t-ma: calc(var(--t-reveal) + var(--dur-flip));
+  --t-charge: calc(var(--t-ma) + var(--dur-ma));
+  --t-impact: calc(var(--t-charge) + var(--dur-charge));
+  --t-effect: calc(var(--t-impact) + var(--dur-hitstop));
+  --t-settle: calc(var(--t-effect) + var(--dur-effect));
+  --t-verdict: calc(var(--t-settle) + var(--dur-beat) + var(--clash-verdict-hold));
+  --t-reward: calc(var(--t-verdict) + var(--dur-flip));
+}
+
+.verdict__moves--captions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* A fixed height, reserved from the first frame: the result card never jumps while the clash plays. */
+.clash-stage {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 32rem;
+  height: 9rem;
+  overflow: hidden;
+  background: var(--sunken);
+  box-shadow: var(--frame-ring);
+  pointer-events: none;
+}
+
+/* Two halves face off; the attacker's half is the lit one (--raised), a draw lights neither. */
+.clash-stage__half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 50%;
+  padding: 8px;
+  background: var(--surface);
+}
+
+.clash-stage__half--you {
+  left: 0;
+  box-shadow: 3px 0 0 0 var(--line);
+}
+
+.clash-stage__half--them {
+  right: 0;
+  flex-direction: row-reverse;
+}
+
+.clash-stage--winner-you .clash-stage__half--you,
+.clash-stage--winner-them .clash-stage__half--them {
+  background: var(--raised);
+}
+
+.clash-stage__name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clash-stage__vs {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--ink-muted);
+  transform: translateX(-50%);
+}
+
+/* Speed lines behind whoever attacks; visible only during the charge. */
+.clash-stage__lines {
+  position: absolute;
+  bottom: 8px;
+  opacity: 0;
+  fill: var(--ink-muted);
+}
+
+.clash-stage__lines--you {
+  left: calc(22% - 88px);
+}
+
+.clash-stage__lines--them {
+  left: calc(78% + 24px);
+}
+
+.clash-actor {
+  position: absolute;
+  bottom: 20px;
+  width: 48px;
+  height: 48px;
+}
+
+.clash-actor--you {
+  left: calc(22% - 24px);
+}
+
+.clash-actor--them {
+  left: calc(78% - 24px);
+}
+
+.clash-actor__back,
+.clash-actor__face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.clash-actor__back {
+  opacity: 0;
+}
+
+/* Your move wears the selection frame (the accent's one gameplay use besides the primary action), win or lose. */
+.clash-actor--mine .clash-actor__face {
+  box-shadow:
+    0 -3px 0 0 var(--terracotta-ink),
+    0 3px 0 0 var(--terracotta-ink),
+    -3px 0 0 0 var(--terracotta-ink),
+    3px 0 0 0 var(--terracotta-ink);
+}
+
+/* The winner ends where it struck: next to the loser. A draw ends with both back on their marks. */
+.clash-stage--winner-you .clash-actor--you {
+  transform: translateX(calc(56cqw - 60px));
+}
+
+.clash-stage--winner-them .clash-actor--them {
+  transform: translateX(calc(-56cqw + 60px));
+}
+
+/* The loser turns ash from the impact on (palette swap, ui-design.md section 5); the stamp says it in words. */
+.clash-stage:is([data-clash-beat='impact'], [data-clash-beat='effect'], [data-clash-beat='settle'], [data-clash-beat='verdict'], [data-clash-beat='reward'], [data-clash='done'])
+  .clash-actor--loser
+  .px-sprite {
+  --px-f: var(--mat-ash);
+  --px-s: var(--mat-ash-shade);
+  --px-h: var(--mat-ash);
+}
+
+@media (min-width: 600px) {
+  .clash-stage {
+    height: 10rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .clash-stage {
+    border: 3px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clash-stage--playing .clash-stage__half--you {
+    animation: clash-half-you var(--dur-faceoff) steps(2, end) both;
+  }
+
+  .clash-stage--playing .clash-stage__half--them {
+    animation: clash-half-them var(--dur-faceoff) steps(2, end) both;
+  }
+
+  .clash-stage--playing .clash-stage__vs {
+    animation: clash-vs var(--dur-beat) var(--ease-step) var(--t-reveal) both;
+  }
+
+  .clash-stage--playing .clash-actor__back {
+    animation: clash-back-out var(--dur-flip) steps(4, end) var(--t-reveal) both;
+  }
+
+  .clash-stage--playing .clash-actor__face {
+    animation: clash-face-in var(--dur-flip) steps(4, end) var(--t-reveal) both;
+  }
+
+  /* The opponent's card turns a stagger later, as in the F6 reveal. */
+  .clash-stage--playing .clash-actor--them :is(.clash-actor__back, .clash-actor__face) {
+    animation-delay: calc(var(--t-reveal) + var(--stagger));
+  }
+
+  .clash-stage--playing .clash-stage__lines {
+    animation: clash-lines var(--dur-charge) linear var(--t-charge) both;
+  }
+
+  .clash-stage--playing.clash-stage--winner-you .clash-actor--you {
+    animation: clash-strike-you var(--dur-charge) steps(4, end) var(--t-charge) both;
+  }
+
+  .clash-stage--playing.clash-stage--winner-them .clash-actor--them {
+    animation: clash-strike-them var(--dur-charge) steps(4, end) var(--t-charge) both;
+  }
+
+  .clash-stage--playing.clash-stage--winner-none .clash-actor--you {
+    animation: clash-recoil-you calc(var(--dur-charge) + var(--dur-hitstop) + var(--dur-effect)) linear var(--t-charge) both;
+  }
+
+  .clash-stage--playing.clash-stage--winner-none .clash-actor--them {
+    animation: clash-recoil-them calc(var(--dur-charge) + var(--dur-hitstop) + var(--dur-effect)) linear var(--t-charge) both;
+  }
+
+  /* The words arrive in step with the beats: the moves after the clash settles, the stamp at the verdict, the reward
+     last. Opacity only, so nothing under the pointer moves. */
+  .verdict-card--playing .verdict {
+    animation: stamp-in var(--dur-flip) var(--ease-step) var(--t-verdict) both;
+  }
+
+  .verdict-card--playing .verdict__moves {
+    animation: control-in var(--dur-beat) var(--ease-step) var(--t-verdict) both;
+  }
+
+  .verdict-card--playing .verdict__earned {
+    animation: control-in var(--dur-beat) var(--ease-step) var(--t-reward) both;
+  }
+}
+
+/* Reduced motion: nothing moves, but the stamp still waits for the 300 ms hold, so the moves read before the verdict. */
+@media (prefers-reduced-motion: reduce) {
+  .verdict-card--playing :is(.verdict, .verdict__earned) {
+    opacity: 0;
+  }
+}
+
+@keyframes clash-half-you {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes clash-half-them {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes clash-vs {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A card turning over: the back squeezes to a sliver, the face opens from it (same motion as card-flip). */
+@keyframes clash-back-out {
+  0% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(0.1);
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes clash-face-in {
+  0%,
+  50% {
+    opacity: 0;
+    transform: scaleX(0.1);
+  }
+  51% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes clash-lines {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+@keyframes clash-strike-you {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(56cqw - 60px));
+  }
+}
+
+@keyframes clash-strike-them {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-56cqw + 60px));
+  }
+}
+
+/* Draw: both rush to the middle (the charge), hold through the hit-stop, then bounce back 12 px past their marks and
+   settle. Percentages follow the default tokens: charge 240 of 900 ms, hit-stop to 400 of 900. */
+@keyframes clash-recoil-you {
+  0% {
+    transform: translateX(0);
+    animation-timing-function: steps(3, end);
+  }
+  27%,
+  40% {
+    transform: translateX(calc(28cqw - 30px));
+    animation-timing-function: steps(3, end);
+  }
+  75% {
+    transform: translateX(-12px);
+    animation-timing-function: steps(2, end);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes clash-recoil-them {
+  0% {
+    transform: translateX(0);
+    animation-timing-function: steps(3, end);
+  }
+  27%,
+  40% {
+    transform: translateX(calc(-28cqw + 30px));
+    animation-timing-function: steps(3, end);
+  }
+  75% {
+    transform: translateX(12px);
+    animation-timing-function: steps(2, end);
+  }
+  100% {
+    transform: translateX(0);
   }
 }

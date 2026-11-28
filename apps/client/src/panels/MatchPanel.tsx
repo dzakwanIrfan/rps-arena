@@ -48,6 +48,9 @@ import { useLooks } from '../state/looks';
 import { DuelSeats, type DuelOpponent } from './DuelSeats';
 import { TableView, useTable } from './TableView';
 import { VerdictMove } from './VerdictMove';
+import { ClashStage } from '../components/game/ClashStage';
+import { clashKind, clashWinner } from '../match/clashScript';
+import { skipClash, useClashStage, type ClashFrame } from '../match/clashSequencer';
 
 type MatchStoreRematch = MatchStoreState['rematch'];
 
@@ -259,9 +262,19 @@ function ActionSlot({ connected, tableOver, rematch }: { connected: boolean; tab
   // The referee refuses a seat without the buy-in anyway; saying so here saves a queue that cannot end at a table.
   const tableBlocker = balance !== null && balance < LIARS_TABLE.buyIn ? `Liar's Table needs ${LIARS_TABLE.buyIn} RPSC to sit. You have ${balance}.` : null;
 
+  const stage = useClashStage();
   let main;
   if (match.phase === 'resolved' && rematch.kind !== 'none') {
     return <ResultActions connected={connected} rematch={rematch} />;
+  } else if (match.phase === 'resolved' && stage.blocked) {
+    // ADR 013: while the clash plays, the one control is Skip (an AMS duel without rematch lands here too).
+    return (
+      <div className="px-actions arena__actions">
+        <PixelButton key="main" variant="ghost" onClick={skipClash}>
+          Skip
+        </PixelButton>
+      </div>
+    );
   } else if (match.phase === 'idle' || match.phase === 'resolved') {
     main = (
       <PixelButton key="main" variant="primary" size="lg" disabled={!connected || busy} onClick={() => void quickMatch()}>
@@ -363,6 +376,7 @@ function ResultActions({ connected, rematch }: { connected: boolean; rematch: Re
   const slot1 = useRef<HTMLButtonElement>(null);
   const slot2 = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<EventTarget | null>(null);
+  const clash = useClashStage();
 
   useEffect(() => {
     const remember = (event: FocusEvent) => (lastFocus.current = event.target);
@@ -376,7 +390,17 @@ function ResultActions({ connected, rematch }: { connected: boolean; rematch: Re
   }, [blocked]);
 
   let first;
-  if (rematch.kind === 'waiting') {
+  if (clash.blocked) {
+    // ADR 013: while the clash plays, slot 1 is Skip; the same slot turns into the rematch control afterwards, so a
+    // keyboard player who skips lands on Play again.
+    return (
+      <div className="px-actions arena__actions" data-clash-controls="skip">
+        <PixelButton key="main" ref={slot1} variant="ghost" onClick={skipClash}>
+          Skip
+        </PixelButton>
+      </div>
+    );
+  } else if (rematch.kind === 'waiting') {
     first = (
       <PixelButton key="main" ref={slot1} disabled={busy || rematch.busy} aria-busy={rematch.busy} onClick={() => void withdrawRematch()}>
         Cancel rematch
@@ -503,20 +527,36 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
   );
 }
 
-// The referee's stamp, both moves drawn, and what the match earned: the reward shows as received only after the
-// wallet really grew (state/player.ts), never assumed (R-38). Both skins come from the referee's result (ADR 006),
-// so both screens draw the same thing, and nothing about a skin exists before the round is decided.
-export function VerdictCard({ me, result, opponentWantsRematch = false }: { me: string; result: MatchResult; opponentWantsRematch?: boolean }) {
-  const { reward, progress, inventory } = usePlayer();
+// The clash, the referee's stamp, both moves in words, and what the round earned: the reward shows as received only
+// after the wallet really grew (state/player.ts), never assumed (R-38). Both skins come from the referee's result
+// (ADR 006), so both screens draw the same thing, and nothing about a skin exists before the round is decided.
+export function VerdictCard({
+  me,
+  result,
+  opponentWantsRematch = false,
+  frame,
+}: {
+  me: string;
+  result: MatchResult;
+  opponentWantsRematch?: boolean;
+  // The clash beat to show; the Arena follows match/clashSequencer.ts, the gallery passes its own.
+  frame?: ClashFrame;
+}) {
+  const { reward, progress, inventory, profile } = usePlayer();
+  const stage = useClashStage();
+  const shown = frame === undefined ? stage.displayed : frame;
   const verdict = verdictOf(result, me);
   const opponentId = Object.keys(result.moves).find((id) => id !== me);
   const mine = result.moves[me];
   const theirs = opponentId ? result.moves[opponentId] : undefined;
+  const lookFor = useLooks(opponentId ? [opponentId] : []);
   const offers = valueOf(inventory)?.offers ?? [];
   const mySkin = result.skins?.[me];
   const theirSkin = opponentId ? result.skins?.[opponentId] : undefined;
   const skinName = (sku: string | undefined) => (sku ? nameForSku(sku, offers) : null);
   const stats = valueOf(progress)?.stats;
+  const theirName = opponentId ? nameOf(opponentId) : 'Opponent';
+  const playing = shown !== null && shown !== 'done';
 
   let earned = stats ? `Wins ${stats.wins} · matches ${stats.matches}` : '';
   if (verdict === 'win') {
@@ -526,23 +566,30 @@ export function VerdictCard({ me, result, opponentWantsRematch = false }: { me: 
   }
 
   return (
-    // UI overhaul F6: the clash (both moves turn over, VS, the stamp, then what it earned) is staged in CSS on
-    // elements that exist from the first frame, because the E2E scripts read them as soon as the round resolves.
-    <div className={cx('verdict-card', 'verdict-card--clash', `verdict-card--${verdict}`)} data-verdict={verdict}>
+    // ADR 013: the clash stage plays the round; the stamp, the captions, and what it earned are in the DOM from the
+    // first frame (the E2E scripts read them as soon as the round resolves) and only appear in step with the beats.
+    <div className={cx('verdict-card', `verdict-card--${verdict}`, playing && 'verdict-card--playing')} data-verdict={verdict}>
+      {mine && theirs ? (
+        <ClashStage
+          you={{ name: 'You', move: mine, skin: mySkin, look: valueOf(profile)?.look ?? null }}
+          them={{ name: theirName, move: theirs, skin: theirSkin, look: opponentId ? lookFor(opponentId) : null }}
+          kind={clashKind(mine, theirs)}
+          winner={clashWinner(result, me)}
+          frame={shown ?? 'done'}
+        />
+      ) : null}
       <p className="verdict" role="status">
         {VERDICT_TEXT[verdict]}
       </p>
-      <div className="verdict__moves">
-        <VerdictMove who="You" move={mine} skin={mySkin} skinName={skinName(mySkin)} lose={verdict === 'lose'} />
-        <span className="verdict__vs" aria-hidden="true">
-          VS
-        </span>
+      <div className="verdict__moves verdict__moves--captions">
+        <VerdictMove who="You" move={mine} skin={mySkin} skinName={skinName(mySkin)} lose={verdict === 'lose'} sprite={false} />
         <VerdictMove
-          who={opponentId ? nameOf(opponentId) : 'Opponent'}
+          who={theirName}
           move={theirs}
           skin={theirSkin}
           skinName={skinName(theirSkin)}
           lose={verdict === 'win'}
+          sprite={false}
           data-role="opponent-move"
           data-skin={theirSkin ?? ''}
           pip={opponentWantsRematch ? 'Wants a rematch' : null}

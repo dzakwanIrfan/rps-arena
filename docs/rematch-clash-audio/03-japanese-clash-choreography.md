@@ -114,8 +114,8 @@ Intinya: dalam setengah detik pertama pemain harus tahu "aku menyerang" atau "ak
 
 ### 4.2 Ukuran
 
-- Tinggi panggung tetap: 9rem (144 px) di bawah 600 px dan 11rem (176 px) di atasnya. Ruangnya sudah dipesan sejak frame pertama, sehingga tidak ada layout shift.
-- Sprite memakai skala bilangan bulat: 3× (48 px) di bawah 600 px, 4× (64 px) di atasnya. Di 320 px lebar konten 288 px, cukup untuk dua sprite 48 px, jarak serangan, dan pelat VS.
+- Tinggi panggung tetap: 9rem (144 px) di bawah 600 px dan 10rem (160 px) di atasnya. Ruangnya sudah dipesan sejak frame pertama, sehingga tidak ada layout shift.
+- Sprite memakai skala bilangan bulat 3× (48 px) di semua lebar (Fase 5: satu ukuran supaya jarak serangan dihitung dengan container query `cqw` yang sama). Di 320 px panggung selebar 224 px, cukup untuk dua sprite 48 px, jarak serangan, dan pelat VS (diukur di probe Fase 5).
 - Jangkar horizontal dalam persen: kamu 22%, lawan 78%, tengah 50%. Garis lantai di 80% tinggi panggung.
 
 ### 4.3 Kenapa DOM + SVG + CSS `steps()`

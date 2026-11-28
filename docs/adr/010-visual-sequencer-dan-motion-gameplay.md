@@ -37,5 +37,6 @@ Alternatif yang ditolak:
   - E2E harus membedakan atribut otoritatif (`data-table-status`, `data-table-phase`) dari atribut presentasi (`data-sequencer`, `data-beat`);
   - pembacaan hasil akhir perlu `waitBeatsIdle`;
   - uji kebocoran harus mengikuti elemen baru.
+- **Diganti ADR 013 (2026-11-28):** duel klasik kini memakai sequencer modul untuk panggung clash; catatan F6 di bawah tinggal sebagai sejarah.
 - **Duel klasik (F6, 2026-11-27):** sequencer tidak dipakai di duel klasik. Duel ini hanya punya satu perubahan penentu (`in_session` → `resolved`), dan kontrak E2E membaca kartu hasil seketika. Karena itu clash dipentaskan dengan CSS bertahap pada elemen yang langsung ter-render. Sequencer tetap generik, kalau suatu mode nanti butuh antrean.
 - **Produksi:** tidak ada perubahan di AGS atau Extend. Server tetap memutuskan semuanya, dan sequencer hanya menunda tampilan, maksimal sebesar anggaran di atas.

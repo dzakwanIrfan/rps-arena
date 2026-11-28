@@ -86,6 +86,15 @@
   --ease-travel: steps(8, end);
   --shake-amp: 3px;
   --shake-dur: 240ms;
+  /* The classic duel's clash (ADR 013, docs/rematch-clash-audio/03 section 5): faceoff, reveal (--dur-flip), ma, charge,
+     impact (hit-stop), effect, settle (--dur-beat), verdict (--dur-flip), reward (--dur-beat). 2420 ms in all. */
+  --dur-faceoff: 280ms;
+  --dur-ma: 120ms;
+  --dur-charge: 240ms;
+  --dur-hitstop: 100ms;
+  --dur-effect: 560ms;
+  --dur-flash: 60ms;
+  --clash-verdict-hold: 0ms;
 }
 
 /* Reduced motion: nothing travels, flips, or shakes; a short hold keeps the order of a reveal readable. */
@@ -100,6 +109,13 @@
     --stagger: 0ms;
     --shake-amp: 0px;
     --shake-dur: 0ms;
+    --dur-faceoff: 0ms;
+    --dur-ma: 0ms;
+    --dur-charge: 0ms;
+    --dur-hitstop: 0ms;
+    --dur-effect: 0ms;
+    --dur-flash: 0ms;
+    --clash-verdict-hold: 300ms;
   }
 }
 

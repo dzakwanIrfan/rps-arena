@@ -158,6 +158,13 @@ export async function playDuel({ report }, a, b, { moveA, moveB }) {
   const wantA = verdictText[VERDICT[moveA][moveB]];
   const wantB = verdictText[VERDICT[moveB][moveA]];
   report(`the referee decides ${moveA} vs ${moveB} on both screens`, vA === wantA && vB === wantB, `${vA} / ${vB}`);
+  // ADR 013: the verdict is in the DOM from the first frame (read above); the controls come back after the clash.
+  await Promise.all([waitClashIdle(a), waitClashIdle(b)]);
+}
+
+/** Waits until the clash stage on the result card has played (ADR 013). No stage counts as idle. */
+export async function waitClashIdle(page, { timeoutMs = 15_000 } = {}) {
+  await page.waitFor(`(document.querySelector('.clash-stage')?.dataset.clash ?? 'done') === 'done'`, { label: 'clash done', timeoutMs });
 }
 
 /** Reports console errors that are not on the expected-404 list. */

@@ -103,7 +103,9 @@ run(async () => {
     const seen = JSON.parse(
       await b.page.evaluate(`JSON.stringify((() => {
         const fig = document.querySelector('[data-role="opponent-move"]');
-        return { skin: fig?.dataset.skin ?? null, caption: fig?.querySelector('figcaption')?.textContent ?? '', drawn: fig?.querySelector('svg')?.classList.contains('px-skin-garden') ?? false };
+        // ADR 013: the clash stage draws both moves; the opponent's sprite sits in .clash-actor--them.
+        const drawnIn = document.querySelector('.clash-actor--them .clash-actor__face svg');
+        return { skin: fig?.dataset.skin ?? null, caption: fig?.querySelector('figcaption')?.textContent ?? '', drawn: drawnIn?.classList.contains('px-skin-garden') ?? false };
       })())`),
     );
     report("B's result card names A's skin (data-skin from the referee)", seen.skin === SKU, seen.skin ?? 'none');

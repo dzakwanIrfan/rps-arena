@@ -11,13 +11,15 @@ export function VerdictMove(props: {
   skinName: string | null;
   lose: boolean;
   pip?: string | null;
+  // False under the clash stage (ADR 013), which already draws both moves.
+  sprite?: boolean;
   'data-role'?: string;
   'data-skin'?: string;
 }) {
-  const { who, move, skin, skinName, lose, pip } = props;
+  const { who, move, skin, skinName, lose, pip, sprite = true } = props;
   return (
     <figure className="verdict__move" data-role={props['data-role']} data-skin={props['data-skin']}>
-      <div className="verdict__sprite">{move ? <MoveIcon move={move} skin={skin} lose={lose} scale={3} /> : null}</div>
+      {sprite ? <div className="verdict__sprite">{move ? <MoveIcon move={move} skin={skin} lose={lose} scale={3} /> : null}</div> : null}
       <figcaption>
         <span className="verdict__who">
           {who}

@@ -139,14 +139,15 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   - parallax dan gerak terkait scroll;
   - gerak apa pun di shell;
   - gerak pada Action Bar selain umpan balik tekan, karena target klik tidak boleh berpindah;
-  - shake di luar vonis call.
+  - shake di luar vonis call dan benturan clash (ADR 013: hanya elemen `.clash-stage`, paling banyak 1 per ronde);
+  - kilatan di luar panggung clash (ADR 013: satu kilatan lokal 60 ms per ronde, opasitas paling tinggi 0,6).
 - **Anggaran:** banner fase ≤ 900 ms dan sekuens reveal ≤ 4 detik sebelum kontrol aktif. Antrean di-flush kalau sisa fase di bawah 5 detik. Tombol "Skip" tersedia selama sekuens yang memblokir.
 - **Mode:**
   - `prefers-reduced-motion: reduce` membuat semua durasi 0 kecuali hold 300 ms; tidak ada shake, flip, atau perjalanan chip;
   - `?motion=instant` membuat semuanya 0, untuk run lokal cepat.
 
   Urutan beat dan atribut tetap sama di semua mode.
-- **Duel klasik (F6):** kursi memakai kit yang sama (`panels/DuelSeats.tsx`: pod, kartu `pick`, spotlight pada siapa yang belum memilih). Clash hasil dipentaskan dengan CSS bertahap pada elemen yang langsung ter-render (`.verdict-card--clash`): flip kedua move, VS, stempel, lalu hadiah dalam ±1,2 s. Tanpa shake, karena tidak ada vonis call. Sequencer dipakai khusus meja.
+- **Duel klasik (F6, diganti ADR 013):** kursi memakai kit yang sama (`panels/DuelSeats.tsx`: pod, kartu `pick`, spotlight pada siapa yang belum memilih). Hasil dipentaskan di panggung clash (`components/game/ClashStage.tsx`) yang diatur sequencer modul (`match/clashSequencer.ts`) dan `match/clashScript.ts`: faceoff, reveal, ma, charge, impact (hit-stop), effect, settle, verdict, reward dalam 2420 ms, kontrol kembali di 2180 ms, tombol "Skip" di slot 1 selama clash. Token tambahan: `--dur-faceoff` 280, `--dur-ma` 120, `--dur-charge` 240, `--dur-hitstop` 100, `--dur-effect` 560, `--dur-flash` 60, `--clash-verdict-hold` 0 (reduced: semuanya 0, hold 300). Rinciannya di `docs/rematch-clash-audio/03`.
 - **Forced colors:** bingkai spotlight dan stempel memakai `border: 3px solid CanvasText`; perannya tetap terbaca dari teks.
 - **`.score-row`:** label, titik pixel persegi (`linear-gradient`, bukan `border: dotted`), lalu nilai rata kanan.
 - **Spasi:** 4 / 8 / 12 / 16 / 24 / 32 / 48 px.
@@ -355,6 +356,7 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - baris tray `[data-rematch-session]` (bukan `[data-session-id]`, yang dipakai `e2e-duel` untuk undangan) dan badge status bar "Rematch offer";
   - score-row Debug Drawer "Round", "Rematch", "Opponent presence"; kursi duel memakai pip "Disconnected" untuk lawan yang kursinya masih dipesan;
   - kartu hasil memakai `key` per ronde, jadi `[data-role="opponent-move"]` ronde sebelumnya hilang begitu ronde baru dimulai.
+- **Clash** (ADR 013): `.clash-stage[data-clash="playing|done"][data-clash-kind="slash|smash|seal|recoil"][data-clash-winner="you|them|none"][data-clash-beat]` (dekoratif, `aria-hidden`); helper `waitClashIdle` dipanggil `playDuel` setelah verdict dibaca; tombol "Skip" (`[data-clash-controls="skip"]` saat ada kontrol rematch) menggantikan kontrol hasil selama clash. Caption hasil tidak lagi menggambar sprite (`.verdict__sprite`), karena panggung yang menggambarnya: skin lawan dibaca `e2e-skins` dari `.clash-actor--them .clash-actor__face svg` (kelas palet skin), sedangkan `data-skin` tetap di `[data-role="opponent-move"]`.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI
