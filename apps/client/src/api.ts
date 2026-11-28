@@ -1,4 +1,4 @@
-import type { MatchStatusResponse, MeResponse, SubmitMoveRequest } from '@rps-arena/shared/types';
+import type { MatchStatusResponse, MeResponse, RematchRequest, SubmitMoveRequest } from '@rps-arena/shared/types';
 import { currentAccessToken } from './ags/auth';
 
 export class BackendError extends Error {
@@ -45,3 +45,18 @@ export const submitMove = (sessionId: string, body: SubmitMoveRequest, base?: st
 
 export const fetchMatchStatus = (sessionId: string, base?: string): Promise<MatchStatusResponse> =>
   call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}`, {}, base);
+
+// ADR 012: ask the referee for the next round with the same opponent, or take the offer back.
+export const sendRematch = (sessionId: string, body: RematchRequest, base?: string): Promise<MatchStatusResponse> =>
+  call<MatchStatusResponse>(`/matches/${encodeURIComponent(sessionId)}/rematch`, { method: 'POST', body: JSON.stringify(body) }, base);
+
+// While the tab closes a normal request cannot finish, but a keepalive fetch can (the pattern of cancelTicketOnUnload).
+// Best effort: when it is lost, AGS still reports this player DISCONNECTED and then DROPPED.
+export function sendRematchOnUnload(sessionId: string, body: RematchRequest, accessToken: string, base = '/api'): void {
+  void fetch(`${base}/matches/${encodeURIComponent(sessionId)}/rematch`, {
+    method: 'POST',
+    keepalive: true,
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => undefined);
+}

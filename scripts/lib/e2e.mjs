@@ -178,3 +178,14 @@ export async function leaveDuelIfAny(page) {
 export async function waitBeatsIdle(page, { timeoutMs = 15_000 } = {}) {
   await page.waitFor(`(document.querySelector('.table-view')?.dataset.sequencer ?? 'idle') === 'idle'`, { label: 'beats idle', timeoutMs });
 }
+
+// ---- Rematch helpers (ADR 012, docs/rematch-clash-audio/02 §11) ----
+
+/** The Play again control's state on the result screen: idle, waiting, incoming, declined, left, ... */
+export const rematchIs = (kind) => `document.querySelector('[data-rematch]')?.dataset.rematch === ${JSON.stringify(kind)}`;
+
+/** In a round of the current session, before its result. */
+export const roundIs = (n) => `${phaseIs('in_session')} && document.querySelector('[data-match-round]')?.dataset.matchRound === ${JSON.stringify(String(n))}`;
+
+/** The coins on the Store wallet (hidden screens still render it). */
+export const balanceExpr = `Number(document.querySelector('[data-balance]')?.dataset.balance)`;

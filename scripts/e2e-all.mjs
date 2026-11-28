@@ -11,6 +11,7 @@ const STEPS = [
   ['Lobby, presence, friends', 'e2e-social.mjs'], // also makes players 1 and 2 friends, which e2e-duel needs
   ['Quick Match, referee, abandoned queue', 'e2e-match.mjs'],
   ['Private Duel through a party', 'e2e-duel.mjs'],
+  ['Play Again: rematch in the same game session', 'e2e-rematch.mjs'],
   ['store, purchase, equip', 'e2e-store.mjs', { tsx: true }],
   ['opponent sees the skin after the referee decides', 'e2e-skins.mjs', { tsx: true }],
   ['cheat attempts', 'cheat-tests.mjs'],

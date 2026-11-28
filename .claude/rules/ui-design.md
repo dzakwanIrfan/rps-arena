@@ -348,6 +348,13 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - baris `[data-edit-row="name|country|dob|language|timeZone"]` dengan tombol "Edit", "Save", dan "Cancel", field `#profile-display-name`, dan status `[data-name-check]`;
   - kartu `[data-security-editor]` dengan "Change password" / "Change email" dan field `#security-*`;
   - Friends: `#friend-id` kini berlabel "Friend code or user ID" dan menerima keduanya; teks tombol "Send friend request" tetap.
+- **Rematch** (ADR 012, `scripts/e2e-rematch.mjs`, `docs/rematch-clash-audio/02` §8):
+  - `.arena[data-match-round]` (ronde berjalan di session; kosong di luar duel) dan headline "Round N. Choose your move." mulai ronde 2;
+  - Action Bar hasil `[data-rematch="idle|waiting|incoming|starting|disconnected|left|terminated|declined|expired|offline"]` dengan tombol tetap di slot yang sama: "Play again" / "Cancel rematch" / "Accept rematch", lalu "Find a Quick Match" atau "Decline", lalu "Leave the match". Tombol Liar's Table hanya di `idle`;
+  - kalimat alasan di `[data-role="rematch-status"]` (`role="status"`, tanpa hitung mundur; hitung mundur di `.rematch-line__time`), pip `.verdict__pip` "Wants a rematch" di sisi lawan;
+  - baris tray `[data-rematch-session]` (bukan `[data-session-id]`, yang dipakai `e2e-duel` untuk undangan) dan badge status bar "Rematch offer";
+  - score-row Debug Drawer "Round", "Rematch", "Opponent presence"; kursi duel memakai pip "Disconnected" untuk lawan yang kursinya masih dipesan;
+  - kartu hasil memakai `key` per ronde, jadi `[data-role="opponent-move"]` ronde sebelumnya hilang begitu ronde baru dimulai.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI

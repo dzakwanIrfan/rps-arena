@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LIARS_TABLE } from '@rps-arena/shared/liars';
 import { RPS_WIN_REWARD } from '@rps-arena/shared/rules';
-import { MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
+import { matchKey, MOVES, type MatchResult, type Move } from '@rps-arena/shared/types';
 import { isActiveStatus, type SessionView } from '../ags/session';
 import { displayNameOf } from '../ags/users';
 import { DebugDrawer } from '../components/game/DebugDrawer';
@@ -23,10 +23,16 @@ import {
   leaveDuel,
   leaveMyParty,
   playMove,
+  currentRematch,
   quickMatch,
   removeFromMyParty,
+  requestRematch,
   startPrivateDuel,
+  withdrawRematch,
 } from '../match/matchStore';
+import type { MatchStoreState } from '../match/matchStore';
+import type { RematchControl } from '../match/rematchControl';
+import { canAskForRematch, rematchLine, secondsLeft } from './rematchCopy';
 import { valueOf } from '../state/load';
 import { closeDebug, installDebugShortcut, useDebugOpen } from '../state/debugDrawer';
 import { isTableOver, tableHeadline, tableHint, tableRules, tableStep } from '../table/tableMachine';
@@ -42,6 +48,8 @@ import { useLooks } from '../state/looks';
 import { DuelSeats, type DuelOpponent } from './DuelSeats';
 import { TableView, useTable } from './TableView';
 import { VerdictMove } from './VerdictMove';
+
+type MatchStoreRematch = MatchStoreState['rematch'];
 
 const nameOf = (userId: string): string => displayNameOf(userId) ?? `player ${userId.slice(0, 6)}`;
 const shortId = (id: string): string => (id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
@@ -61,17 +69,26 @@ export function MatchPanel() {
   // ADR 009: an rps-table session is a Liar's Table; its words come from the table, not from the classic round.
   const atTable = match.phase === 'in_session' && referee.kind === 'table';
   const step = tableStep(table.view);
+  // ADR 012: the Play again control after a round (match/rematchControl.ts).
+  const rematch = currentRematch(store);
   useEffect(installDebugShortcut, []);
   let status = headline(match, myMove, opponentMoved, referee);
   // Player words only; the technical reason (AMS, the referee, Lobby) is in the Debug Drawer (ADR 010).
   let hint = match.phase === 'in_session' && referee.kind === 'waiting' ? 'The moves open in a moment.' : subline(match.phase);
+  // After a result the rematch line under the result says what comes next, so the general hint steps aside.
+  if (match.phase === 'resolved' && rematch.kind !== 'none') hint = '';
   if (atTable) {
     status = table.loading ? 'Opening the table' : tableHeadline(step, table.view);
     hint = table.loading ? '' : tableHint(step);
   }
 
   return (
-    <div className="arena" data-match-phase={match.phase} data-referee={referee.kind}>
+    <div
+      className="arena"
+      data-match-phase={match.phase}
+      data-referee={referee.kind}
+      data-match-round={match.phase === 'in_session' || match.phase === 'resolved' ? String(match.round) : ''}
+    >
       <PixelCard titleId="arena-title" title="Arena" icon={<ScreenIcon screen="arena" />} variant="raised" className="arena__card">
         <p className="arena__headline" data-role="match-status" role="status">
           {status}
@@ -112,7 +129,7 @@ export function MatchPanel() {
         {atTable ? <TableView opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)} /> : null}
         {match.phase === 'in_session' && !atTable ? (
           <ClassicRound
-            opponentName={opponent.kind === 'present' || opponent.kind === 'invited' || opponent.kind === 'left' ? nameOf(opponent.userId) : 'Your opponent'}
+            opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)}
             opponent={opponent.kind}
             opponentId={opponent.kind === 'waiting' ? null : opponent.userId}
             myMove={myMove}
@@ -121,9 +138,12 @@ export function MatchPanel() {
             busy={busy || referee.kind === 'waiting' || referee.kind === 'failed'}
           />
         ) : null}
-        {match.phase === 'resolved' ? <VerdictCard me={me} result={match.result} /> : null}
+        {match.phase === 'resolved' ? (
+          // ADR 012: one card per round, so nothing of round 1 (opponent move, skin, reward) is left when round 2 starts.
+          <VerdictCard key={matchKey(match.sessionId, match.round)} me={me} result={match.result} opponentWantsRematch={rematch.kind === 'incoming'} />
+        ) : null}
 
-        <ActionSlot connected={connected} tableOver={atTable && isTableOver(table.view)} />
+        <ActionSlot connected={connected} tableOver={atTable && isTableOver(table.view)} rematch={rematch} />
         <ArenaDebug opponent={opponent} atTable={atTable} table={table} connected={connected} />
       </PixelCard>
 
@@ -144,7 +164,11 @@ export function MatchPanel() {
 // rows are an E2E contract (scripts/lib/e2e.mjs bothInSession reads them through textContent, hidden or not).
 function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnType<typeof opponentStatus>; atTable: boolean; table: TableStoreState; connected: boolean }) {
   const open = useDebugOpen();
-  const { match, duel, referee, errorCode } = useMatch();
+  const matchStore = useMatch();
+  const { match, duel, referee, errorCode } = matchStore;
+  const auth = useAuth();
+  const me = auth.kind === 'signed-in' ? auth.session.userId : '';
+  const rematchState = { control: currentRematch(matchStore), view: matchStore.rematch };
   const now = useNow(open && atTable && table.view?.phaseDeadline ? 1_000 : null);
   const deadline = table.view?.phaseDeadline ?? null;
   const stage = useTableStage();
@@ -156,6 +180,9 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
     <DebugDrawer open={open} onClose={closeDebug}>
       <dl className="score">
         <ScoreRow label="Match phase" value={match.phase} />
+        {match.phase === 'in_session' || match.phase === 'resolved' ? <ScoreRow label="Round" value={String(match.round)} /> : null}
+        {match.phase === 'resolved' ? <ScoreRow label="Rematch" value={rematchDebug(rematchState)} /> : null}
+        {duel ? <ScoreRow label="Opponent presence" value={opponentPresenceDebug(duel, me)} /> : null}
         <ScoreRow label="Referee" value={referee.kind} />
         {duel ? <ScoreRow label="Opponent" value={opponentText(opponent)} /> : null}
         {duel ? <ScoreRow label="Game session" value={shortId(duel.id)} /> : null}
@@ -179,6 +206,20 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
   );
 }
 
+// Debug Drawer text for the rematch: the control, the referee's raw view, and the deadline (ADR 012).
+function rematchDebug({ control, view }: { control: RematchControl; view: MatchStoreRematch }): string {
+  if (!view) return control.kind;
+  const ended = view.ended ? `, ended ${view.ended.reason}${view.ended.by ? ` by ${view.ended.by}` : ''}` : '';
+  const left = view.expiresInMs === null ? '' : `, ${Math.round(view.expiresInMs / 1000)} s at last read`;
+  return `${control.kind} (referee: ${view.state}${left}${ended})`;
+}
+
+// AGS: the opponent's seat as Session reports it now (statusV2 first, packages/shared/src/session-status.ts).
+function opponentPresenceDebug(duel: SessionView, me: string): string {
+  const other = duel.members.find((m) => m.userId !== me);
+  return other ? other.status : 'nobody yet';
+}
+
 function subline(phase: string): string {
   switch (phase) {
     case 'idle':
@@ -198,6 +239,7 @@ function opponentText(o: ReturnType<typeof opponentStatus>): string {
   if (o.kind === 'present') return nameOf(o.userId);
   if (o.kind === 'invited') return `${nameOf(o.userId)} (invited, not joined yet)`;
   if (o.kind === 'left') return `${nameOf(o.userId)} (left the match)`;
+  if (o.kind === 'disconnected') return `${nameOf(o.userId)} (disconnected, seat reserved)`;
   return 'waiting for the other player';
 }
 
@@ -207,7 +249,7 @@ function nextStep(code: string | null) {
 }
 
 // One slot whose first button keeps its place across phases, so keyboard focus survives a phase change (UX-30).
-function ActionSlot({ connected, tableOver }: { connected: boolean; tableOver: boolean }) {
+function ActionSlot({ connected, tableOver, rematch }: { connected: boolean; tableOver: boolean; rematch: RematchControl }) {
   const { match, busy, referee } = useMatch();
   const { wallet } = usePlayer();
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -218,7 +260,9 @@ function ActionSlot({ connected, tableOver }: { connected: boolean; tableOver: b
   const tableBlocker = balance !== null && balance < LIARS_TABLE.buyIn ? `Liar's Table needs ${LIARS_TABLE.buyIn} RPSC to sit. You have ${balance}.` : null;
 
   let main;
-  if (match.phase === 'idle' || match.phase === 'resolved') {
+  if (match.phase === 'resolved' && rematch.kind !== 'none') {
+    return <ResultActions connected={connected} rematch={rematch} />;
+  } else if (match.phase === 'idle' || match.phase === 'resolved') {
     main = (
       <PixelButton key="main" variant="primary" size="lg" disabled={!connected || busy} onClick={() => void quickMatch()}>
         Find a Quick Match
@@ -243,7 +287,8 @@ function ActionSlot({ connected, tableOver }: { connected: boolean; tableOver: b
       </PixelButton>
     );
   }
-  const idle = match.phase === 'idle' || match.phase === 'resolved';
+  // ADR 012: the Liar's Table entry is for a fresh start only; after a result the screen keeps to three actions.
+  const idle = match.phase === 'idle';
 
   return (
     <div className="px-actions arena__actions">
@@ -292,6 +337,103 @@ function ActionSlot({ connected, tableOver }: { connected: boolean; tableOver: b
             : 'The round is not decided yet, so it counts for nobody. Your opponent sees that you left.'}
         </p>
       </PixelModal>
+    </div>
+  );
+}
+
+// Kinds where Play again cannot be pressed and the next step is a new match instead (docs/rematch-clash-audio/02 §8.2).
+const REMATCH_BLOCKED = new Set(['disconnected', 'left', 'terminated', 'declined', 'offline', 'starting']);
+
+// ADR 012: the three actions after a round. Slot 1 keeps its place (Play again, Cancel rematch, Accept rematch), slot 2
+// is the way out to a new match (or Decline), slot 3 leaves. When Play again closes while it has focus, focus moves to
+// slot 2, so a keyboard player is never left on a dead button.
+function ResultActions({ connected, rematch }: { connected: boolean; rematch: RematchControl }) {
+  const { match, busy, duel, rematch: view, rematchReceivedAt } = useMatch();
+  const auth = useAuth();
+  const me = auth.kind === 'signed-in' ? auth.session.userId : '';
+  const opponent = opponentStatus(duel, me);
+  const name = opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId);
+  const countingDown = rematch.kind === 'waiting' || rematch.kind === 'incoming';
+  const now = useNow(countingDown ? 1_000 : null);
+  const left = countingDown ? secondsLeft(rematchReceivedAt, view?.expiresInMs ?? null, now) : null;
+  const verdict = match.phase === 'resolved' ? verdictOf(match.result, me) : 'draw';
+  const nextRound = match.phase === 'resolved' ? match.round + 1 : 2;
+  const line = rematchLine(rematch, name, verdict, nextRound);
+  const blocked = REMATCH_BLOCKED.has(rematch.kind);
+  const slot1 = useRef<HTMLButtonElement>(null);
+  const slot2 = useRef<HTMLButtonElement>(null);
+  const lastFocus = useRef<EventTarget | null>(null);
+
+  useEffect(() => {
+    const remember = (event: FocusEvent) => (lastFocus.current = event.target);
+    document.addEventListener('focusin', remember);
+    return () => document.removeEventListener('focusin', remember);
+  }, []);
+  useEffect(() => {
+    // A disabled button drops focus to the page; only then, and only from slot 1, does focus move on.
+    const dropped = document.activeElement === document.body || document.activeElement === slot1.current;
+    if (blocked && slot1.current?.disabled && lastFocus.current === slot1.current && dropped) slot2.current?.focus();
+  }, [blocked]);
+
+  let first;
+  if (rematch.kind === 'waiting') {
+    first = (
+      <PixelButton key="main" ref={slot1} disabled={busy || rematch.busy} aria-busy={rematch.busy} onClick={() => void withdrawRematch()}>
+        Cancel rematch
+      </PixelButton>
+    );
+  } else if (rematch.kind === 'incoming') {
+    first = (
+      <PixelButton key="main" ref={slot1} variant="primary" data-sfx="hover" disabled={busy || rematch.busy} aria-busy={rematch.busy} onClick={() => void requestRematch()}>
+        Accept rematch
+      </PixelButton>
+    );
+  } else {
+    first = (
+      <PixelButton
+        key="main"
+        ref={slot1}
+        variant={blocked ? 'secondary' : 'primary'}
+        data-sfx="hover"
+        disabled={!connected || busy || !canAskForRematch(rematch)}
+        aria-busy={rematch.busy}
+        aria-describedby={line ? 'rematch-line' : undefined}
+        onClick={() => void requestRematch()}
+      >
+        Play again
+      </PixelButton>
+    );
+  }
+
+  return (
+    <div className="px-actions arena__actions" data-rematch={rematch.kind}>
+      {first}
+      {rematch.kind === 'incoming' ? (
+        <PixelButton ref={slot2} disabled={busy || rematch.busy} onClick={() => void withdrawRematch()}>
+          Decline
+        </PixelButton>
+      ) : (
+        <PixelButton ref={slot2} variant={blocked ? 'primary' : 'secondary'} disabled={!connected || busy} onClick={() => void quickMatch()}>
+          Find a Quick Match
+        </PixelButton>
+      )}
+      <PixelButton disabled={busy} onClick={() => void leaveDuel()}>
+        Leave the match
+      </PixelButton>
+      {line ? (
+        <p className={cx('status-line', 'rematch-line', rematch.kind === 'incoming' && 'rematch-line--incoming')}>
+          {/* The live region holds the sentence only; the ticking countdown sits outside it. */}
+          <span id="rematch-line" role="status" data-role="rematch-status">
+            {line}
+          </span>
+          {left !== null ? (
+            <span className="rematch-line__time">
+              <span className="sr-only">Time left: </span>
+              {left > 0 ? formatDuration(left) : 'Checking…'}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -364,7 +506,7 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
 // The referee's stamp, both moves drawn, and what the match earned: the reward shows as received only after the
 // wallet really grew (state/player.ts), never assumed (R-38). Both skins come from the referee's result (ADR 006),
 // so both screens draw the same thing, and nothing about a skin exists before the round is decided.
-export function VerdictCard({ me, result }: { me: string; result: MatchResult }) {
+export function VerdictCard({ me, result, opponentWantsRematch = false }: { me: string; result: MatchResult; opponentWantsRematch?: boolean }) {
   const { reward, progress, inventory } = usePlayer();
   const verdict = verdictOf(result, me);
   const opponentId = Object.keys(result.moves).find((id) => id !== me);
@@ -403,6 +545,7 @@ export function VerdictCard({ me, result }: { me: string; result: MatchResult })
           lose={verdict === 'win'}
           data-role="opponent-move"
           data-skin={theirSkin ?? ''}
+          pip={opponentWantsRematch ? 'Wants a rematch' : null}
         />
       </div>
       <p className="verdict__earned">

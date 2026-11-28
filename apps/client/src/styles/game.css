@@ -596,3 +596,47 @@
     animation: control-in var(--dur-beat) var(--ease-step) calc(var(--dur-flip) * 2 + var(--dur-beat) + var(--stagger)) both;
   }
 }
+
+/* ---- ADR 012: rematch after a round. Ochre is the palette's invitation colour; every state also has words. ---- */
+/* Text font, not the pixel font: the caption column is narrow at 320 px, and the label must wrap between words. */
+.verdict__pip {
+  justify-self: center;
+  margin-top: 4px;
+  padding: 2px 8px;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ochre-ink);
+  overflow-wrap: normal;
+  box-shadow: var(--frame-ring);
+}
+
+/* The rematch line spans the whole action row, under the three buttons. */
+.rematch-line {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.rematch-line__time {
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* An offer from the opponent lands once, like a stamp. No pulse: it never loops (ui-design.md section 4a). */
+  .rematch-line--incoming,
+  .verdict__pip {
+    animation: stamp-in var(--dur-beat) var(--ease-step) both;
+  }
+}
+
+@media (forced-colors: active) {
+  .verdict__pip {
+    border: 3px solid CanvasText;
+  }
+}

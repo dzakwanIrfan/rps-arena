@@ -7,6 +7,7 @@ const base = { myMove: null, opponentMoved: false, opponent: 'present' as const,
 describe('duelSeatStatus', () => {
   it('spotlights you until you pick, then the opponent until they do', () => {
     expect(duelSeatStatus('you', base)).toEqual({ state: 'acting', label: 'Your move', spotlight: true });
+    expect(duelSeatStatus('them', { ...base, opponent: 'disconnected' })).toEqual({ state: 'absent', label: 'Disconnected', spotlight: false });
     expect(duelSeatStatus('them', base)).toMatchObject({ label: 'Thinking', spotlight: false });
     const picked = { ...base, myMove: 'rock' as const };
     expect(duelSeatStatus('you', picked)).toMatchObject({ label: 'Ready', spotlight: false });

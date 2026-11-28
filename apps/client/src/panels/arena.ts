@@ -1,5 +1,6 @@
 import type { MatchResult, Move } from '@rps-arena/shared/types';
-import { isActiveStatus, type SessionView } from '../ags/session';
+import { presenceOf } from '@rps-arena/shared/session-status';
+import type { SessionView } from '../ags/session';
 import type { MatchState } from '../match/matchMachine';
 import type { Referee } from '../match/referee';
 
@@ -18,21 +19,25 @@ export function headline(match: MatchState, myMove: Move | null, opponentMoved: 
       if (referee.kind === 'waiting') return 'Connecting to the match server';
       if (referee.kind === 'failed') return 'The match server did not start';
       if (myMove) return opponentMoved ? 'The referee is deciding' : 'Waiting for your opponent';
-      return opponentMoved ? 'Your opponent has chosen. Your turn.' : 'Choose your move';
+      if (opponentMoved) return 'Your opponent has chosen. Your turn.';
+      // ADR 012: from a rematch on, the round number says this is a new round of the same duel.
+      return match.round > 1 ? `Round ${match.round}. Choose your move.` : 'Choose your move';
     case 'resolved':
       return 'Match over';
   }
 }
 
-export type OpponentStatus = { kind: 'present' | 'invited' | 'left'; userId: string } | { kind: 'waiting' };
+export type OpponentStatus = { kind: 'present' | 'disconnected' | 'invited' | 'left'; userId: string } | { kind: 'waiting' };
 
-// AGS keeps members in the list after they leave, so "not active" has two meanings: invited and not joined yet, or
-// gone. UX-10: the old screen said "waiting" for both. VERIFY: the exact non-active statuses (LEFT, DROPPED, KICKED,
-// TIMEOUT, REJECTED); anything that is neither active nor INVITED is treated as gone.
+// AGS keeps members in the list after they leave, so "not active" has three meanings: invited and not joined yet,
+// disconnected with the seat still reserved (statusV2 DISCONNECTED until the inactive timeout, ADR 012), or gone.
+// UX-10: the old screen said "waiting" for all of them.
 export function opponentStatus(duel: SessionView | null, me: string): OpponentStatus {
   const others = duel?.members.filter((m) => m.userId !== me) ?? [];
-  const present = others.find((m) => isActiveStatus(m.status));
+  const present = others.find((m) => presenceOf(m.status) === 'active');
   if (present) return { kind: 'present', userId: present.userId };
+  const disconnected = others.find((m) => presenceOf(m.status) === 'disconnected');
+  if (disconnected) return { kind: 'disconnected', userId: disconnected.userId };
   const invited = others.find((m) => m.status === 'INVITED');
   if (invited) return { kind: 'invited', userId: invited.userId };
   const gone = others[0];

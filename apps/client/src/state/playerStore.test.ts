@@ -83,8 +83,8 @@ describe('player store: after a match', () => {
     });
     const store = createPlayerStore(deps({ wallet: async () => coins, progress: async () => progressWith(matches), wait }));
     await store.setUser('a');
-    const done = store.matchResolved('s1', 'a');
-    expect(store.get()).toMatchObject({ updating: true, reward: { sessionId: 's1', status: 'pending' } });
+    const done = store.matchResolved('s1#1', 'a');
+    expect(store.get()).toMatchObject({ updating: true, reward: { matchKey: 's1#1', status: 'pending' } });
     await done;
     expect(wait).toHaveBeenCalledTimes(1);
     expect(store.get()).toMatchObject({ updating: false, reward: { status: 'received' } });
@@ -94,15 +94,15 @@ describe('player store: after a match', () => {
     const wait = vi.fn(async () => undefined);
     const store = createPlayerStore(deps({ wait }));
     await store.setUser('a');
-    await store.matchResolved('s1', 'a');
+    await store.matchResolved('s1#1', 'a');
     expect(wait).toHaveBeenCalledTimes(REFRESH_DELAYS_MS.length);
-    expect(store.get().reward).toEqual({ sessionId: 's1', status: 'unconfirmed' });
+    expect(store.get().reward).toEqual({ matchKey: 's1#1', status: 'unconfirmed' });
   });
 
   it('records no reward for a loss or a draw', async () => {
     const store = createPlayerStore(deps());
     await store.setUser('a');
-    await store.matchResolved('s1', 'b');
+    await store.matchResolved('s1#1', 'b');
     expect(store.get().reward).toBeNull();
   });
 });

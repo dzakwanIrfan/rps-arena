@@ -7,13 +7,15 @@ import { usePlayer } from '../state/player';
 import { PixelAvatar } from '../components/game/PixelAvatar';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
+import { currentRematch } from '../match/matchStore';
 import { useMatch } from '../useMatch';
 import type { ScreenId } from './screens';
 
 const lobbyLabel = (c: Connection): string =>
   c.kind === 'connected' ? 'Online' : c.kind === 'connecting' ? 'Connecting' : c.kind === 'reconnecting' ? `Reconnecting (${c.attempt})` : 'Offline';
 
-function matchLabel(match: MatchState, now: number): string | null {
+// rematchOffer (ADR 012): the opponent asked for a rematch, worth a look from any screen.
+function matchLabel(match: MatchState, now: number, rematchOffer = false): string | null {
   switch (match.phase) {
     case 'queueing':
       return `Queue ${formatDuration((now - match.since) / 1000)}`;
@@ -22,7 +24,7 @@ function matchLabel(match: MatchState, now: number): string | null {
     case 'in_session':
       return 'In a duel';
     case 'resolved':
-      return 'Result';
+      return rematchOffer ? 'Rematch offer' : 'Result';
     default:
       return null;
   }
@@ -33,13 +35,14 @@ function matchLabel(match: MatchState, now: number): string | null {
 export function StatusBar({ screen }: { screen: ScreenId }) {
   const auth = useAuth();
   const { connection } = useLobby();
-  const { match } = useMatch();
+  const store = useMatch();
+  const { match } = store;
   const { wallet, profile } = usePlayer();
   // ADR 011: the player's own avatar on the chip that opens the Account screen.
   const look = profile.kind === 'ready' ? profile.value.look : null;
   const now = useNow(match.phase === 'queueing' ? 1_000 : null);
   const name = auth.kind === 'signed-in' ? (auth.session.displayName ?? 'player') : '';
-  const matchText = matchLabel(match, now);
+  const matchText = matchLabel(match, now, currentRematch(store).kind === 'incoming');
   const coins = wallet.kind === 'ready' ? String(wallet.value) : wallet.kind === 'loading' ? '…' : '?';
 
   return (

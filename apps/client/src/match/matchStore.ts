@@ -1,13 +1,13 @@
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { TELEMETRY_EVENTS } from '@rps-arena/shared/telemetry-events';
-import type { MatchStatusResponse, Move } from '@rps-arena/shared/types';
+import type { MatchStatusResponse, Move, RematchView } from '@rps-arena/shared/types';
 import { currentAccessToken, getAuthState, subscribeAuth } from '../ags/auth';
 import { equippedSkinFor } from '../ags/commerce';
 import { track } from '../ags/telemetry';
-import { BackendError, fetchMatchStatus, submitMove } from '../api';
+import { BackendError, fetchMatchStatus, sendRematch, sendRematchOnUnload, submitMove } from '../api';
 import { describeError, httpStatusOf } from '../ags/errors';
 import { getTable } from '../ags/liarsTable';
-import { onNotification, setActivity } from '../ags/lobby';
+import { getLobbyState, onNotification, setActivity } from '../ags/lobby';
 import { cancelTicket, cancelTicketOnUnload, createTicket, ticketStatus } from '../ags/matchmaking';
 import {
   createParty,
@@ -32,6 +32,7 @@ import { getMatchServer, matchPoolFor } from '../state/matchServer';
 import { IDLE, nextMatchState, type MatchEvent, type MatchState } from './matchMachine';
 import { isFromThisQueue, type QueueOrigin } from './adopt';
 import { refereeBase, refereeFor, type Referee } from './referee';
+import { isFinalRematch, opponentPresence, rematchControl, type RematchControl } from './rematchControl';
 
 export interface MatchStoreState {
   match: MatchState;
@@ -41,8 +42,11 @@ export interface MatchStoreState {
   party: SessionView | null;
   partyInvites: SessionView[];
   duelInvites: SessionView[];
-  // ADR 012: the referee's round in this session; it only grows, so a late reply for an older round cannot win.
-  round: number;
+  // ADR 012: the referee's rematch offer for the next round (from the last status), when it arrived (for the
+  // countdown), and a rematch click still on its way.
+  rematch: RematchView | null;
+  rematchReceivedAt: number;
+  rematchPending: 'request' | 'withdraw' | null;
   myMove: Move | null;
   opponentMoved: boolean;
   busy: boolean;
@@ -58,7 +62,9 @@ const INITIAL: MatchStoreState = {
   party: null,
   partyInvites: [],
   duelInvites: [],
-  round: 1,
+  rematch: null,
+  rematchReceivedAt: 0,
+  rematchPending: null,
   myMove: null,
   opponentMoved: false,
   busy: false,
@@ -102,13 +108,34 @@ const myUserId = (): string | null => {
 export function dispatchMatch(event: MatchEvent): void {
   const next = nextMatchState(state.match, event);
   if (next === state.match) return;
-  const newSession = next.phase === 'in_session' && (state.match.phase !== 'in_session' || state.match.sessionId !== next.sessionId);
-  set({ match: next, ...(newSession || next.phase === 'idle' || next.phase === 'queueing' ? { myMove: null, opponentMoved: false, round: 1 } : {}) });
+  const prev = state.match;
+  const samePlace = (prev.phase === 'in_session' || prev.phase === 'resolved') && next.phase === 'in_session' && prev.sessionId === next.sessionId;
+  // A new session or a new round (rematch) starts clean: no move, no result, no offer, no error from the last round.
+  const freshRound = next.phase === 'in_session' && (!samePlace || prev.round !== next.round);
+  const clean = { myMove: null, opponentMoved: false, rematch: null, rematchPending: null };
+  set({ match: next, ...(freshRound ? { ...clean, error: null, errorCode: null } : next.phase === 'idle' || next.phase === 'queueing' ? clean : {}) });
   // AGS: presence follows the match, so friends see who is queueing or playing.
   void setActivity(next.phase === 'queueing' ? 'queue' : next.phase === 'matched' || next.phase === 'in_session' ? 'match' : 'menu');
   clearInterval(pollTimer);
   // Polling is only the fallback for notifications that arrive late or never, while waiting for a match or its result.
-  if (next.phase === 'queueing' || next.phase === 'matched' || next.phase === 'in_session') pollTimer = setInterval(() => void checkProgress(), POLL_MS);
+  // ADR 012: after a result the poll keeps the rematch offer and the opponent's seat current, until nothing can change.
+  if (next.phase === 'queueing' || next.phase === 'matched' || next.phase === 'in_session' || next.phase === 'resolved') {
+    pollTimer = setInterval(() => void checkProgress(), POLL_MS);
+  }
+}
+
+const myId = (): string => myUserId() ?? '';
+
+// The Play again control for the current state (match/rematchControl.ts).
+export function currentRematch(s: MatchStoreState = state): RematchControl {
+  return rematchControl({
+    match: s.match,
+    view: s.rematch,
+    opponent: opponentPresence(s.duel, myId()),
+    lobbyConnected: getLobbyState().connection.kind === 'connected',
+    pending: s.rematchPending,
+    referee: s.referee.kind,
+  });
 }
 
 const codeOf = (err: unknown): string | null => (err instanceof BackendError ? err.code : null);
@@ -187,20 +214,24 @@ async function adoptActiveDuel(origin?: QueueOrigin): Promise<boolean> {
 }
 
 function applyStatus(status: MatchStatusResponse): void {
-  const round = Math.max(state.round, status.round);
+  const current = state.match;
+  if ((current.phase !== 'in_session' && current.phase !== 'resolved') || current.sessionId !== status.sessionId) return;
   // A reply about an older round (a slow poll) says nothing about the round being played now.
-  if (status.round < round) return;
-  set({ opponentMoved: status.opponentMoved, round });
-  if (status.status === 'resolved' && status.result?.round === round) {
-    dispatchMatch({ type: 'MATCH_RESOLVED', sessionId: status.sessionId, result: status.result });
-  }
+  if (status.round < current.round) return;
+  // ADR 012: the referee is on a later round: both players agreed to a rematch (or this screen adopted the duel late).
+  if (status.round > current.round) dispatchMatch({ type: 'ROUND_STARTED', sessionId: status.sessionId, round: status.round });
+  set({ opponentMoved: status.opponentMoved, rematch: status.rematch, rematchReceivedAt: Date.now() });
+  if (status.status === 'resolved' && status.result) dispatchMatch({ type: 'MATCH_RESOLVED', sessionId: status.sessionId, result: status.result });
+  if (state.match.phase === 'resolved' && isFinalRematch(currentRematch().kind)) clearInterval(pollTimer);
 }
 
 async function checkResult(sessionId: string): Promise<void> {
   try {
     // ADR 007: until Session reports the AMS server AVAILABLE, polling re-reads the session (fallback for the
     // DS status notification); then it asks that server, not the local backend.
-    if (state.referee.kind === 'waiting') setDuel(await withNames(await getGameSession(sessionId)));
+    // ADR 012: after a result the session is re-read too, so a departed or disconnected opponent shows even when the
+    // Lobby notification for it is late or lost.
+    if (state.referee.kind === 'waiting' || state.match.phase === 'resolved') setDuel(await withNames(await getGameSession(sessionId)));
     const referee = state.referee;
     if (referee.kind === 'failed') {
       pollFailed(`The match server could not start (${referee.status}). Leave the match and find a new one.`, 'ds_failed');
@@ -223,7 +254,7 @@ async function checkResult(sessionId: string): Promise<void> {
 
 async function checkProgress(): Promise<void> {
   const current = state.match;
-  if (current.phase === 'in_session') return checkResult(current.sessionId);
+  if (current.phase === 'in_session' || current.phase === 'resolved') return checkResult(current.sessionId);
   try {
     if (current.phase === 'queueing') {
       const status = await ticketStatus(current.ticketId);
@@ -259,7 +290,7 @@ export async function refreshFromAgs(): Promise<void> {
     await resolveDisplayNames([...[party, ...partyInvites, ...duelInvites].flatMap((s) => s?.members.map((m) => m.userId) ?? [])]).catch(() => undefined);
     set({ party, partyInvites, duelInvites });
     if (state.match.phase === 'idle') await adoptActiveDuel();
-    else if (state.match.phase === 'in_session') setDuel(await withNames(await getGameSession(state.match.sessionId)));
+    else if (state.match.phase === 'in_session' || state.match.phase === 'resolved') setDuel(await withNames(await getGameSession(state.match.sessionId)));
   } catch (err) {
     set({ error: describeError(err, 'Loading parties and sessions') });
   }
@@ -271,7 +302,8 @@ export async function refreshFromAgs(): Promise<void> {
 const SESSION_TOPICS = /party|session|match|ticket|dsstatus/i;
 onNotification((topic) => {
   // Our own backend's signal: the referee resolved the match, so fetch the result now instead of at the next poll.
-  if (topic === AGS_CONFIG.lobbyTopics.matchResolved) {
+  // ADR 012: the referee's rematch signal means the same: read the match again.
+  if (topic === AGS_CONFIG.lobbyTopics.matchResolved || topic === AGS_CONFIG.lobbyTopics.rematchUpdate) {
     void checkProgress();
     return;
   }
@@ -297,6 +329,11 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {
     const token = currentAccessToken();
     if (state.match.phase === 'queueing' && token) cancelTicketOnUnload(state.match.ticketId, token);
+    // ADR 012: closing the tab after a result tells the opponent at once instead of after AGS notices the socket.
+    const base = refereeBase(state.referee);
+    if (state.match.phase === 'resolved' && token && base && !isFinalRematch(currentRematch().kind)) {
+      sendRematchOnUnload(state.match.sessionId, { round: state.match.round, intent: 'withdraw' }, token, base);
+    }
   });
 }
 
@@ -306,7 +343,10 @@ export type QueueMode = 'classic' | 'table';
 export const quickMatch = (mode: QueueMode = 'classic') =>
   run(mode === 'table' ? "Looking for a Liar's Table" : 'Starting matchmaking', async () => {
     // Leave the finished duel first, otherwise AGS still lists this player in it and the next match could adopt it.
-    if (state.match.phase === 'resolved') await leaveGameSession(state.match.sessionId).catch(ignore404);
+    if (state.match.phase === 'resolved') {
+      await withdrawBeforeLeaving();
+      await leaveGameSession(state.match.sessionId).catch(ignore404);
+    }
     let pool: string;
     if (mode === 'table') {
       // AGS: the rps-table pool creates rps-table sessions, and the Session Manager override sets their house rule.
@@ -331,7 +371,7 @@ export const playMove = (move: Move) =>
     if (!base) throw new Error('the match server is not ready yet');
     const skin = equippedSkinFor(move);
     // The skin is only named here; the referee checks that it fits this move and that the player owns it (ADR 006).
-    const round = state.round;
+    const round = current.round;
     const status = await submitMove(current.sessionId, skin ? { move, round, equippedSkin: skin } : { move, round }, base);
     set({ myMove: move });
     applyStatus(status);
@@ -346,10 +386,40 @@ export const cancelQuickMatch = () =>
     dispatchMatch({ type: 'QUEUE_CANCELED' });
   });
 
+// ADR 012: tell the referee before leaving after a result, so the opponent's Play again closes at once (with a reason)
+// instead of after the AGS session notification. Best effort: leaving must not wait on it or fail because of it.
+async function withdrawBeforeLeaving(): Promise<void> {
+  const current = state.match;
+  const base = refereeBase(state.referee);
+  if (current.phase !== 'resolved' || !base || isFinalRematch(currentRematch().kind)) return;
+  await sendRematch(current.sessionId, { round: current.round, intent: 'withdraw' }, base).catch(() => undefined);
+}
+
+// ADR 012: one rematch intent. A 409 (the opponent left or declined, the offer expired, another round already started)
+// is not an error for the player: the control already says why, so the match is read again instead of showing a notice.
+async function sendRematchIntent(intent: 'request' | 'withdraw'): Promise<void> {
+  const current = state.match;
+  const base = refereeBase(state.referee);
+  if (current.phase !== 'resolved' || !base || state.rematchPending) return;
+  set({ rematchPending: intent });
+  try {
+    applyStatus(await sendRematch(current.sessionId, { round: current.round, intent }, base));
+  } catch (err) {
+    if (!(err instanceof BackendError && err.status === 409)) throw err;
+    await checkProgress();
+  } finally {
+    set({ rematchPending: null });
+  }
+}
+
+export const requestRematch = () => run('Asking for a rematch', () => sendRematchIntent('request'));
+export const withdrawRematch = () => run('Answering the rematch', () => sendRematchIntent('withdraw'));
+
 export const leaveDuel = () =>
   run('Leaving the match', async () => {
     const current = state.match;
     if (current.phase === 'idle' || current.phase === 'queueing') return;
+    if (current.phase === 'resolved') await withdrawBeforeLeaving();
     await leaveGameSession(current.sessionId).catch(ignore404);
     setDuel(null);
     dispatchMatch({ type: 'LEFT_SESSION' });

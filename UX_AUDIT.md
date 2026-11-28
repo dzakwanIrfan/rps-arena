@@ -505,7 +505,7 @@ Perombakan ke UI v2 (8-bit retro muted, `.claude/rules/ui-design.md`) menyelesai
 | UX-10 | selesai | "invited, not joined yet" dibedakan dari "left the match" (status keluar ditandai `VERIFY`) |
 | UX-11 | selesai | error polling hilang saat polling berhasil; notice bisa ditutup; validasi ID di bawah field |
 | UX-12 | selesai | headline fase dengan `role="status"`; hitung mundur antrean di luar live region |
-| UX-13 | sebagian | hadiah dan statistik di kartu verdict, hadiah dikonfirmasi dari saldo; rematch Private Duel belum ada |
+| UX-13 | selesai | hadiah dan statistik di kartu verdict, hadiah dikonfirmasi dari saldo; Play again untuk Quick Match dan Private Duel di session yang sama (ADR 012, 2026-11-28) |
 | UX-14 | selesai | tiga kartu move dengan sprite 48 px |
 | UX-15 | selesai | jargon dan petunjuk developer pindah ke layar Log |
 | UX-16 | selesai | simulator presence berlabel di Log; baris "My activity" dihapus |

@@ -33,8 +33,9 @@ export interface PlayerState {
   progress: Load<ProgressData>;
   // True while the post-match refresh waits for AGS to show the new stats and coins.
   updating: boolean;
-  // The win reward of the last match, confirmed only once the wallet really grew (never assumed).
-  reward: { sessionId: string; status: RewardStatus } | null;
+  // The win reward of the last round, confirmed only once the wallet really grew (never assumed). matchKey is
+  // "<sessionId>#<round>" (ADR 012), so round 2 of a rematch gets its own reward line.
+  reward: { matchKey: string; status: RewardStatus } | null;
 }
 
 // Everything the store reads or writes, injected so tests run without AGS.
@@ -106,14 +107,14 @@ export function createPlayerStore(deps: PlayerDeps) {
     },
 
     // Re-reads coins and progress until AGS shows the finished match, a few times at most (UX-24).
-    async matchResolved(sessionId: string, winnerUserId: string | null): Promise<void> {
+    async matchResolved(matchKey: string, winnerUserId: string | null): Promise<void> {
       const userId = state.userId;
       if (!userId) return;
       const gen = generation;
       const matchesBefore = valueOf(state.progress)?.stats.matches ?? null;
       const walletBefore = valueOf(state.wallet);
       const won = winnerUserId === userId;
-      set({ updating: true, reward: won ? { sessionId, status: 'pending' } : null });
+      set({ updating: true, reward: won ? { matchKey, status: 'pending' } : null });
       for (const delay of REFRESH_DELAYS_MS) {
         await deps.wait(delay);
         if (gen !== generation) return;
@@ -124,7 +125,7 @@ export function createPlayerStore(deps: PlayerDeps) {
       }
       if (gen !== generation) return;
       const paid = walletBefore !== null && (valueOf(state.wallet) ?? 0) >= walletBefore + RPS_WIN_REWARD;
-      set({ updating: false, reward: won ? { sessionId, status: paid ? 'received' : 'unconfirmed' } : null });
+      set({ updating: false, reward: won ? { matchKey, status: paid ? 'received' : 'unconfirmed' } : null });
     },
 
     // A profile the player just saved (ADR 011): shown at once, without another read.

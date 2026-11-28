@@ -7,7 +7,7 @@ import { PlayerPod, type PodState } from '../components/game/PlayerPod';
 // one pick. Before the referee decides only whether the opponent picked is known, never what; the result card
 // (VerdictCard) takes over once the round is resolved.
 
-export type DuelOpponent = 'present' | 'invited' | 'left' | 'waiting';
+export type DuelOpponent = 'present' | 'disconnected' | 'invited' | 'left' | 'waiting';
 
 export interface DuelSeatStatus {
   state: PodState;
@@ -22,6 +22,8 @@ export function duelSeatStatus(side: 'you' | 'them', o: { myMove: Move | null; o
     return o.myMove ? { state: 'ready', label: 'Ready', spotlight: false } : { state: 'acting', label: 'Your move', spotlight: true };
   }
   if (o.opponent === 'left') return { state: 'absent', label: 'Left', spotlight: false };
+  // ADR 012: the seat is still reserved; AGS drops it after the inactive timeout if they do not come back.
+  if (o.opponent === 'disconnected') return { state: 'absent', label: 'Disconnected', spotlight: false };
   if (o.opponent === 'invited' || o.opponent === 'waiting') return { state: 'absent', label: 'Not joined yet', spotlight: false };
   if (o.opponentMoved) return { state: 'ready', label: 'Ready', spotlight: false };
   return { state: 'acting', label: 'Thinking', spotlight: Boolean(o.myMove) };

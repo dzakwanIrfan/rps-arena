@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { matchKey } from '@rps-arena/shared/types';
 import { buySkin, coinBalance, ownedSkus, rememberLoadout, skinOffers } from '../ags/commerce';
 import { getAuthState, subscribeAuth } from '../ags/auth';
 import { describeError } from '../ags/errors';
@@ -52,9 +53,11 @@ subscribeAuth(() => void player.setUser(currentUser()));
 let lastResolved: string | null = null;
 subscribeMatch(() => {
   const { match } = getMatchStore();
-  if (match.phase !== 'resolved' || match.sessionId === lastResolved) return;
-  lastResolved = match.sessionId;
-  void player.matchResolved(match.sessionId, match.result.winnerUserId);
+  // ADR 012: once per round, so the coins and stats of round 2 of a rematch are read again too.
+  const key = match.phase === 'resolved' ? matchKey(match.sessionId, match.round) : null;
+  if (!key || match.phase !== 'resolved' || key === lastResolved) return;
+  lastResolved = key;
+  void player.matchResolved(key, match.result.winnerUserId);
 });
 
 export const usePlayer = (): PlayerState => useSyncExternalStore(player.subscribe, player.get, player.get);
