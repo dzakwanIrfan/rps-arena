@@ -8,7 +8,10 @@ import { PixelCard } from '../components/ui/PixelCard';
 import { PixelModal } from '../components/ui/PixelModal';
 import { RowList } from '../components/ui/RowList';
 import { ScoreRow } from '../components/ui/ScoreRow';
+import { defaultLook, type Look } from '@rps-arena/shared/profile';
 import { DuelSeats } from '../panels/DuelSeats';
+import { LookEditor } from '../panels/profile/LookEditor';
+import { PlayerCard } from '../panels/profile/PlayerCard';
 import { VerdictCard } from '../panels/MatchPanel';
 import { TableBoard } from '../panels/TableView';
 import { VerdictMove } from '../panels/VerdictMove';
@@ -36,6 +39,7 @@ export function Gallery() {
   const [tableStep, setTableStep] = useState('Lock');
   const demoStage = useSequencer(demo);
   const [clash, setClash] = useState(0);
+  const [galleryLook, setGalleryLook] = useState<Look>({ icon: 'trophy', bg: 'sage', title: 'Rock Solid' });
   const demoTable = { ...TABLE_FIXTURES.Lock!, view: REVEAL_DEMO.after };
   const switchTheme = (next: Theme) => {
     applyTheme(next, { remember: false });
@@ -122,6 +126,34 @@ export function Gallery() {
         </div>
         <TableBoard table={TABLE_FIXTURES[tableStep] ?? TABLE_FIXTURES.Lock!} opponentName="RPS Tester 2" />
       </PixelCard>
+
+      {/* ADR 011: the profile card and the look editor, from fixtures (Save look calls a store with no player). */}
+      <PlayerCard
+        userId="58c306363feb4df7addf10fb807bbc12"
+        displayName="RPS Tester 3"
+        identity={{
+          kind: 'ready',
+          value: {
+            gameUserId: '58c306363feb4df7addf10fb807bbc12',
+            gameNamespace: 'gallery',
+            publisher: null,
+            kind: 'full',
+            email: 'rps.tester3@example.com',
+            linked: [],
+            displayName: 'RPS Tester 3',
+            uniqueDisplayName: 'rpstester33f4269',
+            country: 'ID',
+            dateOfBirth: '2000-01-01',
+            emailVerified: true,
+          },
+        }}
+        profile={{
+          kind: 'ready',
+          value: { created: false, language: 'en', timeZone: 'Asia/Jakarta', publicId: 'DKBC11RU', look: galleryLook, lookChosen: true, settings: null, customAttributes: {} },
+        }}
+        look={galleryLook}
+      />
+      <LookEditor userId="gallery" saved={defaultLook('gallery')} draft={galleryLook} onDraft={setGalleryLook} />
 
       {/* UI overhaul F6: the classic duel on the kit, and its clash (replay remounts the card). */}
       <PixelCard titleId="g-duel" title="Classic duel">

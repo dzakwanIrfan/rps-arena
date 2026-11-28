@@ -1,57 +1,68 @@
-import { useState } from 'react';
-import { ScreenIcon } from '../components/pixel-art/icons';
-import { Notice } from '../components/ui/Notice';
-import { PixelButton } from '../components/ui/PixelButton';
+import { useEffect, useRef, useState } from 'react';
+import { defaultLook, type Look } from '@rps-arena/shared/profile';
+import { savePrivateSettings } from '../ags/profile';
 import { PixelCard } from '../components/ui/PixelCard';
-import { ScoreRow } from '../components/ui/ScoreRow';
 import { SignOutButton } from '../shell/SignOutButton';
 import { ThemeToggle } from '../shell/ThemeToggle';
+import { valueOf } from '../state/load';
+import { usePlayer } from '../state/player';
 import { useIdentity } from '../state/identity';
+import { applyTheme } from '../theme';
 import { useAuth } from '../useAuth';
-import { accountTypeText, linkedText } from './account';
 import { AccountLinking } from './AccountLinking';
+import { LookEditor } from './profile/LookEditor';
+import { PlayerCard } from './profile/PlayerCard';
 
-// The player's own card: who they are, the ID a friend needs (with a copy button, UX-17), the theme, and sign out
-// on its own (UX-21). Token and backend diagnostics live on the Log screen (UX-22).
+// The player's profile (ADR 011): the card others see, the look, and the account. The card previews the look being
+// edited, so a change shows before it is saved. Token and backend diagnostics live on the Log screen (UX-22).
 export function AccountPanel() {
   const auth = useAuth();
   const identity = useIdentity();
-  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
-  if (auth.kind !== 'signed-in') return null;
-  const { userId, displayName } = auth.session;
+  const { profile } = usePlayer();
+  const summary = valueOf(profile);
+  const userId = auth.kind === 'signed-in' ? auth.session.userId : '';
+  const saved = summary?.look ?? defaultLook(userId);
+  const [draft, setDraft] = useState<Look | null>(null);
+  const [themeKey, setThemeKey] = useState(0);
+  const themeSynced = useRef<string | null>(null);
 
-  const copyId = async () => {
-    try {
-      await navigator.clipboard.writeText(userId);
-      setCopy('copied');
-    } catch {
-      setCopy('failed');
+  // The theme saved in the private profile follows the player to another device: applied once per sign-in.
+  useEffect(() => {
+    const theme = summary?.settings?.theme;
+    if (!userId || themeSynced.current === userId || !summary) return;
+    themeSynced.current = userId;
+    if ((theme === 'light' || theme === 'dark') && document.documentElement.dataset.theme !== theme) {
+      applyTheme(theme, { remember: true });
+      setThemeKey((k) => k + 1);
     }
-  };
+  }, [summary, userId]);
+
+  // A save or a sign-in elsewhere replaces the stored look: drop a draft that now matches it.
+  useEffect(() => {
+    if (draft && draft.icon === saved.icon && draft.bg === saved.bg && draft.title === saved.title) setDraft(null);
+  }, [draft, saved.icon, saved.bg, saved.title]);
+
+  if (auth.kind !== 'signed-in') return null;
+  const look = draft ?? saved;
 
   return (
     <>
-      <PixelCard titleId="account-title" title="Account" icon={<ScreenIcon screen="account" />}>
-        <dl className="score">
-          <ScoreRow label="Display name" value={displayName ?? 'not loaded'} />
-          <ScoreRow label="User ID" value={userId} />
-          <ScoreRow label="Account type" value={accountTypeText(identity)} />
-          <ScoreRow label="Linked sign-ins" value={linkedText(identity)} />
-        </dl>
-        <div className="px-actions">
-          <PixelButton onClick={() => void copyId()}>Copy user ID</PixelButton>
-        </div>
-        {copy === 'copied' ? <Notice>User ID copied. A friend pastes it on their Friends screen.</Notice> : null}
-        {copy === 'failed' ? <Notice tone="error">The browser blocked the clipboard. Select the ID above and copy it by hand.</Notice> : null}
-        {copy === 'idle' ? <p className="status-line">Friends add you with this ID on their Friends screen.</p> : null}
-      </PixelCard>
+      <PlayerCard userId={userId} displayName={auth.session.displayName} identity={identity} profile={profile} look={look} />
+
+      {summary ? (
+        <LookEditor userId={userId} saved={saved} draft={look} onDraft={setDraft} />
+      ) : (
+        <PixelCard titleId="look-title" title="Look" level={3}>
+          <p className="status-line">{profile.kind === 'error' ? `${profile.message} Open this screen again to retry.` : 'Loading your look…'}</p>
+        </PixelCard>
+      )}
 
       <AccountLinking />
 
       <PixelCard titleId="settings-title" title="Settings" level={3}>
-        <p className="status-line">Parchment is the light theme, Slate the dark one. Without a choice, your system setting decides.</p>
+        <p className="status-line">Parchment is the light theme, Slate the dark one. Your choice is saved to your profile and follows you to other devices.</p>
         <div className="px-actions">
-          <ThemeToggle />
+          <ThemeToggle key={themeKey} onChange={(theme) => void savePrivateSettings({ theme }).catch(() => undefined)} />
         </div>
       </PixelCard>
 

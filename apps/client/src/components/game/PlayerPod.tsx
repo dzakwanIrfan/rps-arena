@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
+import type { AvatarBackground, AvatarIcon } from '@rps-arena/shared/profile';
 import { ChipIcon } from '../pixel-art/icons';
 import { cx } from '../ui/cx';
+import { PixelAvatar } from './PixelAvatar';
 
 export type PodState = 'absent' | 'acting' | 'ready' | 'idle';
 
@@ -14,6 +16,7 @@ export function PlayerPod({
   label,
   spotlight,
   delta,
+  avatar,
   children,
 }: {
   side: 'you' | 'them';
@@ -24,6 +27,8 @@ export function PlayerPod({
   spotlight: boolean;
   // Chips moving in or out right now: a floating +4 / -4 cue. `key` restarts its animation for each beat.
   delta?: { amount: number; key: string } | null;
+  // The player's pixel avatar (ADR 011); decorative here, because the name next to it says who it is.
+  avatar?: { icon: AvatarIcon; bg: AvatarBackground } | null;
   children?: ReactNode;
 }) {
   return (
@@ -36,6 +41,11 @@ export function PlayerPod({
       {...(chips === null ? {} : { 'data-chips': String(chips) })}
     >
       <div className="pod__head">
+        {avatar ? (
+          <span className="pod__avatar" aria-hidden="true">
+            <PixelAvatar icon={avatar.icon} bg={avatar.bg} scale={1} />
+          </span>
+        ) : null}
         <h3 className="pod__name">{name}</h3>
         {label ? (
           // An unwatched seat that still owes an action "thinks": three dots, three cycles, then still (R-39).
