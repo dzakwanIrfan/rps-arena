@@ -65,8 +65,9 @@ export interface MatchServiceOptions {
   acceptSession?: (sessionId: string) => boolean | Promise<boolean>;
   // ADR 012: rematch changes to report; it must not throw.
   onRematchEvent?: (effect: RematchEffect) => void;
-  // False on the AMS dedicated server until its lifecycle can hold more than one round (docs/rematch-clash-audio/02 §10).
-  allowRematch?: boolean;
+  // Whether new rematch offers are taken now. The AMS dedicated server answers false once it drains or is leaving,
+  // because then no further round can be played on it (ds/lifecycle.ts, docs/rematch-clash-audio/02 §10).
+  allowRematch?: boolean | (() => boolean);
   // Schedules the expiry of an offer; returns a cancel function. Injected so tests control time.
   setTimer?: (run: () => void, ms: number) => () => void;
   now?: () => number;
@@ -237,7 +238,8 @@ export function createMatchService({
       // No await from here on: two players asking at the same moment are applied one after the other, so exactly one
       // of the two requests starts the next round.
       const match = entryFor(sessionId);
-      if (intent === 'request' && !allowRematch) throw new HttpError(409, 'rematch_closed', 'The rematch is closed for this round.');
+      const rematchOpen = typeof allowRematch === 'function' ? allowRematch() : allowRematch;
+      if (intent === 'request' && !rematchOpen) throw new HttpError(409, 'rematch_closed', 'The rematch is closed for this round.');
       expireIfDue(sessionId, match);
       // The opponent is the other player of this round, or (before anyone moved) the other member of the session; AGS
       // says whether they are still here.

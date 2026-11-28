@@ -55,10 +55,15 @@ describe('rematchControl', () => {
     expect(kind({ lobbyConnected: false, opponent: 'gone' })).toBe('offline');
   });
 
-  it('offers nothing before a result, at a Liar’s Table, or in an AMS duel', () => {
+  it('offers nothing before a result, at a Liar’s Table, or in an AMS duel without its server', () => {
     expect(kind({ match: { phase: 'in_session', sessionId: 's-1', round: 1 } })).toBe('none');
     expect(kind({ referee: 'table' })).toBe('none');
-    expect(kind({ referee: 'server' })).toBe('none');
+    expect(kind({ referee: 'waiting' })).toBe('none');
+    expect(kind({ referee: 'failed' })).toBe('none');
+  });
+
+  it('offers a rematch in an AMS duel whose server is up (phase 4)', () => {
+    expect(kind({ referee: 'server' })).toBe('idle');
   });
 
   it('marks a click in flight as busy and knows which kinds are final', () => {

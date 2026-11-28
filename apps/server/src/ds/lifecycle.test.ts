@@ -42,4 +42,30 @@ describe('dedicated server lifecycle', () => {
     expect(failed.exit).toEqual({ code: 1, reason: 'watchdog unreachable' });
     expect(run([{ type: 'drain' }, { type: 'tick', at: 1 }], failed)).toBe(failed);
   });
+
+  // ADR 012: a rematch keeps the same server for the next round of the same session.
+  it('plays a rematch round on the same server and exits after the last one', () => {
+    const resolved = run([{ type: 'ready_sent' }, { type: 'claimed', sessionId: 's-1', at: 0 }, { type: 'resolved', at: 5_000 }]);
+    const round2 = nextDsState(resolved, { type: 'round_started', round: 2, at: 12_000 }, timings);
+    expect(round2).toMatchObject({ phase: 'in_session', round: 2, claimedAt: 12_000, resolvedAt: null, exit: null });
+    // The match timeout counts from the start of the round, not from the claim.
+    expect(nextDsState(round2, { type: 'tick', at: 191_999 }, timings).exit).toBeNull();
+    const done = run([{ type: 'resolved', at: 20_000 }, { type: 'tick', at: 80_000 }], round2);
+    expect(done.exit).toEqual({ code: 0, reason: 'match finished after 2 rounds' });
+  });
+
+  it('keeps the server while a rematch offer is in play', () => {
+    const resolved = run([{ type: 'ready_sent' }, { type: 'claimed', sessionId: 's-1', at: 0 }, { type: 'resolved', at: 5_000 }]);
+    const offered = nextDsState(resolved, { type: 'rematch_activity', at: 60_000 }, timings);
+    expect(nextDsState(offered, { type: 'tick', at: 70_000 }, timings).exit).toBeNull();
+    expect(nextDsState(offered, { type: 'tick', at: 120_000 }, timings).exit).toEqual({ code: 0, reason: 'match finished' });
+  });
+
+  it('starts no new round while draining, and ignores stale or out-of-phase rematch events', () => {
+    const resolved = run([{ type: 'ready_sent' }, { type: 'claimed', sessionId: 's-1', at: 0 }, { type: 'resolved', at: 5_000 }, { type: 'drain' }]);
+    expect(nextDsState(resolved, { type: 'round_started', round: 2, at: 6_000 }, timings).phase).toBe('resolved');
+    const playing = run([{ type: 'ready_sent' }, { type: 'claimed', sessionId: 's-1', at: 0 }]);
+    expect(nextDsState(playing, { type: 'round_started', round: 2, at: 1 }, timings)).toBe(playing);
+    expect(nextDsState(playing, { type: 'rematch_activity', at: 1 }, timings)).toBe(playing);
+  });
 });

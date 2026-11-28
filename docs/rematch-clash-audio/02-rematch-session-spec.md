@@ -440,7 +440,7 @@ Yang tidak dipakai: modal, confetti, glow, dan animasi yang berdenyut terus.
 | Sign in ulang dengan duel yang ronde terakhirnya resolved | `adoptActiveDuel` meninggalkannya seperti hari ini; rematch tidak dilanjutkan lintas sign in |
 | Private Duel | Sama persis. Party tetap ada di samping duel |
 | Liar's Table | Tidak ada Play again (bagian 8.2) |
-| Duel AMS sebelum Fase 4 | Tombol "Play again" tidak ditampilkan untuk `rps-duel-ams`, karena server-nya keluar 60 detik setelah resolve. Status line yang sudah ada tetap berlaku |
+| Duel AMS | Sejak Fase 4 (2026-11-28) Play again juga ada untuk `rps-duel-ams` yang server-nya AVAILABLE; selama server menunggu (`waiting`) atau gagal (`failed`) tidak ada kontrol rematch |
 | Satu pemain tidak pernah memilih di ronde 2 | Sama seperti ronde 1 hari ini: lawannya bisa "Leave the match" |
 
 ## 10. Dedicated server AMS (Fase 4, opsional dan berbiaya)
@@ -448,7 +448,7 @@ Yang tidak dipakai: modal, confetti, glow, dan animasi yang berdenyut terus.
 - `ds/lifecycle.ts` mendapat fase `rematch_window` setelah `resolved`: selama tawaran mungkin (lawan `active`), server tidak keluar. Event `round_started` mengembalikan fase ke `in_session` dengan `claimedAt` baru untuk `matchTimeoutMs`.
 - Server keluar dengan kode 0 kalau rematch final (ditolak atau lawan pergi) dan masa tenggang hasil habis, kalau tidak ada tawaran dalam 60 s setelah resolve, atau kalau AMS meminta drain.
 - Ronde tetap dibatasi session timeout fleet (1800 s menurut `ams-fleet`, `docs/progress.md` Phase 9). Keputusan "tanpa batas ronde" tetap berlaku sampai batas infrastruktur itu.
-- Sampai fase ini selesai, wasit di dedicated server dibuat dengan `allowRematch: false` (Fase 2): `request` dijawab `409 rematch_closed`, sedangkan `withdraw` tetap diterima.
+- Fase 2 sempat memakai `allowRematch: false` di dedicated server. Fase 4 menggantinya dengan `allowRematch: () => !state.draining && !state.exit`, dan setiap efek rematch memberi tahu lifecycle (`round_started` atau `rematch_activity`).
 - CORS tidak berubah karena semua aksi memakai POST. Keepalive lintas origin dengan preflight masih `VERIFY` (dokumen 01 bagian 7.2).
 - Verifikasi lewat `pnpm ams:local`. `e2e-ams --cloud` hanya dijalankan kalau user mengizinkan, karena fleet berbiaya.
 

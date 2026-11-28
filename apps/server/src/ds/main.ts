@@ -18,7 +18,7 @@ import { loadDsConfig } from './config.js';
 import { INITIAL_DS_STATE, nextDsState, type DsEvent, type DsExit } from './lifecycle.js';
 import { createWatchdog } from './watchdog.js';
 
-// AMS dedicated server (ADR 007): the same referee as the local backend, for exactly one match, with the AMS
+// AMS dedicated server (ADR 007): the same referee as the local backend, for one game session (its rounds, ADR 012), with the AMS
 // lifecycle around it. Started by AMS as: start.sh -dsid=<id> -port=<port> -watchdog_url=<url>.
 
 setDefaultAutoSelectFamilyAttemptTimeout(2_000);
@@ -41,11 +41,12 @@ const pending: Promise<void>[] = [];
 function dispatch(event: DsEvent): void {
   const before = state.phase;
   state = nextDsState(state, event);
-  if (state.phase !== before) app.log.info({ from: before, to: state.phase, sessionId: state.sessionId }, 'dedicated server phase');
+  if (state.phase !== before) app.log.info({ from: before, to: state.phase, sessionId: state.sessionId, round: state.round }, 'dedicated server phase');
   if (state.exit) void shutdown(state.exit);
 }
 
 const afterMatch = createAfterMatch({ ags, progression, economy, warn: (err, msg) => app.log.warn({ err }, msg) });
+const rematchEffects = createRematchEffects({ ags, warn: (err, msg) => app.log.warn({ err }, msg) });
 
 const app = buildApp(
   { logger: true },
@@ -69,10 +70,14 @@ const app = buildApp(
       },
       verifyEquippedSkin: (userId, sku) => economy.assertOwnsSkin(userId, sku),
       onRejected: (userId, code) => void progression.recordRejection(userId, code).catch((err: unknown) => app.log.warn({ err }, 'integrity record failed')),
-      // ADR 012: this server still exits after one round (ds/lifecycle.ts), so it refuses new offers until rematch
-      // phase 4 gives its lifecycle a rematch window. Withdrawals are still answered.
-      allowRematch: false,
-      onRematchEvent: createRematchEffects({ ags, warn: (err, msg) => app.log.warn({ err }, msg) }),
+      // ADR 012: a rematch is the next round of this session on this same server. A draining or leaving server
+      // takes no new offers (withdrawals are still answered), and every change keeps the lifecycle informed.
+      allowRematch: () => !state.draining && !state.exit,
+      onRematchEvent: (effect) => {
+        rematchEffects(effect);
+        if (effect.outcome === 'started') dispatch({ type: 'round_started', round: effect.round, at: Date.now() });
+        else dispatch({ type: 'rematch_activity', at: Date.now() });
+      },
     }),
   },
 );

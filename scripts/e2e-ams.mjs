@@ -7,7 +7,7 @@
 // Needs `pnpm dev`, the rps-duel-ams template and rps-quick-ams pool. Exit 2 = BLOCKED (no server claimed in time).
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
-import { bothInSession, dumpState, leaveDuelIfAny, lobbyConnected, openScreen, playDuel, reportConsole, reporter, rowsExpr, signInDev, signOut } from './lib/e2e.mjs';
+import { bothInSession, dumpState, leaveDuelIfAny, lobbyConnected, openScreen, playDuel, rematchIs, reportConsole, reporter, roundIs, rowsExpr, signInDev, signOut } from './lib/e2e.mjs';
 
 const mode = process.argv.includes('--cloud') ? 'cloud' : process.argv.includes('--local') ? 'local' : null;
 const referee = `document.querySelector('[data-match-phase]')?.dataset.referee`;
@@ -63,6 +63,23 @@ run(async () => {
     const moves = (page) => page.network.filter((r) => r.method === 'POST' && r.url.includes('/matches/') && r.url.endsWith('/moves'));
     const toServer = [a.page, b.page].every((page) => moves(page).length > 0 && moves(page).every((r) => !r.url.includes('/api/matches') && r.status === 200));
     report('both moves went straight to the dedicated server', toServer, moves(a.page).map((r) => `${r.url.split('/matches/')[0]} ${r.status}`).join(', '));
+
+    // ADR 012 (phase 4): a rematch is round 2 of the same session on the same dedicated server.
+    const session = (await a.page.evaluate(rowsExpr))['Session ID'];
+    await Promise.all([a.page, b.page].map((page) => page.waitFor(rematchIs('idle'), { label: 'Play again open', timeoutMs: 20_000 })));
+    await a.page.click('button', 'Play again');
+    await b.page.waitFor(rematchIs('incoming'), { label: 'B sees the offer', timeoutMs: 15_000 });
+    await b.page.click('button', 'Accept rematch');
+    await Promise.all([a.page, b.page].map((page) => page.waitFor(roundIs(2), { label: 'round 2', timeoutMs: 20_000 })));
+    report('a rematch opens round 2 of the same session', (await a.page.evaluate(rowsExpr))['Session ID'] === session, session.slice(0, 8));
+    await playDuel(results, a.page, b.page, { moveA: 'scissors', moveB: 'paper' });
+    const sameServer = [a.page, b.page].every((page) => moves(page).length >= 2 && moves(page).every((r) => !r.url.includes('/api/matches') && r.status === 200));
+    const rematches = (page) => page.network.filter((r) => r.method === 'POST' && r.url.endsWith('/rematch'));
+    report(
+      'round 2 is refereed by the same dedicated server',
+      sameServer && [a.page, b.page].every((page) => rematches(page).every((r) => !r.url.includes('/api/') && r.status === 200)),
+      `${moves(a.page).length + moves(b.page).length} moves, ${rematches(a.page).length + rematches(b.page).length} rematch calls`,
+    );
 
     reportConsole(results, [['A', a.page], ['B', b.page]]);
     await leaveDuelIfAny(a.page);

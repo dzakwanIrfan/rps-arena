@@ -8,7 +8,7 @@ import type { Referee } from './referee';
 // that table is a unit test; MatchPanel renders the result and the store owns the facts.
 
 export type RematchKind =
-  | 'none' // no rematch here: no result yet, a Liar's Table, or an AMS duel (its server leaves after one round)
+  | 'none' // no rematch here: no result yet, a Liar's Table, or an AMS duel whose server is not (or no longer) up
   | 'idle' // Play again is open
   | 'waiting' // you asked; waiting for the opponent
   | 'incoming' // the opponent asked
@@ -59,7 +59,9 @@ export function rematchControl({ match, view, opponent, lobbyConnected, pending,
     canceledByThem,
     busy: pending !== null,
   });
-  if (match.phase !== 'resolved' || referee !== 'backend') return control('none');
+  // The local backend and a claimed AMS server referee rematches (ADR 012, phase 4); a Liar's Table, or an AMS duel
+  // still waiting for its server or whose server failed, does not.
+  if (match.phase !== 'resolved' || (referee !== 'backend' && referee !== 'server')) return control('none');
   // Without Lobby this screen hears nothing, so it cannot offer what it cannot follow.
   if (!lobbyConnected) return control('offline');
   // AGS knows first whether the opponent is still here.
