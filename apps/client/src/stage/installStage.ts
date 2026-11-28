@@ -6,7 +6,11 @@ import { seedFrom } from '../match/clashScript';
 import { getMatchStore, subscribeMatch } from '../match/matchStore';
 import { valueOf } from '../state/load';
 import { player } from '../state/player';
-import { setStageMotion, setStagePointer, stageCommands, startStage, stopStage } from './controller';
+import { getTableStage, subscribeTableStage } from '../table/tableSequencer';
+import { getTableStore, subscribeTable } from '../table/tableStore';
+import type { StageSurface } from './capability';
+import { setStageMotion, setStagePointer, stageCommands, startStage, stopStage, tableCommands } from './controller';
+import { createTableDirector } from './tableDirector';
 import { createStageDirector, type StageMatchView } from './director';
 import { currentMotion } from './env';
 import { activeSlotElement, setActiveSlot } from './slots';
@@ -21,9 +25,17 @@ let stop: (() => void) | null = null;
 
 // The match as the stage may see it: whether the opponent chose, never what (doc 02 section 9.3). Their move and
 // skin come in `result`, which exists only once the referee resolved the round, the same frame the DOM shows them.
+// The Arena's 3D surface: the Liar's Table while a session on the table template is on, else the classic duel.
+const surfaceNow = (): Exclude<StageSurface, 'gallery'> => {
+  const s = getMatchStore();
+  return s.match.phase === 'in_session' && s.referee.kind === 'table' ? 'table' : 'duel';
+};
+
 function matchView(): StageMatchView {
   const s = getMatchStore();
   const m = s.match;
+  // A Liar's Table is no classic round: the table director has the stage.
+  if (surfaceNow() === 'table') return { phase: 'table', key: null, myMove: null, opponentMoved: false, result: null };
   const key = m.phase === 'in_session' || m.phase === 'resolved' ? matchKey(m.sessionId, m.round) : null;
   let result: StageMatchView['result'] = null;
   if (m.phase === 'resolved' && key) {
@@ -63,20 +75,30 @@ export function stageSettingsChanged(what: 'calm' | 'enabled'): void {
     return;
   }
   stopStage();
-  void startStage('duel');
+  void startStage(surfaceNow());
 }
 
 export function installStage(): void {
   if (stop || typeof document === 'undefined') return;
-  setActiveSlot('duel');
+  let surface = surfaceNow();
+  setActiveSlot(surface);
   let signedIn = false;
   const onAuth = () => {
     const now = getAuthState().kind === 'signed-in';
     if (now === signedIn) return;
     signedIn = now;
-    if (now) void startStage('duel');
+    if (now) void startStage(surface);
     else stopStage();
   };
+  // Moving between the duel and the table docks the canvas into the other slot; the controller keeps the runtime when
+  // both may draw in 3D (the table stays flat until its rollout).
+  const unsubscribeSurface = subscribeMatch(() => {
+    const next = surfaceNow();
+    if (next === surface) return;
+    surface = next;
+    setActiveSlot(next);
+    if (signedIn) void startStage(next);
+  });
   const unsubscribe = subscribeAuth(onAuth);
   onAuth();
 
@@ -94,11 +116,31 @@ export function installStage(): void {
     doc: document,
   });
 
+  const motion = () => motionDurations(motionMode());
+  const tableDirector = createTableDirector({
+    stage: tableCommands,
+    active: { get: () => surfaceNow() === 'table', subscribe: subscribeMatch },
+    table: { get: getTableStore, subscribe: subscribeTable },
+    sequencer: { get: getTableStage, subscribe: subscribeTableStage },
+    ms: () => {
+      const d = motion();
+      return { beat: d.beat, banner: d.banner, stagger: d.stagger, shake: d.shake };
+    },
+    now: () => Date.now(),
+    timer: {
+      set: (run, ms) => {
+        const id = setTimeout(run, ms);
+        return () => clearTimeout(id);
+      },
+    },
+    doc: document,
+  });
+
   const unsubscribeIdle = subscribeMatch(() => {
     if (!restartWhenIdle || getMatchStore().match.phase === 'in_session') return;
     restartWhenIdle = false;
     stopStage();
-    void startStage('duel');
+    void startStage(surfaceNow());
   });
 
   // When the runtime comes up (or back after a context loss), give it the motion setting and the current round.
@@ -108,6 +150,7 @@ export function installStage(): void {
     if (running && !wasRunning) {
       applyStageMotion();
       director.replay();
+      tableDirector.replay();
     }
     wasRunning = running;
   });
@@ -131,7 +174,9 @@ export function installStage(): void {
     unsubscribe();
     unsubscribeStage();
     unsubscribeIdle();
+    unsubscribeSurface();
     director.stop();
+    tableDirector.stop();
     document.removeEventListener('pointermove', onPointer);
     stopStage();
   };

@@ -47,6 +47,9 @@ uniform float uTerracotta;
 uniform vec4 uRing;
 uniform vec3 uFlash;
 uniform float uKento;
+// Fase 5, the Liar's Table: the room one step darker (the call phase), and the tribunal palette 0..3.
+uniform float uRoomDim;
+uniform float uTribunal;
 
 float bayer2(vec2 a) {
   a = floor(a);
@@ -81,8 +84,18 @@ vec3 fill(ivec2 p) {
   float n = uSteps[int(ramp)];
   float pos = clamp(g.g, 0.0, 1.0) * (n - 1.0);
   float i = floor(pos);
-  float s = (pos - i) > bayer4(gl_FragCoord.xy) ? i + 1.0 : i;
-  return rampColor(ramp, min(s, n - 1.0));
+  float s = min((pos - i) > bayer4(gl_FragCoord.xy) ? i + 1.0 : i, n - 1.0);
+  if (abs(ramp - uRoom) < 0.5) {
+    s = max(s - uRoomDim, 0.0);
+    // The tribunal (doc 02 section 7): 1 a step darker; 2 the brightest steps turn dark red; 3 the room is only dark
+    // red and ink. Terracotta-shade is the palette's one dark red, and only the room changes: the cards keep theirs.
+    if (uTribunal > 0.5) {
+      s = max(s - 1.0, 0.0);
+      if (uTribunal > 2.5) return s >= 2.0 ? rampColor(uTerracotta, 0.0) : rampColor(uInk, 0.0);
+      if (uTribunal > 1.5 && s >= n - 3.0) return rampColor(uTerracotta, 0.0);
+    }
+  }
+  return rampColor(ramp, s);
 }
 
 // The sumi outline at p: the silhouette on every side, and one pixel between two objects (right and up only, so the

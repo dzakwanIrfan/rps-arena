@@ -200,3 +200,41 @@ export function buildIncense(kit: Kit, object: number, length: number = ROOM.kor
 }
 
 export const incenseStepLength = (step: number): number => incenseLength(step * 3_000, 30_000);
+
+// Fase 5: the koro as the Liar's Table's live phase clock. One stick of unit length, scaled to the length left, so
+// the ten steps cost no geometry of their own; the ember is ochre and lit (the halo rings it) only in the last ten
+// seconds (the urgent role), dim ochre before; the ash in the bowl grows with every step burnt. No smoke: a loop.
+export interface IncenseClock {
+  group: Group;
+  set(length: number, urgent: boolean): void;
+}
+
+export function buildIncenseClock(kit: Kit, object: number): IncenseClock {
+  const k = ROOM.koro;
+  const group = new Group();
+  group.name = 'prop:phase-clock';
+  const bowl = buildIncense(kit, object, 0);
+  const stick = mesh(kit, paint(lathe([[0, 0], [k.stickRadius, 0], [k.stickRadius, 1], [0, 1]], 6), PAPER, 0), { object: object + 1 }, 'prop:senko');
+  stick.position.y = 1.5;
+  const emberShape = () => lathe([[0, 0], [0.7, 0.3], [0.5, 0.9], [0, 1.1]], 6);
+  const ember = mesh(kit, paint(emberShape(), OCHRE, 0.45), { object: object + 2 }, 'prop:ember');
+  const urgentEmber = mesh(kit, paint(emberShape(), OCHRE, 1), { object: object + 2, flags: FLAG_EMISSIVE }, 'prop:ember-urgent');
+  const ash = mesh(kit, paint(lathe([[0, 0], [1.6, 0], [0, 1]], 8), rampIndex('ash'), 0.6), { object: object + 3 }, 'prop:ash');
+  ash.position.y = 1.5;
+  group.add(bowl, stick, ember, urgentEmber, ash);
+  return {
+    group,
+    set(length, urgent) {
+      const lit = length > 0;
+      stick.visible = lit;
+      stick.scale.y = Math.max(0.001, length);
+      for (const e of [ember, urgentEmber]) e.position.y = 1.5 + length;
+      ember.visible = lit && !urgent;
+      urgentEmber.visible = lit && urgent;
+      // The ash: from nothing to a small mound in the bowl as the stick burns down.
+      const burnt = 1 - length / k.stick;
+      ash.visible = burnt > 0.05;
+      ash.scale.set(0.4 + burnt * 0.8, 0.3 + burnt * 0.9, 0.4 + burnt * 0.8);
+    },
+  };
+}

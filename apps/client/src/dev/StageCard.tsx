@@ -6,7 +6,13 @@ import type { Move } from '@rps-arena/shared/types';
 import { createSequencer } from '../components/game/sequencer';
 import { motionDurations, motionMode, type MotionMode } from '../lib/motion';
 import { clashKind, clashScript, seedFrom, type ClashBeat, type ClashBeatKind, type ClashWinner } from '../match/clashScript';
-import { setStageArtCss, setStageMotion, showStageView, stageCommands, startStage } from '../stage/controller';
+import type { TableView } from '../ags/liarsTable';
+import { TableBoard } from '../panels/TableView';
+import { beatsBetween, type TableBeat, type TableSnapshot } from '../table/tableBeats';
+import type { TableStoreState } from '../table/tableStore';
+import { createTableDirector, type TableDirector } from '../stage/tableDirector';
+import { REVEAL_DEMO, TABLE_FIXTURES } from './tableFixtures';
+import { setStageArtCss, setStageMotion, showStageView, stageCommands, startStage, tableCommands } from '../stage/controller';
 import { createStageDirector, type StageDirector, type StageMatchView } from '../stage/director';
 import { currentMotion } from '../stage/env';
 import type { StageView } from '../stage/runtime/StageRuntime';
@@ -115,8 +121,75 @@ function stopDuelPreview(): void {
   director = null;
 }
 
+// The table preview (Fase 5): the real table director on the gallery's own store snapshots and a local Visual
+// Sequencer, no Extend app. Each fixture is one step of a hand; the reveal is the documented hand 3 (24/16 to 36/4).
+let tableStore: TableStoreState = TABLE_FIXTURES.Lock!;
+const tableListeners = new Set<() => void>();
+const tableSeq = createSequencer<TableSnapshot | null, TableBeat>(null);
+let tableActive = false;
+let tableDirector: TableDirector | null = null;
+const snapOf = (view: TableView): TableSnapshot => ({ view, chips: [view.seats[0]?.chips ?? 0, view.seats[1]?.chips ?? 0] });
+// The fixtures were made when the page loaded: give each a fresh phase clock, so the senko shows a real length.
+const fresh = (s: TableStoreState, leftMs = 24_000): TableStoreState => (s.view ? { ...s, view: { ...s.view, phaseDeadline: s.view.phaseDeadline === null ? null : Date.now() + leftMs } } : s);
+const setTableStore = (next: TableStoreState) => {
+  tableStore = next;
+  for (const l of tableListeners) l();
+};
+const TABLE_STEPS: { label: string; store: () => TableStoreState }[] = [
+  { label: 'Waiting to sit', store: () => fresh(TABLE_FIXTURES.Waiting!, 42_000) },
+  { label: 'Declare', store: () => fresh(TABLE_FIXTURES.Declare!) },
+  { label: 'Lock', store: () => fresh(TABLE_FIXTURES.Lock!) },
+  { label: 'Call', store: () => fresh(TABLE_FIXTURES.Call!, 8_000) },
+  { label: 'Table won, paid out', store: () => TABLE_FIXTURES.Finished! },
+];
+function showTableStep(step: (typeof TABLE_STEPS)[number]): void {
+  const next = step.store();
+  tableSeq.reset(next.view ? snapOf(next.view) : null);
+  setTableStore(next);
+}
+function playReveal(): void {
+  const before = { ...REVEAL_DEMO.before, phaseDeadline: Date.now() + 20_000 };
+  const after = { ...REVEAL_DEMO.after, phaseDeadline: Date.now() + 30_000 };
+  tableSeq.reset(snapOf(before));
+  setTableStore({ ...TABLE_FIXTURES.Lock!, view: before });
+  setTableStore({ ...TABLE_FIXTURES.Lock!, view: after });
+  tableSeq.push(beatsBetween(before, after, demoMs()), snapOf(after));
+}
+function startTablePreview(): void {
+  setStageMotion(currentMotion() === 'full', motionDurations(motionMode()).beat);
+  tableActive = true;
+  if (tableDirector) {
+    tableDirector.replay();
+    return;
+  }
+  tableDirector = createTableDirector({
+    stage: tableCommands,
+    active: { get: () => tableActive, subscribe: (l) => (tableListeners.add(l), () => tableListeners.delete(l)) },
+    table: { get: () => tableStore, subscribe: (l) => (tableListeners.add(l), () => tableListeners.delete(l)) },
+    sequencer: { get: tableSeq.getState, subscribe: tableSeq.subscribe },
+    ms: () => {
+      const d = demoMs();
+      return { beat: d.beat, banner: d.banner, stagger: d.stagger, shake: d.shake };
+    },
+    now: () => Date.now(),
+    timer: {
+      set: (run, ms) => {
+        const id = setTimeout(run, ms);
+        return () => clearTimeout(id);
+      },
+    },
+    doc: document,
+  });
+}
+function stopTablePreview(): void {
+  tableActive = false;
+  tableDirector?.stop();
+  tableDirector = null;
+}
+
 const VIEWS: { view: StageView; label: string }[] = [
   { view: 'duel', label: 'Show the duel preview' },
+  { view: 'table', label: 'Show the table preview' },
   { view: 'room', label: 'Show the room' },
   { view: 'pieces', label: 'Show the pieces' },
   { view: 'props', label: 'Show the props' },
@@ -131,18 +204,23 @@ export function StageCard() {
   const [audit, setAudit] = useState('not run yet');
   const [mode, setMode] = useState<MotionMode>(demoMode);
   const clash = useSyncExternalStore(demo.subscribe, demo.getState);
+  const tableState = useSyncExternalStore(tableSeq.subscribe, tableSeq.getState);
+  const tableNow = useSyncExternalStore(
+    (l) => (tableListeners.add(l), () => tableListeners.delete(l)),
+    () => tableStore,
+  );
   const running = stage.mode === '3d' && stage.state === 'running';
 
   const show = (next: StageView) => {
     setView(next);
-    setActiveSlot(`gallery-${slot}`);
+    setActiveSlot(next === 'table' ? 'gallery-table' : `gallery-${slot}`);
     void startStage('gallery').then(() => {
       setStageArtCss(artCss);
+      if (next !== 'table') stopTablePreview();
+      if (next !== 'duel') stopDuelPreview();
       if (next === 'duel') startDuelPreview();
-      else {
-        stopDuelPreview();
-        showStageView(next);
-      }
+      else if (next === 'table') startTablePreview();
+      else showStageView(next);
     });
   };
   const moveSlot = () => {
@@ -166,7 +244,7 @@ export function StageCard() {
   return (
     <PixelCard titleId="g-stage" title="Stage 3D (pending approval)">
       <div className="stage-card" data-stage-card data-stage={stage.mode} data-stage-reason={stage.reason} data-stage-state={stage.state} data-stage-view={view ?? ''}>
-        <p>Every 3D asset, still, for approval: the room, each piece and skin with its clash frames, and the props. The duel preview plays a round and the nine clashes. The calibration chart checks the palette.</p>
+        <p>Every 3D asset, still, for approval: the room, each piece and skin with its clash frames, and the props. The duel preview plays a round and the nine clashes; the table preview plays each step of a Liar's Table hand and its reveal. The calibration chart checks the palette.</p>
         <div className="stage-card__slots">
           <StageSlot name="gallery-a" className="stage-card__slot" />
           <StageSlot name="gallery-b" className="stage-card__slot" />
@@ -195,6 +273,17 @@ export function StageCard() {
             Skip
           </PixelButton>
         </div>
+        <div className="px-actions" data-table-demos data-table-beat={tableState.beat?.kind ?? ''}>
+          {TABLE_STEPS.map((t) => (
+            <PixelButton key={t.label} disabled={view !== 'table' || !running} onClick={() => showTableStep(t)}>
+              {t.label}
+            </PixelButton>
+          ))}
+          <PixelButton disabled={view !== 'table' || !running} onClick={playReveal}>
+            Play the reveal
+          </PixelButton>
+        </div>
+        {view === 'table' ? <TableBoard table={tableNow} stage={tableState} onSkip={() => tableSeq.skip()} opponentName="RPS Tester 2" stageSlot="gallery-table" /> : null}
         <div className="px-actions">
           <PixelButton pressed={mode === 'normal'} onClick={() => pickMode('normal')}>
             Clash at normal speed
@@ -230,6 +319,7 @@ export function StageCard() {
           <ScoreRow label="Stage slot" value={stage.slot ?? 'none'} />
           <ScoreRow label="Stage shot" value={stage.shot || 'none'} />
           <ScoreRow label="Clash beat" value={clash.displayed ?? 'none'} />
+          <ScoreRow label="Table beat" value={tableState.beat?.kind ?? 'none'} />
           <ScoreRow label="Art size" value={stage.artSize || 'not drawn yet'} />
           <ScoreRow label="Frames" value={String(stage.frames)} />
           <ScoreRow label="Draw calls" value={String(stage.drawCalls)} />

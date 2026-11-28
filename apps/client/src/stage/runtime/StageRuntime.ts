@@ -9,10 +9,12 @@ import { buildCalibration } from './scene/calibration';
 import { createPieceCache } from './scene/pieces';
 import { buildDuel, type DuelScene } from './scene/duel';
 import { buildShowcase, type ShowcaseName, type StageScene } from './scene/showcase';
+import { buildTable, type TableScene } from './scene/table';
+import type { TableStage3D } from '../choreo/table3d';
 import type { ClashStage, DuelStage, StageImpulse } from '../director';
 import type { ShotName } from '../camera/shots';
 
-export type StageView = 'calibration' | 'duel' | ShowcaseName;
+export type StageView = 'calibration' | 'duel' | 'table' | ShowcaseName;
 
 // What the camera is doing, for data-stage-shot / -transition / -busy (docs/threejs-immersion/02 section 9.1).
 export interface CameraReport {
@@ -51,14 +53,19 @@ export interface PaletteAudit {
 export interface StageRuntime {
   dock(slot: HTMLElement | null): void;
   show(scene: StageView | null): void;
+  // Clears the stage only if `scene` is the one on it: the duel and the table directors each hide only their own.
+  hide(scene: StageView): void;
   // Art pixel size in CSS px (doc 03 section 1): 2, or 3 for the Fase 2 comparison.
   setArtCss(px: number): void;
   // The classic duel (Fase 3): what the director wants shown, and how the camera frames it.
   setDuel(state: DuelStage): void;
+  // Routed by name: table_* shots move the table's camera, every other shot the duel's.
   setShot(name: ShotName, ms: number, lean?: number): void;
   // The clash (Fase 4): the result and the beat on screen, or null; one impulse (FOV punch, shake) at the impact.
   setClash(state: ClashStage | null): void;
-  impulse(i: StageImpulse): void;
+  impulse(i: StageImpulse, surface?: 'duel' | 'table'): void;
+  // The Liar's Table (Fase 5): what the table director wants shown, or null.
+  setTable(state: TableStage3D | null): void;
   // Stage motion (doc 02 section 4.2): ambient only when Full; beatMs is --dur-beat (0 with reduced motion).
   setMotion(ambient: boolean, beatMs: number): void;
   // The mouse over the Arena, -1..1, or null (doc 02 section 5.3).
@@ -116,6 +123,9 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
   let looping = false;
   let disposed = false;
   let duel: DuelScene | null = null;
+  let table: TableScene | null = null;
+  // The scene with a camera rig and motion of its own (the duel or the table), when it is the one on screen.
+  const rigScene = (): DuelScene | TableScene | null => (current !== null && (current === duel || current === table) ? (current as DuelScene | TableScene) : null);
   let ambient = false;
   let beatMs = 240;
   let pointerAt: readonly [number, number] | null = null;
@@ -141,6 +151,10 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     ring.set(0, 0, 0, 1);
     flash.set(0, 0, 0);
     u.uKento!.value = 0;
+    // Fase 5: the room's palette state (the call phase one step darker, the tribunal 0..3).
+    const room = current === table && table ? table.palette() : { dim: 0, tribunal: 0 };
+    u.uRoomDim!.value = room.dim;
+    u.uTribunal!.value = room.tribunal;
     const fx = current === duel ? duel?.effects() : null;
     if (!fx || !grid || !duel) return;
     const [w, h] = grid.art;
@@ -180,15 +194,16 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
 
   // One frame of the duel's motion: objects (koma) and the camera (smooth). True while anything still moves.
   function animate(dtMs: number): boolean {
-    if (!duel || current !== duel) return false;
-    const moving = duel.step(dtMs);
-    const pose = duel.rig.update(dtMs, { ambient, pointer: pointerAt, blocking: false });
-    duel.camera.position.set(...pose.position);
-    duel.camera.fov = pose.fov;
-    duel.camera.lookAt(...pose.target);
-    duel.camera.updateProjectionMatrix();
-    const busy = moving || duel.rig.busy();
-    reportCamera({ shot: duel.rig.shot(), transition: report.transition, busy });
+    const s = rigScene();
+    if (!s) return false;
+    const moving = s.step(dtMs);
+    const pose = s.rig.update(dtMs, { ambient, pointer: pointerAt, blocking: false });
+    s.camera.position.set(...pose.position);
+    s.camera.fov = pose.fov;
+    s.camera.lookAt(...pose.target);
+    s.camera.updateProjectionMatrix();
+    const busy = moving || s.rig.busy();
+    reportCamera({ shot: s.rig.shot(), transition: report.transition, busy });
     return busy;
   }
 
@@ -197,7 +212,7 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     const dtMs = Math.min(100, timer.getDelta() * 1000);
     sinceDraw += dtMs;
     const busy = canRender() ? animate(dtMs) : false;
-    const drift = ambient && current === duel && duel !== null;
+    const drift = ambient && rigScene() !== null;
     if (canRender() && (dirty || busy || (drift && sinceDraw >= AMBIENT_FRAME_MS))) {
       dirty = false;
       sinceDraw = 0;
@@ -328,6 +343,9 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       if (name === 'duel') {
         duel ??= buildDuel({ scope, lights, pieces }, 1);
         current = duel;
+      } else if (name === 'table') {
+        table ??= buildTable({ scope, lights, pieces }, 2);
+        current = table;
       } else if (name === 'calibration') {
         calibration ??= buildCalibration(scope);
         current = calibration;
@@ -343,7 +361,16 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       }
       lights.setBlobs(current?.blobs ?? []);
       fitCamera();
-      if (current !== duel) reportCamera({ shot: '', transition: 'none', busy: false });
+      const s = rigScene();
+      reportCamera(s ? { shot: s.rig.shot(), transition: 'cut', busy: s.rig.busy() } : { shot: '', transition: 'none', busy: false });
+      requestRender();
+    },
+    hide(name) {
+      if (current?.name !== name) return;
+      this.show(null);
+    },
+    setTable(state) {
+      table?.set(state, beatMs);
       requestRender();
     },
     setDuel(state) {
@@ -351,19 +378,21 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       requestRender();
     },
     setShot(name, ms, lean = 0) {
-      if (!duel) return;
-      duel.rig.setShot(name, ms, lean);
-      reportCamera({ shot: name, transition: ms > 0 ? 'spring' : 'cut', busy: duel.rig.busy() });
+      const s = name.startsWith('table_') ? table : duel;
+      if (!s) return;
+      s.rig.setShot(name, ms, lean);
+      if (current === s) reportCamera({ shot: name, transition: ms > 0 ? 'spring' : 'cut', busy: s.rig.busy() });
       requestRender();
     },
     setClash(state) {
       duel?.setClash(state);
       requestRender();
     },
-    impulse(i) {
-      if (!duel) return;
-      duel.rig.punch(i.punchDegrees, i.holdMs, i.backMs);
-      if (i.trauma > 0) duel.rig.shake(i.trauma, i.shakeMs);
+    impulse(i, surface = 'duel') {
+      const s = surface === 'table' ? table : duel;
+      if (!s) return;
+      if (i.punchDegrees !== 0) s.rig.punch(i.punchDegrees, i.holdMs, i.backMs);
+      if (i.trauma > 0) s.rig.shake(i.trauma, i.shakeMs);
       requestRender();
     },
     setMotion(nextAmbient, nextBeat) {

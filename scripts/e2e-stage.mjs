@@ -16,6 +16,9 @@
 //   Fase 4: the nine clashes play on the 3D table with the 2D budget and shot order, end on the storyboard stills
 //      inside the palette, Skip and instant are cuts, 20 replays allocate nothing, a new round clears the clash, a
 //      coin lands only for a paid win, and with Calm or reduced motion the stage stops drawing once a clash rests.
+//   Fase 5: the Liar's Table preview never shows their lock (or their claim before both declared), the documented
+//      reveal steps the DOM chips 24/16 to 36/4 under the overhead, stake, and tribunal shots, the tribunal stays in the
+//      palette, Skip cuts, five replays allocate nothing, a paid win lands a coin, and a reveal ends at rest.
 // Usage: node scripts/e2e-stage.mjs   (needs `pnpm dev`)
 import { run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
@@ -285,6 +288,95 @@ run(async () => {
       const back = (await page.evaluate(debug('sceneSummary()'))).objects;
       report('clash 3D: a new round clears the clash and shows no piece of the opponent', back.every((n) => !n.startsWith('piece:them') && !n.includes('cut-')) && back.includes('card:them'), back.filter((n) => /piece|card/.test(n)).join(' '));
 
+      // Fase 5: the Liar's Table (docs/threejs-immersion/02 section 6.2, 03 section 8) through the same table director
+      // as the Arena, on the gallery's store snapshots and its own Visual Sequencer.
+      const tableSlot = (field) => `document.querySelector('[data-stage-slot="gallery-table"]')?.dataset.${field}`;
+      const tableBeat = `document.querySelector('[data-table-demos]')?.dataset.tableBeat`;
+      const tableChips = `[...document.querySelectorAll('[data-stage-card] .table-view [data-seat]')].map((e) => e.dataset.chips).reverse().join('/')`;
+      // Scoped to the stage card: the gallery's 2D Liar's Table cards have buttons with the same words.
+      const tableStep = (text) => page.evaluate(`[...document.querySelectorAll('[data-table-demos] button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`);
+      const tableButton = (text) => page.evaluate(`[...document.querySelectorAll('[data-stage-card] .table-view button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`);
+      await clickText('Show the table preview');
+      await page.waitFor(`${tableSlot('stageState')} === 'running' && ${tableSlot('stageShot')} === 'table_establish'`, { label: 'table preview', timeoutMs: 10_000 });
+      await page.evaluate(`document.querySelector('[data-stage-slot="gallery-table"]').scrollIntoView({ block: 'center' })`);
+      // SECURITY (doc 02 section 9.3): their claim only once both declared, their lock never before the reveal.
+      const leaks = [];
+      for (const [step, claimOpen] of [
+        ['Declare', false],
+        ['Lock', true],
+        ['Call', true],
+      ]) {
+        await tableStep(step);
+        await delay(400);
+        const objects = (await page.evaluate(debug('sceneSummary()'))).objects;
+        const theirLock = objects.filter((n) => /^card:them-lock-(rock|paper|scissors)$/.test(n));
+        const theirClaim = objects.filter((n) => /^card:them-claim-(rock|paper|scissors)$/.test(n));
+        leaks.push({ step, ok: theirLock.length === 0 && (claimOpen ? theirClaim.length === 1 : theirClaim.length === 0), seen: objects.filter((n) => n.startsWith('card:them')).join(' ') });
+      }
+      report('table 3D: their claim shows only once both declared, their lock never before the reveal', leaks.every((l) => l.ok), leaks.map((l) => `${l.step}: ${l.seen || 'no cards'}`).join('; '));
+      await tableStep('Call');
+      await page.waitFor(`${tableSlot('stageShot')} === 'table_call' && ${tableSlot('stageBusy')} === 'false'`, { label: 'call shot', timeoutMs: 5_000 });
+      report('table 3D: the call phase pushes in toward their claim', true);
+      // The documented reveal: chips 24/16, 28/12, 32/8, 36/4 in the DOM; the camera overhead, then to each accused claim.
+      await tableStep('Play the reveal');
+      const revealStarted = Date.now();
+      const revealShots = [];
+      const chipSteps = [];
+      let tribunalAudit = null;
+      while (Date.now() - revealStarted < 8_000) {
+        const beat = await page.evaluate(tableBeat);
+        const shot = await page.evaluate(tableSlot('stageShot'));
+        const chips = await page.evaluate(tableChips);
+        if (shot && revealShots.at(-1) !== shot) revealShots.push(shot);
+        if (chipSteps.at(-1) !== chips) chipSteps.push(chips);
+        if (beat === 'call_verdict' && !tribunalAudit) {
+          await delay(250);
+          tribunalAudit = await page.evaluate(debug('audit()'));
+        }
+        if (!beat && revealShots.includes('table_settle')) break;
+        await delay(15);
+      }
+      const wantShots = ['table_reveal', 'table_stake', 'table_tribunal_them', 'table_tribunal_you', 'table_settle'];
+      report('table 3D: the reveal goes overhead, to the stake, to each accused claim, and back', wantShots.every((s, i) => revealShots.indexOf(s) >= 0 && (i === 0 || revealShots.indexOf(s) > revealShots.indexOf(wantShots[i - 1]))), revealShots.join(' > '));
+      report('table 3D: the DOM chips step 24/16, 28/12, 32/8, 36/4', ['24/16', '28/12', '32/8', '36/4'].every((c, i, a) => chipSteps.indexOf(c) >= 0 && (i === 0 || chipSteps.indexOf(c) > chipSteps.indexOf(a[i - 1]))), chipSteps.join(' > '));
+      report('table 3D: the tribunal palette stays inside the palette', tribunalAudit !== null && tribunalAudit.outside.length === 0, `${tribunalAudit?.colors.length} colours, ${tribunalAudit?.outside.join(' ') || 'none'} outside`);
+      await page.waitFor(`${tableSlot('stageBusy')} === 'false'`, { label: 'reveal at rest', timeoutMs: 5_000 }).catch(() => undefined);
+      const tableAudits = [];
+      for (const theme of ['light', 'dark']) tableAudits.push(await auditIn(theme));
+      await page.evaluate(`document.documentElement.dataset.theme = 'light'`);
+      report('table 3D: the table is in the palette in Parchment and Slate', tableAudits.every((a) => a && a.outside.length === 0), tableAudits.map((a) => `${a?.colors.length} colours, ${a?.outside.join(' ') || 'none'} outside`).join(' / '));
+      // Skip: straight to the table as it is now, by a cut.
+      await tableStep('Play the reveal');
+      await page.waitFor(`${tableBeat} === 'stamps'`, { label: 'reveal stamps', timeoutMs: 5_000 });
+      await tableButton('Skip');
+      await page.waitFor(`${tableBeat} === ''`, { label: 'reveal skipped', timeoutMs: 2_000 });
+      await delay(100);
+      const tableSkip = { shot: await page.evaluate(tableSlot('stageShot')), transition: await page.evaluate(tableSlot('stageTransition')), chips: await page.evaluate(tableChips) };
+      report('table 3D: Skip cuts to the table as it is now', tableSkip.shot === 'table_pov' && tableSkip.transition === 'cut' && tableSkip.chips === '36/4', JSON.stringify(tableSkip));
+      // Leak: five more reveals allocate nothing new (one chip InstancedMesh, the card faces built once per move).
+      await clickText('Clash instantly');
+      const tableBase = await page.evaluate(debug('info()'));
+      for (let i = 0; i < 5; i++) {
+        await tableStep('Play the reveal');
+        await page.waitFor(`${tableBeat} === ''`, { label: 'instant reveal', timeoutMs: 3_000 });
+        await delay(30);
+      }
+      await clickText('Clash at normal speed');
+      await delay(300);
+      const tableAfter = await page.evaluate(debug('info()'));
+      report(
+        'table 3D: 5 reveal replays allocate nothing new',
+        tableAfter.geometries <= tableBase.geometries && tableAfter.textures === tableBase.textures && tableAfter.programs === tableBase.programs,
+        `geometries ${tableBase.geometries}->${tableAfter.geometries}, textures ${tableBase.textures}->${tableAfter.textures}, programs ${tableBase.programs}->${tableAfter.programs}`,
+      );
+      await tableStep('Table won, paid out');
+      const paid = await page
+        .waitFor(`${debug('sceneSummary()')}?.objects.includes('coin') && ${tableSlot('stageShot')} === 'table_finished'`, { label: 'table paid', timeoutMs: 3_000 })
+        .then(() => true, () => false);
+      report('table 3D: a won table that was paid out lands a coin, on the wide finished shot', paid);
+      await clickText('Show the duel preview');
+      await page.waitFor(`${slotA('stageShot')} !== undefined && document.querySelector('[data-stage-slot="gallery-table"]') === null`, { label: 'back to the duel', timeoutMs: 5_000 });
+
       const built = await page.evaluate(debug('info()'));
       for (let i = 0; i < 10; i++) await show(['room', 'pieces', 'props'][i % 3]);
       const rebuilt = await page.evaluate(debug('info()'));
@@ -350,6 +442,31 @@ run(async () => {
       await delay(1_500);
       const c1 = (await page.evaluate(debug('info()'))).frames;
       report(`${label}: after a clash the stage comes to rest and stops drawing`, rested && c1 === c0, `${c1 - c0} frames in 1.5 s`);
+      // Fase 5: a reveal on the 3D table ends at rest too; with reduced motion every camera move of it is a cut.
+      await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Show the table preview').click()`);
+      await page.waitFor(`document.querySelector('[data-stage-slot="gallery-table"]')?.dataset.stageState === 'running'`, { label: 'table preview', timeoutMs: 10_000 });
+      await page.evaluate(`document.querySelector('[data-stage-slot="gallery-table"]').scrollIntoView({ block: 'center' })`);
+      await delay(300);
+      await page.evaluate(`[...document.querySelectorAll('[data-table-demos] button')].find((b) => b.textContent.trim() === 'Play the reveal').click()`);
+      const transitions = new Set();
+      const revealAt = Date.now();
+      while (Date.now() - revealAt < 8_000) {
+        const t = await page.evaluate(`document.querySelector('[data-stage-slot="gallery-table"]')?.dataset.stageTransition`);
+        if (t) transitions.add(t);
+        if ((await page.evaluate(`document.querySelector('[data-table-demos]')?.dataset.tableBeat`)) === '' && Date.now() - revealAt > 300) break;
+        await delay(15);
+      }
+      const tableRested = await page
+        .waitFor(`document.querySelector('[data-stage-slot="gallery-table"]')?.dataset.stageBusy === 'false'`, { label: 'table at rest', timeoutMs: 8_000 })
+        .then(() => true, () => false);
+      await delay(400);
+      const t0 = (await page.evaluate(debug('info()'))).frames;
+      await delay(1_500);
+      const t1 = (await page.evaluate(debug('info()'))).frames;
+      if (label === 'reduced motion') report('reduced motion: every camera move of a reveal is a cut', [...transitions].every((t) => t === 'cut'), [...transitions].join(' '));
+      // At rest the only frames left are the phase clock's: one redraw when the senko burns down a step (every 3 s of a
+      // 30 s phase), so 1.5 s may hold at most one; anything more is a loop that never stopped.
+      report(`${label}: after a reveal the table comes to rest (only the phase clock's step redraws)`, tableRested && t1 - t0 <= 1, `${t1 - t0} frames in 1.5 s`);
       reportConsole(results, [[label, page]]);
     } finally {
       await c.close();

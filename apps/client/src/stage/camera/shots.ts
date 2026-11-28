@@ -22,7 +22,17 @@ export type ShotName =
   | 'clash_faceoff'
   | 'clash_charge'
   | 'clash_impact'
-  | 'clash_settle';
+  | 'clash_settle'
+  | 'table_establish'
+  | 'table_pov'
+  | 'table_claims'
+  | 'table_call'
+  | 'table_reveal'
+  | 'table_stake'
+  | 'table_tribunal_them'
+  | 'table_tribunal_you'
+  | 'table_settle'
+  | 'table_finished';
 
 // The table top is at 33 cm; pieces stand 12 cm on it.
 const SIDE: Vec3 = [0, 0.36, 1];
@@ -44,6 +54,21 @@ export const SHOTS: Readonly<Record<ShotName, Shot>> = {
   clash_charge: { target: [0, 37, 0], dir: [0, 0.3, 1], keepWidth: true, width: 82, height: 21, fov: 26 },
   clash_impact: { target: [0, 37, 0], dir: [0, 0.3, 1], keepWidth: true, width: 82, height: 21, fov: 26 },
   clash_settle: { target: [0, 37, 0], dir: [0, 0.3, 1], keepWidth: true, width: 86, height: 22, fov: 26 },
+  // Fase 5, Liar's Table (doc 02 section 6.2): seen from behind your seat (+z), the opponent across the table (-z).
+  // The POV frames both seats' cards and chip trays; claims_open pushes in 6%, the call phase 10% toward their claim.
+  table_establish: { target: [0, 36, 4], dir: [0, 0.6, 1], width: 200, height: 90, fov: 26 },
+  table_pov: { target: [0, 33, 4], dir: [0, 0.85, 1], keepWidth: true, width: 118, height: 60, fov: 26 },
+  table_claims: { target: [0, 33, 3], dir: [0, 0.85, 1], keepWidth: true, width: 111, height: 56, fov: 26 },
+  table_call: { target: [3, 33, 0], dir: [0, 0.85, 1], keepWidth: true, width: 106, height: 54, fov: 26 },
+  // The reveal and the stake: about 60 degrees overhead, all four cards and both trays, still so the chips can be counted.
+  table_reveal: { target: [0, 33, 2], dir: [0, 1.73, 1], keepWidth: true, width: 100, height: 64, fov: 26 },
+  table_stake: { target: [0, 33, 2], dir: [0, 1.73, 1], keepWidth: true, width: 100, height: 64, fov: 26 },
+  // The tribunal whips to the accused claim card; the target sits just behind it, so the card lands in the lower half
+  // of the frame, clear of the banner at the top of the slot.
+  table_tribunal_them: { target: [9, 33, -26], dir: [0, 1.2, 1], width: 80, height: 40, fov: 26 },
+  table_tribunal_you: { target: [-9, 33, 10], dir: [0, 1.2, 1], width: 80, height: 40, fov: 26 },
+  table_settle: { target: [0, 33, 4], dir: [0, 0.85, 1], keepWidth: true, width: 118, height: 60, fov: 26 },
+  table_finished: { target: [0, 34, 4], dir: [0, 0.7, 1], keepWidth: true, width: 150, height: 70, fov: 26 },
 };
 
 export interface DuelShotView {

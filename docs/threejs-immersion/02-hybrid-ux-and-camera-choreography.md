@@ -110,6 +110,18 @@ Angka ≥ 600 adalah usulan awal. Fase 3 (duel) dan Fase 5 (meja) mengukurnya de
 | 768×900 | 204 px | 240 px (160 + 80) | 558 / 606 px | tombol move tetap terlihat |
 | 1280×800 | 172 px | 272 px (224 + 48) | 534 / 646 px | tombol move tetap terlihat |
 
+**Terukur di Fase 5 (2026-11-29, galeri `#__ui`, fixture Lock dan Call, kedua tema sama):** tinggi `.table-felt` (dua plate + slot) di mode 3D vs pod penuh flat.
+
+| Viewport | Felt flat | Felt 3D (slot) | Kesimpulan |
+| --- | --- | --- | --- |
+| 320 | 480 px | 412 px (144) | plate bertumpuk: kepala satu baris, kartu DOM 40 px di baris berikutnya |
+| 375 | 448 px | 380 px (144) | sama |
+| 768 | 416 px | 316 px (176) | mulai 600 px kepala dan kartu satu baris |
+| 960 | 416 px | 364 px (224) | |
+| 1280 | 416 px | 364 px (224) | |
+
+Zona meja 3D lebih rendah dari flat di semua lebar, jadi aturan "≤ flat" berlaku penuh untuk meja. Tabel usulan di atas (slot meja 9 / 11 / 14rem) tetap.
+
 - Plate ringkas: kartu `pick` DOM disembunyikan secara visual di mode 3D (tetap ada di DOM untuk E2E dan pembaca layar), karena kartu telungkup ada di meja 3D.
 - **Penyesuaian aturan:** "zona 3D ≤ flat" tetap berlaku di bawah 600 px, tempat anggaran 320×568 berlaku. Di 600 px ke atas syaratnya menjadi "tombol move terlihat tanpa scroll", karena memenuhi "≤ flat" di 1280 berarti slot ≤ 124 px (sekitar 62 baris art pixel), terlalu kecil untuk meja.
 

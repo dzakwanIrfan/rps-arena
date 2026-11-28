@@ -44,3 +44,7 @@ subscribeTable(() => {
 export const skipBeats = (): void => sequencer.skip();
 
 export const useTableStage = (): TableStage => useSequencer(sequencer);
+
+// ADR 015 (docs/threejs-immersion/05 Fase 5): the 3D stage follows the same queue as the board, without React.
+export const getTableStage = (): TableStage => sequencer.getState();
+export const subscribeTableStage = (listener: () => void): (() => void) => sequencer.subscribe(listener);

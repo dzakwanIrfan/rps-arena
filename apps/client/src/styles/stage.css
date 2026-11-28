@@ -128,3 +128,87 @@
     border: 3px solid CanvasText;
   }
 }
+
+/* Fase 5: the Liar's Table in 3D (docs/threejs-immersion/02 sections 1 and 3). The slot fills the beat stage between
+   the seats; the banner (its own surface, so its contrast never depends on the scene) sits at the top of it, in the
+   same grid cell, so the card the camera looks at stays clear. The live region stays the .table-center; the slot is aria-hidden and adds no text. */
+.table-center__stage {
+  grid-area: 1 / 1;
+  align-self: stretch;
+  height: 9rem;
+  box-shadow: var(--frame-ring);
+}
+
+.table-center:has(.table-center__stage) > .table-banner {
+  grid-area: 1 / 1;
+  align-self: start;
+  z-index: 1;
+  margin-top: var(--space-2);
+}
+
+@media (min-width: 600px) {
+  .table-center__stage {
+    height: 11rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .table-center__stage {
+    height: 14rem;
+  }
+}
+
+/* The one shake of a hand is the 3D jolt (doc 02 section 1, rule 9): the felt itself stays still. */
+.arena[data-stage='3d'] .table-felt--shake {
+  animation: none;
+}
+
+/* Plates, not pods: the cards lie on the 3D table, so each seat's DOM cards shrink to one short row (the readable
+   record at 320 px and for screen readers; doc 02 section 2). Name, pip, and chips stay as they are. */
+.arena[data-stage='3d'] .table-view .pod {
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+/* From 600 px the name and the cards share one row; below it they stack, so a long name never wraps letter by letter. */
+@media (min-width: 600px) {
+  .arena[data-stage='3d'] .table-view .pod {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.arena[data-stage='3d'] .table-view .pod__cards {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+.arena[data-stage='3d'] .table-view .move-card {
+  grid-auto-flow: column;
+  align-items: center;
+  width: auto;
+  gap: var(--space-1);
+}
+
+.arena[data-stage='3d'] .table-view .move-card__face {
+  width: 40px;
+  height: 40px;
+}
+
+.arena[data-stage='3d'] .table-view .move-card__caption {
+  justify-items: start;
+}
+
+/* The stamp stays on the card it judges, over the small face. */
+.arena[data-stage='3d'] .table-view .move-card__stamp {
+  top: 50%;
+  left: 20px;
+  translate: -50% -50%;
+}
+
+@media (forced-colors: active) {
+  .table-center__stage {
+    box-shadow: none;
+    border: 3px solid CanvasText;
+  }
+}

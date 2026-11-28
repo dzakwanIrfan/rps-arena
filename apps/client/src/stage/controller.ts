@@ -3,6 +3,7 @@ import { currentMotion, stageEnv } from './env';
 import { probeWebGL, releaseProbe } from './probe';
 import type { ShotName } from './camera/shots';
 import type { ClashStage, DuelStage, StageCommands, StageImpulse } from './director';
+import type { TableStageCommands } from './tableDirector';
 import type { PaletteAudit, RuntimeEvent, RuntimeInfo, StageRuntime, StageView } from './runtime/StageRuntime';
 import { activeSlotElement, activeSlotName, subscribeSlots } from './slots';
 import { getStage, resetStage, setStage } from './stageStore';
@@ -72,9 +73,19 @@ subscribeSlots(() => {
   if (runtime) setStage({ slot: activeSlotElement() ? activeSlotName() : null });
 });
 
-// Idempotent for the same surface, so a StrictMode double call or a second click starts nothing twice.
+// Idempotent for the same surface, so a StrictMode double call or a second click starts nothing twice. Moving between
+// the duel and the table keeps a running runtime (and its WebGL context) when the new surface may draw in 3D too.
 export function startStage(next: StageSurface): Promise<void> {
   if (surface === next && (runtime || starting)) return starting ?? Promise.resolve();
+  if (runtime && surface !== null && surface !== 'gallery' && next !== 'gallery') {
+    const d = decideStageMode({ ...stageEnv(next, lostCount), probe: { ok: true, renderer: getStage().renderer } });
+    if (d.mode === '3d') {
+      surface = next;
+      reason3d = d.reason;
+      setStage({ mode: '3d', reason: d.reason, state: 'running', slot: activeSlotElement() ? activeSlotName() : null });
+      return Promise.resolve();
+    }
+  }
   stopStage();
   surface = next;
   const env = stageEnv(next, lostCount);
@@ -144,11 +155,19 @@ export const stageRunning = (): boolean => runtime !== null;
 
 // What the stage director (director.ts) drives; every call is a no-op while the stage is flat.
 export const stageCommands: StageCommands = {
-  show: (view) => runtime?.show(view),
+  show: (view) => (view ? runtime?.show(view) : runtime?.hide('duel')),
   setShot: (name: ShotName, ms: number, lean?: number) => runtime?.setShot(name, ms, lean),
   setDuel: (state: DuelStage) => runtime?.setDuel(state),
   setClash: (state: ClashStage | null) => runtime?.setClash(state),
   impulse: (i: StageImpulse) => runtime?.impulse(i),
+};
+
+// What the table director (tableDirector.ts) drives (Fase 5); a no-op while the stage is flat.
+export const tableCommands: TableStageCommands = {
+  show: (view) => (view ? runtime?.show(view) : runtime?.hide('table')),
+  setShot: (name: ShotName, ms: number, lean?: number) => runtime?.setShot(name, ms, lean),
+  setTable: (state) => runtime?.setTable(state),
+  impulse: (i: StageImpulse) => runtime?.impulse(i, 'table'),
 };
 
 // Stage motion (docs/threejs-immersion/02 section 4.2) and the --dur-beat camera moves use.

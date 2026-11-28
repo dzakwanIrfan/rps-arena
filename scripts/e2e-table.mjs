@@ -7,12 +7,15 @@
 //   4. both screens agree on the result, chips add up to 40, and after rps_table_settled each wallet equals
 //      before - 20 + final chips (paid by the Event Handler);
 //   5. a table where only one player sits is cancelled after 60 s and that player's buy-in comes back.
-// Usage: node scripts/e2e-table.mjs [--skip-cancel] [--reduced-motion]   (needs `pnpm dev`, the three Extend apps running, and
+// --stage 3d (ADR 015, Fase 5): both screens draw the table in 3D (forced past the rollout). The table slot runs inside
+// the beat stage, A's camera goes overhead for each reveal and to the accused claim for A's calls, the felt itself never
+// shakes (the 3D jolt replaces it), and A's scene never holds B's lock before the reveal.
+// Usage: node scripts/e2e-table.mjs [--skip-cancel] [--reduced-motion] [--stage flat|3d]   (needs `pnpm dev`, the three Extend apps running, and
 // `pnpm ags:setup --apply`; see docs/admin-portal-checklist.md Phase 11). Test users 1 and 2 need 20 RPSC each.
 // Exit code 2 means BLOCKED: configuration or funds are missing, so the run proves nothing about the code yet.
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
-import { bothInSession, dumpState, lobbyConnected, matchError, phaseIs, reportConsole, reporter, signInDev, signOut, waitBeatsIdle } from './lib/e2e.mjs';
+import { bothInSession, dumpState, lobbyConnected, matchError, phaseIs, reportConsole, reporter, signInDev, signOut, waitBeatsIdle, waitStageIdle } from './lib/e2e.mjs';
 
 const BUY_IN = 20;
 const MOVES = ['rock', 'paper', 'scissors'];
@@ -29,8 +32,19 @@ const canPick = (move) => `[...document.querySelectorAll('.table-view .move-butt
 const recordBeats = (page) =>
   page.evaluate(`(() => {
     window.__beats = [];
-    const seen = () => { const el = document.querySelector('.table-view'); const b = el?.dataset.beat; if (b && window.__beats.at(-1) !== b) window.__beats.push(b); };
-    new MutationObserver(seen).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-beat'] });
+    window.__shots = [];
+    window.__feltShakes = 0;
+    const seen = () => {
+      const el = document.querySelector('.table-view');
+      const b = el?.dataset.beat;
+      if (b && window.__beats.at(-1) !== b) window.__beats.push(b);
+      // ADR 015: the 3D table's camera, and whether the felt itself shook (it must not in 3D: the jolt replaces it).
+      const shot = document.querySelector('[data-stage-slot="table"]')?.dataset.stageShot;
+      if (shot && window.__shots.at(-1) !== shot) window.__shots.push(shot);
+      const felt = document.querySelector('.table-felt');
+      if (felt) window.__feltShakes += felt.getAnimations().filter((a) => a.playState === 'running').length;
+    };
+    new MutationObserver(seen).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-beat', 'data-stage-shot', 'class'] });
   })()`);
 const beatsSeen = (page) => page.evaluate(`window.__beats ?? []`);
 const banned = (page) => page.evaluate(`[...document.querySelectorAll('.table-view .move-button')].find((el) => el.disabled && el.textContent.includes('banned'))?.querySelector('.move-button__label')?.textContent ?? null`);
@@ -58,8 +72,12 @@ run(async () => {
   // --reduced-motion: both browsers ask for prefers-reduced-motion: reduce, so every beat runs at its reduced length.
   const reducedMotion = process.argv.includes('--reduced-motion');
   if (reducedMotion) console.log('[INFO] prefers-reduced-motion: reduce');
-  const a = await launchChrome({ port: 9361, reducedMotion });
-  const b = await launchChrome({ port: 9362, reducedMotion });
+  const stageArg = process.argv.indexOf('--stage');
+  const stage = stageArg !== -1 ? process.argv[stageArg + 1] : 'flat';
+  if (!['flat', '3d'].includes(stage)) throw new ScriptError('--stage takes flat or 3d');
+  if (stage === '3d') console.log('[INFO] stage 3d (forced past the rollout)');
+  const a = await launchChrome({ port: 9361, reducedMotion, stage });
+  const b = await launchChrome({ port: 9362, reducedMotion, stage });
   try {
     await signInDev(a.page, 1);
     await signInDev(b.page, 2);
@@ -97,12 +115,24 @@ run(async () => {
     const debited = [await waitBalance(a.page, before.a - BUY_IN, 'A debited'), await waitBalance(b.page, before.b - BUY_IN, 'B debited')];
     report(`each wallet loses the ${BUY_IN} RPSC buy-in once`, debited.every(Boolean), `A ${await balance(a.page)} (was ${before.a}), B ${await balance(b.page)} (was ${before.b})`);
     // UI overhaul F3: the house rule is a plaque ([data-house-rule]), no longer a score row.
+    if (stage === '3d') {
+      // The canvas lives in the beat stage, under the live region, and the Arena says 3D.
+      const slots = await Promise.all(
+        [a.page, b.page].map((p) =>
+          p
+            .waitFor(`document.querySelector('.table-center > [data-stage-slot="table"]')?.dataset.stageState === 'running' && !!document.querySelector('[data-stage-slot="table"] canvas')`, { label: 'table stage running', timeoutMs: 20_000 })
+            .then(() => true, () => false),
+        ),
+      );
+      report('3D: both tables draw in the stage slot inside the beat stage', slots.every(Boolean), JSON.stringify(await a.page.evaluate(`document.querySelector('.arena')?.dataset.stage + '/' + document.querySelector('.arena')?.dataset.stageReason`)));
+    }
     const rule = await a.page.evaluate(`document.querySelector('.table-view [data-house-rule] summary')?.textContent ?? ''`);
     console.log(`[INFO] house rule from the Session Manager override: ${rule || '(none shown)'}`);
 
     await recordBeats(a.page);
     // 3. Play until the table ends. A is honest and calls; B bluffs and lets A's declaration stand.
     let hiddenWhileDeclaring = true;
+    let sceneLeak = false;
     let lockNeverShown = true;
     let claimsMatch = true;
   // The leak check must look at something: their seat has to be on screen, or it passes by reading nothing.
@@ -134,6 +164,11 @@ run(async () => {
       if (!(await a.page.evaluate(`${leakScope}.some((el) => el.matches('[data-seat="them"]'))`))) leakCheckSawSeat = false;
       const leak = await a.page.evaluate(`${leakScope}.some((el) => el.textContent.includes(${JSON.stringify(bPlays)}))`);
       if (leak && bPlays !== bSays) lockNeverShown = false;
+      // ADR 015: the 3D scene follows the same rule; B's lock is a card back, never a move.
+      if (stage === '3d') {
+        const objects = (await a.page.evaluate(`globalThis.__rpsStageDebug?.sceneSummary().objects ?? []`)) ?? [];
+        if (objects.some((n) => /^card:them-lock-(rock|paper|scissors)$/.test(n))) sceneLeak = true;
+      }
       await a.page.click('.table-view .move-button', aMove);
 
       await Promise.all([a.page, b.page].map((p) => p.waitFor(`document.querySelector('.table-view')?.dataset.tablePhase === 'CALL' || document.querySelector('.table-view')?.dataset.tableStatus !== 'ACTIVE'`, { label: `hand ${hand}: call phase`, timeoutMs: 40_000 })));
@@ -146,6 +181,7 @@ run(async () => {
     report('declarations stay hidden until both players declared', hiddenWhileDeclaring);
     report("each player sees the other's declaration in the lock phase", claimsMatch);
     report("the opponent's lock never shows before the reveal", lockNeverShown && leakCheckSawSeat, leakCheckSawSeat ? '' : "B's seat was not on A's screen, so the leak check read nothing");
+    if (stage === '3d') report("3D: A's scene never holds B's lock before the reveal", !sceneLeak);
     // ADR 010: each revealed hand played its reveal before settling (beats, not a jump), on A's screen.
     await waitBeatsIdle(a.page, { timeoutMs: 30_000 });
     const beats = await beatsSeen(a.page);
@@ -155,11 +191,21 @@ run(async () => {
     const stakes = beats.filter((x) => x === 'stake_transfer').length;
     const ordered = beats.indexOf('reveal_start') !== -1 && beats.indexOf('reveal_start') < beats.indexOf('stake_transfer');
     report('each revealed hand plays its reveal in order', ordered && reveals >= 4 && stakes >= reveals, `${reveals} reveals, ${stakes} chip transfers`);
+    if (stage === '3d') {
+      const shots = await a.page.evaluate(`window.__shots`);
+      // A calls every hand, so A's camera goes to B's claim (the accused) at each verdict.
+      // With reduced motion hand_settled lasts 0 ms (it does not speak, so it gets no hold): the camera cuts from the
+      // tribunal straight to the next shot and table_settle never shows (doc 02 section 6.3).
+      const settles = reducedMotion || shots.includes('table_settle');
+      report('3D: the camera goes overhead for each reveal and to the accused claim for the call', shots.includes('table_reveal') && shots.includes('table_tribunal_them') && settles, shots.join(' > '));
+      report('3D: the felt never shakes (the 3D jolt replaces it)', (await a.page.evaluate(`window.__feltShakes`)) === 0, `${await a.page.evaluate(`window.__feltShakes`)} running felt animations seen`);
+    }
 
     // 4. Result on both screens, then the Event Handler pays the chips back.
     const finished = await Promise.all([a.page, b.page].map((p) => p.waitFor(`document.querySelector('.table-view')?.dataset.tableStatus === 'FINISHED'`, { label: 'table finished', timeoutMs: 60_000 }).then(() => true, () => false)));
     // The last reveal and the final stamp play after FINISHED arrives: read the result once the beats are done.
     await Promise.all([a.page, b.page].map((p) => waitBeatsIdle(p, { timeoutMs: 30_000 })));
+    if (stage === '3d') await Promise.all([a.page, b.page].map((p) => waitStageIdle(p)));
     report('the table finishes', finished.every(Boolean), `hands shown ${await handsShown(a.page)}`);
     // UI overhaul F3: chips are on the player's own seat as data-chips.
     const chipsOf = (page) => page.evaluate(`Number(document.querySelector('.table-view [data-seat="you"]')?.dataset.chips)`);
@@ -171,6 +217,13 @@ run(async () => {
     report('both screens agree on the result', verdicts[0] === expected[0] && verdicts[1] === expected[1], verdicts.join(' / '));
     const settled = await Promise.all([a.page, b.page].map((p) => p.waitFor(`document.body.innerText.includes('Paid out:')`, { label: 'settled', timeoutMs: 60_000 }).then(() => true, () => false)));
     report('the Event Handler reports the payout (rps_table_settled)', settled.every(Boolean));
+    if (stage === '3d' && finalA > 0) {
+      // R-38: the coin lands only once the payout was reported, on the wide finished shot.
+      const coin = await a.page
+        .waitFor(`(globalThis.__rpsStageDebug?.sceneSummary().objects ?? []).includes('coin') && document.querySelector('[data-stage-slot="table"]')?.dataset.stageShot === 'table_finished'`, { label: 'A coin', timeoutMs: 10_000 })
+        .then(() => true, () => false);
+      report('3D: a coin lands by your chips once the payout is reported', coin);
+    }
     const paid = [await waitBalance(a.page, before.a - BUY_IN + finalA, 'A paid'), await waitBalance(b.page, before.b - BUY_IN + finalB, 'B paid')];
     report('each wallet ends at before - buy-in + final chips', paid.every(Boolean), `A ${await balance(a.page)} (want ${before.a - BUY_IN + finalA}), B ${await balance(b.page)} (want ${before.b - BUY_IN + finalB})`);
     for (const page of [a.page, b.page]) await page.click('button', 'Back to the Arena');

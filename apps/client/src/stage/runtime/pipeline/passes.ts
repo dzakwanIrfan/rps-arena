@@ -91,6 +91,8 @@ export function createPasses(scope: ResourceScope, ramps: readonly Ramp[]): Pass
         uRing: { value: new Vector4(0, 0, 0, 1) },
         uFlash: { value: new Vector3() },
         uKento: { value: 0 },
+        uRoomDim: { value: 0 },
+        uTribunal: { value: 0 },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: COMPOSITOR_FRAG,
