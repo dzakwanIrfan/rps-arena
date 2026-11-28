@@ -8,8 +8,9 @@ describe('validationReason', () => {
     );
   });
 
-  it('still says something when IAM gives no message', () => {
-    expect(validationReason(null)).toBe('IAM does not accept this value.');
+  it('points at the field rules when IAM gives no reasons, without naming IAM fields', () => {
+    expect(validationReason(null)).toBe('This does not fit the rules shown under the field.');
+    expect(validationReason('uniqueDisplayName violates input validation')).toBe('This does not fit the rules shown under the field.');
   });
 });
 

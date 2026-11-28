@@ -10,6 +10,7 @@ import { useIdentity } from '../state/identity';
 import { applyTheme } from '../theme';
 import { useAuth } from '../useAuth';
 import { AccountLinking } from './AccountLinking';
+import { IdentityEditor } from './profile/IdentityEditor';
 import { LookEditor } from './profile/LookEditor';
 import { PlayerCard } from './profile/PlayerCard';
 
@@ -56,6 +57,8 @@ export function AccountPanel() {
           <p className="status-line">{profile.kind === 'error' ? `${profile.message} Open this screen again to retry.` : 'Loading your look…'}</p>
         </PixelCard>
       )}
+
+      <IdentityEditor userId={userId} />
 
       <AccountLinking />
 

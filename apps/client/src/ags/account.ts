@@ -163,9 +163,14 @@ export function loadUpgradeRules(): Promise<UpgradeRules> {
 }
 
 // AGS: IAM's validation answer reads "<field> violates input validation, error: <reasons>"; keep the reasons only.
+// Some answers carry no reasons at all ("uniqueDisplayName violates input validation", seen live 2026-11-28 for a
+// name the namespace regex refuses); the player then gets a sentence pointing at the rules under the field.
+const NO_REASON = 'This does not fit the rules shown under the field.';
 export function validationReason(message: string | null | undefined): string {
-  const reasons = (message ?? '').replace(/^.*?error:\s*/, '').trim();
-  if (!reasons) return 'IAM does not accept this value.';
+  const text = (message ?? '').trim();
+  if (!/error:/i.test(text)) return NO_REASON;
+  const reasons = text.replace(/^.*?error:\s*/, '').trim();
+  if (!reasons) return NO_REASON;
   return `${reasons.charAt(0).toUpperCase()}${reasons.slice(1)}.`;
 }
 

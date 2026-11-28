@@ -16,3 +16,8 @@ export async function resolveDisplayNames(userIds: string[]): Promise<void> {
     }
   }
 }
+
+// The player's own new name after an edit (ADR 011), so every list shows it without another lookup.
+export function rememberDisplayName(userId: string, displayName: string): void {
+  displayNames.set(userId, displayName);
+}

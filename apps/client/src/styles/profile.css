@@ -250,3 +250,65 @@
     border: 2px solid CanvasText;
   }
 }
+
+/* ---- Identity: one row per field, the form opens in place ---- */
+.edit-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 2px solid var(--line);
+}
+
+.edit-row__view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.edit-row__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.edit-row__label {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink-muted);
+}
+
+.edit-row__value {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.edit-row__note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.edit-row__form {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--sunken);
+  box-shadow: var(--frame-ring);
+}
+
+.edit-row__form input,
+.edit-row__form select {
+  width: 100%;
+  min-width: 0;
+}
+
+.edit-group {
+  margin: 16px 0 0;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  color: var(--ink-muted);
+}
