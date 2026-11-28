@@ -242,6 +242,17 @@ Setelah stempel "Draw" (ochre), status line di bawahnya berbunyi "Draw. Play aga
 - Tiga skin bergambar sendiri (GEODE, PLANE, CLAW) tidak punya frame turunan di rangkaian ini. Mereka memakai efek overlay saja (garis `SLASH`, pita `OFUDA`, cincin, dan percik) di atas sprite skin yang berganti ke ash. Frame khusus untuk ketiganya bisa ditambah nanti lewat galeri.
 - Skin kedua pemain diambil dari `result.skins`, yang baru ada setelah resolve (ADR 006). Panggung baru di-mount saat `resolved`, jadi tidak ada kebocoran.
 
+### 6.6 Catatan implementasi Fase 7 (2026-11-28)
+
+Storyboard di atas tetap acuannya. Bagian yang berbeda di kode, beserta alasannya:
+
+- **Partikel smash 10, bukan 12.** 3 `SPARK_L`, 3 `SPARK_S`, dan 4 `SHARD`, karena batas 10 partikel per clash (bagian 4.5 dan 10) lebih penting daripada angka di tabel 6.2. Slash 6 serpih kertas, seri 6 partikel material, seal tanpa partikel.
+- **Partikel terbang 420 ms dalam 6 langkah** (bukan `--dur-travel` 480 ms), jadi semuanya hilang sebelum settle di 1620 ms. Custom property `--frame` tidak dipakai; satu keyframe membaca `--dx`, `--dy`, dan `--delay`.
+- **Potongan kertas jatuh 14-16 px**, bukan 20-24 px, karena lantai panggung hanya 20 px di bawah sprite. Gunting tidak mundur 4 px setelah menebas; bilahnya merapat selama hit-stop dan effect, lalu terbuka lagi di 1620 ms.
+- **Segel:** ofuda lepas di awal effect (1060 ms), bukan 900 ms, sehingga kertas tetap utuh selama charge. Bingkai hanko satu frame di 960 ms tidak dibuat; bingkai terracotta milikmu langsung pindah ke batu tersegel (gambar diam akhir sama). Cincin tekanan ke dalam berjalan 1220-1540 ms (`RING_3`, `RING_2`, `RING_1`, masing-masing 120 ms), bersamaan dengan batu tersegel muncul di 1400 ms, supaya selesai sebelum settle.
+- **Kilatan dan potongan "tampil sesaat"** (bintang benturan, cincin, gunting merapat) memakai animasi tanpa `fill`. Dengan `fill: both` dan keyframe bertangga, Chrome menahan nilai terakhir yang terlihat, sehingga kilatan 0,6 tertinggal di panggung sampai clash selesai. Probe menemukan ini di galeri; setelah perbaikan kilatan terukur satu frame.
+- **Forced colors:** kilatan tidak dirender, karena browser mewarnainya ulang menjadi warna sistem yang pekat.
+
 ## 7. Aset pixel baru (disetujui di Fase 6, R-23)
 
 Semua sprite mengikuti format `rows` dengan paling banyak 4 peran warna dan hanya memakai material yang sudah ada.

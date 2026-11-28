@@ -5,7 +5,7 @@ import { matchKey, MOVES, type MatchResult, type Move } from '@rps-arena/shared/
 import { isActiveStatus, type SessionView } from '../ags/session';
 import { displayNameOf } from '../ags/users';
 import { DebugDrawer } from '../components/game/DebugDrawer';
-import { CoinIcon, MoveIcon, ScreenIcon } from '../components/pixel-art/icons';
+import { ClashSprite, CoinIcon, MoveIcon, ScreenIcon } from '../components/pixel-art/icons';
 import { cx } from '../components/ui/cx';
 import { Field } from '../components/ui/Field';
 import { Notice } from '../components/ui/Notice';
@@ -49,7 +49,7 @@ import { DuelSeats, type DuelOpponent } from './DuelSeats';
 import { TableView, useTable } from './TableView';
 import { VerdictMove } from './VerdictMove';
 import { ClashStage } from '../components/game/ClashStage';
-import { clashKind, clashWinner } from '../match/clashScript';
+import { clashKind, clashWinner, seedFrom } from '../match/clashScript';
 import { skipClash, useClashStage, type ClashFrame } from '../match/clashSequencer';
 
 type MatchStoreRematch = MatchStoreState['rematch'];
@@ -576,11 +576,16 @@ export function VerdictCard({
           kind={clashKind(mine, theirs)}
           winner={clashWinner(result, me)}
           frame={shown ?? 'done'}
+          seed={seedFrom(matchKey(result.sessionId, result.round))}
         />
       ) : null}
       <p className="verdict" role="status">
         {VERDICT_TEXT[verdict]}
       </p>
+      {/* ADR 013: a brush stroke under the stamp, in the stamp's colour; decoration only. */}
+      <span className="verdict__swash" aria-hidden="true">
+        <ClashSprite piece="ink-swash" scale={2} />
+      </span>
       <div className="verdict__moves verdict__moves--captions">
         <VerdictMove who="You" move={mine} skin={mySkin} skinName={skinName(mySkin)} lose={verdict === 'lose'} sprite={false} />
         <VerdictMove

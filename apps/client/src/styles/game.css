@@ -967,3 +967,501 @@
     transform: translateX(0);
   }
 }
+
+/* ---- ADR 013, phase 7: what each blow does (docs/rematch-clash-audio/03 section 6). Base rules are the still final
+   frame; the timeline below only plays with motion allowed. Whole-pixel offsets, stepped easing, no rotation. ---- */
+.clash-actor--you {
+  --away: -1;
+}
+
+.clash-actor--them {
+  --away: 1;
+}
+
+.clash-actor__body {
+  position: absolute;
+  inset: 0;
+}
+
+.clash-actor__frame {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+
+/* The loser after the blow: its move is replaced by what the blow left (paper halves, broken scissors, sealed rock). */
+.clash-actor--replaced .clash-actor__body {
+  opacity: 0;
+}
+
+.clash-actor--replaced .clash-actor__frame {
+  opacity: 1;
+}
+
+.clash-actor__frame--cut-a {
+  transform: translate(-4px, 14px);
+}
+
+.clash-actor__frame--cut-b {
+  transform: translate(5px, 16px);
+}
+
+.clash-actor__frame--broken {
+  transform: translate(calc(16px * var(--away)), 4px);
+}
+
+/* A seal: the paper becomes the seal, so the attacker's own sprite is gone and the sealed rock keeps your frame
+   (terracotta), whichever side it was (03 section 6.3). */
+.clash-stage--seal .clash-actor--attacker .clash-actor__body {
+  opacity: 0;
+}
+
+.clash-stage--seal .clash-actor__frame--sealed,
+.clash-actor--mine :is(.clash-actor__frame--broken, .clash-actor__frame--closed) {
+  box-shadow:
+    0 -3px 0 0 var(--terracotta-ink),
+    0 3px 0 0 var(--terracotta-ink),
+    -3px 0 0 0 var(--terracotta-ink),
+    3px 0 0 0 var(--terracotta-ink);
+}
+
+/* The sealed rock turns ash like any loser, but its bands stay paper. */
+.clash-stage .clash-actor--loser .px-sprite.px-rock-sealed {
+  --px-h: var(--mat-paper);
+}
+
+/* The blow happens at the loser (or the middle for a draw). Every piece is hidden in the final frame. */
+.clash-fx {
+  position: absolute;
+  bottom: 20px;
+  width: 48px;
+  height: 48px;
+}
+
+.clash-fx--at-them {
+  left: calc(78% - 24px);
+}
+
+.clash-fx--at-you {
+  left: calc(22% - 24px);
+}
+
+.clash-fx--at-center {
+  left: calc(50% - 24px);
+}
+
+.clash-fx > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+
+/* A local flash, never full screen: one frame of paper light over this stage only (ADR 013, WCAG 2.3.1). */
+.clash-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--mat-paper);
+  opacity: 0;
+}
+
+/* Forced colours repaint the flash as an opaque system colour: skip it there; the stamp still says the result. */
+@media (forced-colors: active) {
+  .clash-flash {
+    display: none;
+  }
+}
+
+/* Paper flecks are stone shards in paper colours. */
+.px-shard.px-paper-fleck {
+  --px-f: var(--mat-paper);
+  --px-s: var(--mat-paper-line);
+}
+
+/* The brush stroke under the stamp takes the stamp's colour. */
+.verdict__swash {
+  display: block;
+  height: 12px;
+  margin-top: -8px;
+  color: var(--ink-muted);
+}
+
+.verdict-card--win .verdict__swash {
+  color: var(--sage-ink);
+}
+
+.verdict-card--lose .verdict__swash {
+  color: var(--ash-ink);
+}
+
+.verdict-card--draw .verdict__swash {
+  color: var(--ochre-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verdict-card--playing .verdict__swash {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Smash: the rock leaps onto the scissors. Seal: the paper glides with two small bobs. (Slash and draw rush.) */
+  .clash-stage--playing.clash-stage--smash.clash-stage--winner-you .clash-actor--you {
+    animation-name: clash-jump-you;
+  }
+
+  .clash-stage--playing.clash-stage--smash.clash-stage--winner-them .clash-actor--them {
+    animation-name: clash-jump-them;
+  }
+
+  .clash-stage--playing.clash-stage--seal.clash-stage--winner-you .clash-actor--you {
+    animation-name: clash-glide-you;
+  }
+
+  .clash-stage--playing.clash-stage--seal.clash-stage--winner-them .clash-actor--them {
+    animation-name: clash-glide-them;
+  }
+
+  /* The impact frame: the burst and one local flash during the hit-stop. */
+  .clash-stage--playing .clash-fx__star {
+    animation: clash-window calc(var(--dur-hitstop) + 60ms) steps(1, end) var(--t-impact);
+  }
+
+  .clash-stage--playing .clash-flash {
+    animation: clash-flash var(--dur-flash) steps(1, end) var(--t-impact);
+  }
+
+  /* Slash: the blades close on the paper, the streak holds through the hit-stop and fades in three steps. */
+  .clash-stage--playing .clash-actor--attacker .clash-actor__frame--closed {
+    animation: clash-window calc(var(--dur-hitstop) + var(--dur-effect)) steps(1, end) var(--t-impact);
+  }
+
+  .clash-stage--playing.clash-stage--slash .clash-actor--attacker .clash-actor__body {
+    animation: clash-gone calc(var(--dur-hitstop) + var(--dur-effect)) steps(1, end) var(--t-impact) forwards;
+  }
+
+  .clash-stage--playing .clash-fx__slash {
+    animation: clash-streak calc(var(--dur-hitstop) + 240ms) linear var(--t-impact) both;
+  }
+
+  /* The loser keeps its own sprite until the blow lands, then the frame of what is left takes over. */
+  .clash-stage--playing .clash-actor--replaced .clash-actor__body {
+    animation: clash-still var(--t-effect) steps(1, end) backwards;
+  }
+
+  .clash-stage--playing.clash-stage--seal .clash-actor--replaced .clash-actor__body {
+    animation-duration: calc(var(--t-effect) + 340ms);
+  }
+
+  .clash-stage--playing .clash-actor__frame--cut-a {
+    animation: clash-cut-a var(--dur-travel) steps(6, end) var(--t-effect) both;
+  }
+
+  .clash-stage--playing .clash-actor__frame--cut-b {
+    animation: clash-cut-b var(--dur-travel) steps(6, end) var(--t-effect) both;
+  }
+
+  .clash-stage--playing .clash-actor__frame--broken {
+    animation: clash-knock var(--dur-beat) steps(4, end) var(--t-effect) both;
+  }
+
+  .clash-stage--playing .clash-actor__frame--sealed {
+    animation: clash-arrive var(--dur-tap) steps(1, end) calc(var(--t-effect) + 340ms) both;
+  }
+
+  /* Seal: the paper turns into two strips at the impact and wraps the rock. */
+  .clash-stage--playing.clash-stage--seal .clash-actor--attacker .clash-actor__body {
+    animation: clash-still var(--t-impact) steps(1, end) backwards;
+  }
+
+  .clash-stage--playing .clash-fx__ofuda--a {
+    animation: clash-ofuda-a 340ms steps(3, end) var(--t-effect) both;
+  }
+
+  .clash-stage--playing .clash-fx__ofuda--b {
+    animation: clash-ofuda-b 220ms steps(3, end) calc(var(--t-effect) + 120ms) both;
+  }
+
+  /* Rings: out from a smash or a draw, inward for a seal (pressure), each shown for one beat of 120 ms. */
+  .clash-stage--playing .clash-fx__ring {
+    animation: clash-window 120ms steps(1, end) var(--ring-at);
+  }
+
+  .clash-stage--smash,
+  .clash-stage--recoil {
+    --ring-1: var(--t-impact);
+    --ring-2: var(--t-effect);
+    --ring-3: calc(var(--t-effect) + 120ms);
+  }
+
+  .clash-stage--seal {
+    --ring-1: calc(var(--t-effect) + 160ms);
+    --ring-2: calc(var(--t-effect) + 260ms);
+    --ring-3: calc(var(--t-effect) + 360ms);
+  }
+
+  .clash-fx__ring--1 {
+    --ring-at: var(--ring-1);
+  }
+
+  .clash-fx__ring--2 {
+    --ring-at: var(--ring-2);
+  }
+
+  .clash-fx__ring--3 {
+    --ring-at: var(--ring-3);
+  }
+
+  /* Particles fly out once, in six steps, each to its seeded place, and are gone by the settle. */
+  .clash-stage--playing .clash-fx__particle {
+    animation: clash-particle 420ms steps(6, end) calc(var(--t-effect) + var(--delay)) both;
+  }
+
+  /* One shake per round, on the stage only (ADR 013): strongest for a smash, lighter for a cut or a draw, none for a
+     seal. */
+  .clash-stage--playing.clash-stage--smash {
+    --clash-amp: var(--shake-amp);
+    animation: clash-shake var(--shake-dur) steps(4, end) var(--t-effect) both;
+  }
+
+  .clash-stage--playing.clash-stage--slash,
+  .clash-stage--playing.clash-stage--recoil {
+    --clash-amp: calc(var(--shake-amp) * 2 / 3);
+    animation: clash-shake calc(var(--shake-dur) * 2 / 3) steps(4, end) var(--t-effect) both;
+  }
+
+  /* The brush stroke is drawn left to right under the stamp. */
+  .verdict-card--playing .verdict__swash {
+    animation: clash-swash var(--dur-beat) steps(4, end) calc(var(--t-verdict) + var(--dur-beat)) both;
+  }
+}
+
+@keyframes clash-jump-you {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(calc((56cqw - 60px) / 2), -12px);
+  }
+  100% {
+    transform: translate(calc(56cqw - 60px), 0);
+  }
+}
+
+@keyframes clash-jump-them {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(calc((-56cqw + 60px) / 2), -12px);
+  }
+  100% {
+    transform: translate(calc(-56cqw + 60px), 0);
+  }
+}
+
+@keyframes clash-glide-you {
+  0% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(calc((56cqw - 60px) / 3), -2px);
+  }
+  66% {
+    transform: translate(calc((56cqw - 60px) * 2 / 3), 2px);
+  }
+  100% {
+    transform: translate(calc(56cqw - 60px), 0);
+  }
+}
+
+@keyframes clash-glide-them {
+  0% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(calc((-56cqw + 60px) / 3), -2px);
+  }
+  66% {
+    transform: translate(calc((-56cqw + 60px) * 2 / 3), 2px);
+  }
+  100% {
+    transform: translate(calc(-56cqw + 60px), 0);
+  }
+}
+
+/* Shown only while the animation runs (no fill): before and after it the base rule (hidden) applies. A fill with
+   stepped keyframes held the last visible value in Chrome. */
+@keyframes clash-window {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+
+/* Hidden for the whole animation, visible again after it (fill forwards; untouched before it starts). */
+@keyframes clash-gone {
+  0%,
+  99% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Visible until the animation ends, then the base rule (hidden) applies (fill backwards). */
+@keyframes clash-still {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes clash-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes clash-flash {
+  from,
+  to {
+    opacity: 0.6;
+  }
+}
+
+@keyframes clash-streak {
+  0% {
+    opacity: 0;
+  }
+  1%,
+  30% {
+    opacity: 1;
+    animation-timing-function: steps(3, end);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The upper-left half lifts 4 px, then falls; the lower-right half drops. Both come to rest on the floor. */
+@keyframes clash-cut-a {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  1% {
+    opacity: 1;
+  }
+  20% {
+    transform: translate(-1px, -4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-4px, 14px);
+  }
+}
+
+@keyframes clash-cut-b {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  1% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(5px, 16px);
+  }
+}
+
+@keyframes clash-knock {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  1% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(calc(16px * var(--away)), 4px);
+  }
+}
+
+@keyframes clash-ofuda-a {
+  0% {
+    opacity: 0;
+    transform: translate(-40px, -28px);
+  }
+  1%,
+  90% {
+    opacity: 1;
+  }
+  90%,
+  100% {
+    transform: translate(-6px, 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes clash-ofuda-b {
+  0% {
+    opacity: 0;
+    transform: translate(-40px, 28px);
+  }
+  1%,
+  90% {
+    opacity: 1;
+  }
+  90%,
+  100% {
+    transform: translate(6px, 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes clash-particle {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  1%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+@keyframes clash-shake {
+  25% {
+    transform: translateX(calc(-1 * var(--clash-amp)));
+  }
+  75% {
+    transform: translateX(var(--clash-amp));
+  }
+}
+
+@keyframes clash-swash {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}

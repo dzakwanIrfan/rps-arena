@@ -65,3 +65,27 @@ describe('clashScript (docs/rematch-clash-audio/03 §5)', () => {
     expect(cues(REDUCED_DURATIONS, 'them')).toEqual(['impact-core@0', 'lose-stinger@300']);
   });
 });
+
+describe('clashParticles', () => {
+  it('gives the same burst for the same round and another for another round', async () => {
+    const { clashParticles, seedFrom } = await import('./clashScript');
+    const a = clashParticles('smash', 'scissors', seedFrom('5c1e#1'));
+    expect(clashParticles('smash', 'scissors', seedFrom('5c1e#1'))).toEqual(a);
+    expect(clashParticles('smash', 'scissors', seedFrom('5c1e#2'))).not.toEqual(a);
+  });
+
+  it('throws what each blow is made of, at most 10 pieces, on whole pixels', async () => {
+    const { clashParticles } = await import('./clashScript');
+    const pieces = (kind: 'slash' | 'smash' | 'seal' | 'recoil', defender: 'rock' | 'paper' | 'scissors') => clashParticles(kind, defender, 7).map((p) => p.piece);
+    expect(pieces('slash', 'paper')).toEqual(Array(6).fill('paper-fleck'));
+    expect(pieces('smash', 'scissors').filter((p) => p === 'shard')).toHaveLength(4);
+    expect(pieces('seal', 'rock')).toEqual([]);
+    expect(new Set(pieces('recoil', 'rock'))).toEqual(new Set(['shard']));
+    expect(new Set(pieces('recoil', 'scissors'))).toEqual(new Set(['spark-s']));
+    for (const kind of ['slash', 'smash', 'seal', 'recoil'] as const) {
+      const all = clashParticles(kind, 'paper', 99);
+      expect(all.length).toBeLessThanOrEqual(10);
+      expect(all.every((p) => Number.isInteger(p.dx) && Number.isInteger(p.dy) && p.dy <= 0)).toBe(true);
+    }
+  });
+});
