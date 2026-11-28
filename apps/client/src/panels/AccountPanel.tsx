@@ -15,6 +15,7 @@ import { IdentityEditor } from './profile/IdentityEditor';
 import { LookEditor } from './profile/LookEditor';
 import { PlayerCard } from './profile/PlayerCard';
 import { SecurityEditor } from './profile/SecurityEditor';
+import { StageSettingsCard } from './StageSettingsCard';
 
 // The player's profile (ADR 011): the card others see, the look, and the account. The card previews the look being
 // edited, so a change shows before it is saved. Token and backend diagnostics live on the Log screen (UX-22).
@@ -80,6 +81,8 @@ export function AccountPanel() {
         </div>
         <SoundSettings idPrefix="account" />
       </PixelCard>
+
+      <StageSettingsCard />
 
       <PixelCard titleId="session-title" title="Session" level={3}>
         <p className="status-line">Signing out leaves any queue or duel first, then revokes your tokens. Reloading the page also signs you out.</p>

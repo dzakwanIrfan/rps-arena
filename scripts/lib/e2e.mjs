@@ -140,7 +140,7 @@ const VERDICT = { rock: { scissors: 'win', paper: 'lose', rock: 'draw' }, paper:
 const verdictText = { win: 'You win', lose: 'You lose', draw: 'Draw' };
 
 /** Plays one round: A then B. Checks the referee hides A's move from B, then both verdicts. */
-export async function playDuel({ report }, a, b, { moveA, moveB }) {
+export async function playDuel({ report }, a, b, { moveA, moveB, afterA = null }) {
   const enabledMove = (move) => `[...document.querySelectorAll('.move-button')].some((el) => el.textContent.includes(${JSON.stringify(move)}) && !el.disabled)`;
   await a.waitFor(enabledMove(moveA), { label: `A can play ${moveA}`, timeoutMs: 30_000 });
   await a.click('.move-button', moveA);
@@ -151,6 +151,8 @@ export async function playDuel({ report }, a, b, { moveA, moveB }) {
     `[...document.querySelectorAll('[data-match-phase] .status-line, [data-role="match-status"], [data-role="opponent-move"]')].some((p) => p.textContent.includes(${JSON.stringify(moveA)}))`,
   );
   report('B is told A has chosen, but not what A chose', !leak);
+  // ADR 015: a script may look at both screens here, with A's move made and B's still open (e2e-duel --stage 3d).
+  if (afterA) await afterA();
   await b.waitFor(enabledMove(moveB), { label: `B can play ${moveB}`, timeoutMs: 30_000 });
   await b.click('.move-button', moveB);
   const verdictOf = (page, name) => page.waitFor(`document.querySelector('.verdict')?.textContent`, { label: `${name} verdict`, timeoutMs: 30_000 }).catch(() => null);

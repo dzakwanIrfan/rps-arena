@@ -1,6 +1,8 @@
 import { decideStageMode, needsProbe, type StageReason, type StageSurface } from './capability';
 import { currentMotion, stageEnv } from './env';
 import { probeWebGL, releaseProbe } from './probe';
+import type { ShotName } from './camera/shots';
+import type { DuelStage, StageCommands } from './director';
 import type { PaletteAudit, RuntimeEvent, RuntimeInfo, StageRuntime, StageView } from './runtime/StageRuntime';
 import { activeSlotElement, activeSlotName, subscribeSlots } from './slots';
 import { getStage, resetStage, setStage } from './stageStore';
@@ -44,6 +46,10 @@ function onRuntime(event: RuntimeEvent): void {
   if (event.type === 'info') {
     const i = event.info;
     setStage({ frames: i.frames, drawCalls: i.drawCalls, geometries: i.geometries, textures: i.textures, programs: i.programs, artSize: i.artSize });
+    return;
+  }
+  if (event.type === 'camera') {
+    setStage({ shot: event.camera.shot, transition: event.camera.transition, busy: event.camera.busy });
     return;
   }
   if (event.type === 'lost') {
@@ -135,3 +141,20 @@ export function setStageArtCss(px: number): void {
 }
 
 export const stageRunning = (): boolean => runtime !== null;
+
+// What the stage director (director.ts) drives; every call is a no-op while the stage is flat.
+export const stageCommands: StageCommands = {
+  show: (view) => runtime?.show(view),
+  setShot: (name: ShotName, ms: number) => runtime?.setShot(name, ms),
+  setDuel: (state: DuelStage) => runtime?.setDuel(state),
+};
+
+// Stage motion (docs/threejs-immersion/02 section 4.2) and the --dur-beat camera moves use.
+export function setStageMotion(ambient: boolean, beatMs: number): void {
+  runtime?.setMotion(ambient, beatMs);
+  setStage({ motion: ambient ? 'full' : 'calm' });
+}
+
+export function setStagePointer(p: readonly [number, number] | null): void {
+  runtime?.pointer(p);
+}

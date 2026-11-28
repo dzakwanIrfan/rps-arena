@@ -27,7 +27,7 @@ export interface ShowcaseKit extends Kit {
 }
 
 // The moves and their skins, as styles/pixel-art.css and components/pixel-art/skins.ts paint them.
-const MOVE: Record<'rock' | 'paper' | 'scissors', PieceSpec> = {
+export const MOVE: Record<'rock' | 'paper' | 'scissors', PieceSpec> = {
   rock: { sprite: ROCK, className: 'px-rock', profile: 'pillow' },
   paper: { sprite: PAPER, className: 'px-paper', profile: 'flat' },
   scissors: { sprite: SCISSORS, className: 'px-scissors', profile: 'handled' },
@@ -66,7 +66,7 @@ const id = () => {
 };
 
 // A sprite piece standing on a surface at height y (its empty bottom rows do not lift it), facing the camera.
-function standing(kit: ShowcaseKit, spec: PieceSpec, x: number, y: number, z: number, cm = VOXEL_CM): Mesh {
+export function standing(kit: ShowcaseKit, spec: PieceSpec, x: number, y: number, z: number, cm = VOXEL_CM): Mesh {
   const g = kit.pieces.geometry(spec);
   if (!g.boundingBox) g.computeBoundingBox();
   const m = new Mesh(g, createStageMaterial(kit.scope, kit.lights, { object: id() }));
@@ -77,7 +77,7 @@ function standing(kit: ShowcaseKit, spec: PieceSpec, x: number, y: number, z: nu
 }
 
 // A sprite lying flat on a surface (a card, a chip), its top toward the camera's side of the table.
-function lying(kit: ShowcaseKit, spec: PieceSpec, x: number, y: number, z: number, cm: number): Mesh {
+export function lying(kit: ShowcaseKit, spec: PieceSpec, x: number, y: number, z: number, cm: number): Mesh {
   const g = kit.pieces.geometry(spec);
   if (!g.boundingBox) g.computeBoundingBox();
   const m = new Mesh(g, createStageMaterial(kit.scope, kit.lights, { object: id() }));
@@ -152,7 +152,7 @@ function scene(name: string, objects: Object3D[], camera: PerspectiveCamera, fra
 // The room, the lamp, and the lantern are built once per kit; each scene gets clones that share their geometry and
 // materials, so three scenes cost one room's GPU memory.
 const shared = new WeakMap<PieceCache, { room: Object3D; lamp: Mesh; lantern: Mesh }>();
-function sharedParts(kit: ShowcaseKit) {
+export function sharedParts(kit: ShowcaseKit) {
   let parts = shared.get(kit.pieces);
   if (!parts) {
     const lantern = buildLantern(kit, 16);

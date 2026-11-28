@@ -25,6 +25,10 @@ export interface StageSnapshot {
   renderer: string;
   // The slot the canvas is docked in (stage/slots.ts), or null.
   slot: string | null;
+  // The camera (docs/threejs-immersion/02 section 9.1): the shot on screen, how it got there, and whether it moves.
+  shot: string;
+  transition: 'cut' | 'spring' | 'none';
+  busy: boolean;
 }
 
 export const INITIAL_STAGE: StageSnapshot = {
@@ -43,6 +47,9 @@ export const INITIAL_STAGE: StageSnapshot = {
   warmupMs: null,
   renderer: '',
   slot: null,
+  shot: '',
+  transition: 'none',
+  busy: false,
 };
 
 let snapshot: StageSnapshot = INITIAL_STAGE;

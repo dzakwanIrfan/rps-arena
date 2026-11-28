@@ -13,5 +13,16 @@ export function StageSlot({ name, className }: { name: string; className?: strin
   const ref = useStageSlot(name);
   const stage = useStage();
   const here = stage.slot === name;
-  return <div ref={ref} className={cx('stage-slot', className)} data-stage-slot={name} data-stage-state={here ? stage.state : 'off'} aria-hidden="true" />;
+  return (
+    <div
+      ref={ref}
+      className={cx('stage-slot', className)}
+      data-stage-slot={name}
+      data-stage-state={here ? stage.state : 'off'}
+      data-stage-shot={here ? stage.shot : ''}
+      data-stage-transition={here ? stage.transition : 'none'}
+      data-stage-busy={here && stage.busy ? 'true' : 'false'}
+      aria-hidden="true"
+    />
+  );
 }

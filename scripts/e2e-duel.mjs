@@ -2,6 +2,8 @@
 // Phase 3 end-to-end check for the Private Duel path: party invite, duel invite, one round, cleanup.
 // Usage: node scripts/e2e-duel.mjs   (needs `pnpm dev`, `pnpm ags:setup`, and players 1 and 2 as friends,
 // which `node scripts/e2e-social.mjs` sets up). Exit code 2 means BLOCKED.
+// --stage 3d (ADR 015): both screens draw the 3D duel (forced past the rollout); the move buttons still work, the
+// camera leans to whoever owes a move, and B's stage holds nothing of A's move but a card back.
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
 import {
@@ -23,8 +25,11 @@ run(async () => {
   loadEnv();
   const results = reporter();
   const { report } = results;
-  const a = await launchChrome({ port: 9353 });
-  const b = await launchChrome({ port: 9354 });
+  const stageArg = process.argv.indexOf('--stage');
+  const stage = stageArg !== -1 ? process.argv[stageArg + 1] : 'flat';
+  if (!['flat', '3d'].includes(stage)) throw new ScriptError('--stage takes flat or 3d');
+  const a = await launchChrome({ port: 9353, stage });
+  const b = await launchChrome({ port: 9354, stage });
   try {
     await signInDev(a.page, 1);
     const idB = await signInDev(b.page, 2);
@@ -63,7 +68,25 @@ run(async () => {
     await bothInSession(results, a.page, b.page, { timeoutMs: 30_000 });
 
     // 4. One round through the same referee as Quick Match.
-    await playDuel(results, a.page, b.page, { moveA: 'paper', moveB: 'rock' });
+    const duelSlot = (field) => `document.querySelector('.stage-slot[data-stage-slot="duel"]')?.dataset.${field}`;
+    if (stage === '3d') {
+      const running = await Promise.all([a.page, b.page].map((p) => p.waitFor(`${duelSlot('stageState')} === 'running'`, { label: '3D duel slot', timeoutMs: 20_000 }).then(() => true, () => false)));
+      report('3D stage: both screens draw the duel above the seats', running.every(Boolean));
+    }
+    const afterA =
+      stage === '3d'
+        ? async () => {
+            const leans = await Promise.all([
+              a.page.waitFor(`${duelSlot('stageShot')} === 'duel_favor_them' && ${duelSlot('stageBusy')} === 'false'`, { label: 'A leans to B', timeoutMs: 5_000 }).then(() => true, () => false),
+              b.page.waitFor(`${duelSlot('stageShot')} === 'duel_favor_you' && ${duelSlot('stageBusy')} === 'false'`, { label: 'B leans to B', timeoutMs: 5_000 }).then(() => true, () => false),
+            ]);
+            report('3D stage: the camera leans to the seat that still owes a move, on both screens', leans.every(Boolean), `${await a.page.evaluate(duelSlot('stageShot'))} / ${await b.page.evaluate(duelSlot('stageShot'))}`);
+            // SECURITY (docs/threejs-immersion/02 section 9.3): B's stage knows A chose, never what.
+            const scene = await b.page.evaluate(`JSON.stringify(globalThis.__rpsStageDebug?.sceneSummary() ?? null)`);
+            report('3D stage: B holds a card back for A, and no piece of A', scene.includes('card:them') && !/piece:(?!you)/.test(scene) && !scene.includes('paper'), scene);
+          }
+        : null;
+    await playDuel(results, a.page, b.page, { moveA: 'paper', moveB: 'rock', afterA });
     reportConsole(results, [['A', a.page], ['B', b.page]]);
 
     // 5. Cleanup so the next run starts from no party and no duel.

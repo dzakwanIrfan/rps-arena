@@ -10,6 +10,9 @@
 // Every browser must finish with a clean console.
 //   Fase 2: the room, the pieces, and the props stay in the palette and the budgets, and switching scenes allocates
 //      nothing new.
+//   Fase 3: the duel preview runs the stage director: the camera leans to whoever owes a move and settles; the stage
+//      holds no piece of the opponent; with reduced motion every move is a cut and, like the Calm setting, nothing is
+//      drawn while the table is still.
 // Usage: node scripts/e2e-stage.mjs   (needs `pnpm dev`)
 import { run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
@@ -161,6 +164,27 @@ run(async () => {
         );
         report(`${view}: every mesh comes from the room kit, a voxel sprite, or a prop builder`, summary.scene === view && summary.objects.every((n) => /^(room|prop|piece|card|chips)[:\w-]*/.test(n)), `${summary.objects.length} objects`);
       }
+      // Fase 3: the duel preview runs the real stage director on a fixture round (docs/threejs-immersion/02 section 6.1).
+      // The slot the canvas is docked in is the one with a shot.
+      const slotA = (field) => `document.querySelector('.stage-slot:not([data-stage-shot=""])')?.dataset.${field}`;
+      await page.click('button', 'Show the duel preview');
+      await page.waitFor(`${slotA('stageShot')} === 'duel_establish'`, { label: 'establishing shot', timeoutMs: 15_000 });
+      const shots = [];
+      for (const [button, want] of [
+        ['You chose', 'duel_favor_them'],
+        ['They chose', 'duel_favor_you'],
+        ['Both chose', 'duel_wait'],
+        ['Nobody chose yet', 'duel_establish'],
+      ]) {
+        await page.click('button', button);
+        const ok = await page.waitFor(`${slotA('stageShot')} === ${JSON.stringify(want)} && ${slotA('stageBusy')} === 'false'`, { label: want, timeoutMs: 5_000 }).then(() => true, () => false);
+        shots.push(`${button}: ${await page.evaluate(slotA('stageShot'))}/${await page.evaluate(slotA('stageTransition'))}${ok ? '' : ' (late)'}`);
+      }
+      report('duel preview: the camera leans to whoever owes a move and settles each time', shots.every((s) => !s.endsWith('(late)')) && shots[0].endsWith('/spring') && shots[3].endsWith('/cut'), shots.join(', '));
+      const duelScene = await page.evaluate(debug('sceneSummary()'));
+      // SECURITY (doc 02 section 9.3): the only pieces are yours; the opponent is a seat and, once they chose, a card back.
+      report('duel preview: the stage holds no piece of the opponent, only a card back', duelScene.objects.every((n) => !n.startsWith('piece:') || n.startsWith('piece:you')), duelScene.objects.join(' '));
+
       const built = await page.evaluate(debug('info()'));
       for (let i = 0; i < 10; i++) await show(['room', 'pieces', 'props'][i % 3]);
       const rebuilt = await page.evaluate(debug('info()'));
@@ -187,6 +211,33 @@ run(async () => {
         JSON.stringify(final),
       );
       reportConsole(results, [['3d browser', page]]);
+    } finally {
+      await c.close();
+    }
+  }
+
+  // ---- D. reduced motion, and the Calm setting: every camera move a cut, nothing drawn while idle ----
+  for (const [label, opts, seed] of [
+    ['reduced motion', { reducedMotion: true }, ''],
+    ['Calm stage', {}, `localStorage.setItem('rps:stage', JSON.stringify({ v: 1, enabled: true, calm: true }))`],
+  ]) {
+    const c = await launchChrome({ port: 9364, stage: '3d', ...opts });
+    try {
+      const { page } = c;
+      await openGallery(page);
+      if (seed) await page.evaluate(seed);
+      await page.click('button', 'Show the duel preview');
+      await page.waitFor(`document.querySelector('[data-stage-shot="duel_establish"]') !== null`, { label: 'duel preview', timeoutMs: 20_000 });
+      await page.click('button', 'You chose');
+      await page.waitFor(`document.querySelector('[data-stage-shot="duel_favor_them"]') !== null`, { label: 'favor them', timeoutMs: 5_000 });
+      const transition = await page.evaluate(`document.querySelector('[data-stage-shot="duel_favor_them"]').dataset.stageTransition`);
+      await delay(600);
+      const f0 = (await page.evaluate(debug('info()'))).frames;
+      await delay(2_000);
+      const f1 = (await page.evaluate(debug('info()'))).frames;
+      if (label === 'reduced motion') report('reduced motion: the camera cuts', transition === 'cut', transition);
+      report(`${label}: nothing is drawn while the table is still`, f1 === f0, `${f1 - f0} frames in 2 s`);
+      reportConsole(results, [[label, page]]);
     } finally {
       await c.close();
     }

@@ -7,9 +7,19 @@ import { createPasses, createTargets, releaseTargets, type Targets } from './pip
 import { createStageLights } from './materials/stageMaterial';
 import { buildCalibration } from './scene/calibration';
 import { createPieceCache } from './scene/pieces';
+import { buildDuel, type DuelScene } from './scene/duel';
 import { buildShowcase, type ShowcaseName, type StageScene } from './scene/showcase';
+import type { DuelStage } from '../director';
+import type { ShotName } from '../camera/shots';
 
-export type StageView = 'calibration' | ShowcaseName;
+export type StageView = 'calibration' | 'duel' | ShowcaseName;
+
+// What the camera is doing, for data-stage-shot / -transition / -busy (docs/threejs-immersion/02 section 9.1).
+export interface CameraReport {
+  shot: string;
+  transition: 'cut' | 'spring' | 'none';
+  busy: boolean;
+}
 
 // ADR 015, docs/threejs-immersion/04: the one owner of the WebGL renderer, like audioManager.ts owns the AudioContext.
 // The only module (with its pipeline and scenes) that imports three.js, loaded with import() only when a probe says
@@ -18,7 +28,8 @@ export type StageView = 'calibration' | ShowcaseName;
 export type RuntimeEvent =
   | { type: 'lost' }
   | { type: 'restored' }
-  | { type: 'info'; info: RuntimeInfo };
+  | { type: 'info'; info: RuntimeInfo }
+  | { type: 'camera'; camera: CameraReport };
 
 export interface RuntimeInfo {
   frames: number;
@@ -42,6 +53,13 @@ export interface StageRuntime {
   show(scene: StageView | null): void;
   // Art pixel size in CSS px (doc 03 section 1): 2, or 3 for the Fase 2 comparison.
   setArtCss(px: number): void;
+  // The classic duel (Fase 3): what the director wants shown, and how the camera frames it.
+  setDuel(state: DuelStage): void;
+  setShot(name: ShotName, ms: number): void;
+  // Stage motion (doc 02 section 4.2): ambient only when Full; beatMs is --dur-beat (0 with reduced motion).
+  setMotion(ambient: boolean, beatMs: number): void;
+  // The mouse over the Arena, -1..1, or null (doc 02 section 5.3).
+  pointer(p: readonly [number, number] | null): void;
   warmup(): Promise<number>;
   info(): RuntimeInfo;
   audit(): PaletteAudit | null;
@@ -94,6 +112,19 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
   let dirty = false;
   let looping = false;
   let disposed = false;
+  let duel: DuelScene | null = null;
+  let ambient = false;
+  let beatMs = 240;
+  let pointerAt: readonly [number, number] | null = null;
+  let report: CameraReport = { shot: '', transition: 'none', busy: false };
+  let sinceDraw = 0;
+  // Ambient-only frames (breathing, parallax) are drawn at 30 fps: enough for a slow drift, half the GPU time.
+  const AMBIENT_FRAME_MS = 1000 / 30;
+  const reportCamera = (next: CameraReport) => {
+    if (next.shot === report.shot && next.transition === report.transition && next.busy === report.busy) return;
+    report = next;
+    onEvent({ type: 'camera', camera: next });
+  };
 
   const canRender = () => !disposed && !lost && slot !== null && visible && !document.hidden && targets !== null && current !== null;
 
@@ -114,13 +145,32 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     onEvent({ type: 'info', info: info() });
   }
 
+  // One frame of the duel's motion: objects (koma) and the camera (smooth). True while anything still moves.
+  function animate(dtMs: number): boolean {
+    if (!duel || current !== duel) return false;
+    const moving = duel.step(dtMs);
+    const pose = duel.rig.update(dtMs, { ambient, pointer: pointerAt, blocking: false });
+    duel.camera.position.set(...pose.position);
+    duel.camera.fov = pose.fov;
+    duel.camera.lookAt(...pose.target);
+    duel.camera.updateProjectionMatrix();
+    const busy = moving || duel.rig.busy();
+    reportCamera({ shot: duel.rig.shot(), transition: report.transition, busy });
+    return busy;
+  }
+
   function tick(time: number): void {
     timer.update(time);
-    if (dirty && canRender()) {
+    const dtMs = Math.min(100, timer.getDelta() * 1000);
+    sinceDraw += dtMs;
+    const busy = canRender() ? animate(dtMs) : false;
+    const drift = ambient && current === duel && duel !== null;
+    if (canRender() && (dirty || busy || (drift && sinceDraw >= AMBIENT_FRAME_MS))) {
       dirty = false;
+      sinceDraw = 0;
       draw();
     }
-    if (!dirty || !canRender()) {
+    if (!canRender() || (!dirty && !busy && !drift)) {
       renderer.setAnimationLoop(null);
       looping = false;
     }
@@ -240,13 +290,18 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       requestRender();
     },
     show(name) {
-      if (name === 'calibration') {
+      // The lamp hangs straight down except in the duel, which aims it at the seat that owes a move.
+      (lights.uniforms.uLampDir!.value as { set(x: number, y: number, z: number): void }).set(0, -1, 0);
+      if (name === 'duel') {
+        duel ??= buildDuel({ scope, lights, pieces }, 1);
+        current = duel;
+      } else if (name === 'calibration') {
         calibration ??= buildCalibration(scope);
         current = calibration;
       } else if (name) {
         let built = showcases.get(name);
         if (!built) {
-          built = buildShowcase(name, { scope, lights, pieces });
+          built = buildShowcase(name as ShowcaseName, { scope, lights, pieces });
           showcases.set(name, built);
         }
         current = built;
@@ -255,7 +310,27 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       }
       lights.setBlobs(current?.blobs ?? []);
       fitCamera();
+      if (current !== duel) reportCamera({ shot: '', transition: 'none', busy: false });
       requestRender();
+    },
+    setDuel(state) {
+      duel?.set(state, beatMs);
+      requestRender();
+    },
+    setShot(name, ms) {
+      if (!duel) return;
+      duel.rig.setShot(name, ms);
+      reportCamera({ shot: name, transition: ms > 0 ? 'spring' : 'cut', busy: duel.rig.busy() });
+      requestRender();
+    },
+    setMotion(nextAmbient, nextBeat) {
+      ambient = nextAmbient;
+      beatMs = nextBeat;
+      requestRender();
+    },
+    pointer(p) {
+      pointerAt = p;
+      if (ambient) requestRender();
     },
     setArtCss(px) {
       if (px === artCss) return;

@@ -413,9 +413,12 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
     - Alasannya: dengan flag default, Chrome headless mencatat warning SwiftShader per context.
     - `'3d'` menambah `--use-angle=swiftshader --enable-unsafe-swiftshader`. Dengan SwiftShader otomatis, Chrome mencatat "GPU stall due to ReadPixels".
     - `'auto'` tidak menyuntik apa pun.
-  - **Atribut:** `.arena[data-stage="3d|flat"][data-stage-reason]` dan `.stage-slot[data-stage-slot][data-stage-state]`. `data-stage-shot`, `data-stage-transition`, dan `data-stage-busy` menyusul di Fase 3.
+  - **Atribut:** `.arena[data-stage="3d|flat"][data-stage-reason]` dan `.stage-slot[data-stage-slot][data-stage-state][data-stage-shot][data-stage-transition="cut|spring|none"][data-stage-busy="true|false"]`. Slot duel `.stage-slot[data-stage-slot="duel"]` hanya ada saat mode 3D dan duel klasik `in_session`.
+  - **Tombol move:** membawa `data-move` (aditif; label tetap huruf kecil). Director stage membacanya untuk hover/focus.
+  - **Kartu Account "Stage":** `[data-stage-settings]` dengan toggle "3D stage" dan "Calm stage" (`aria-pressed`). Disembunyikan selama alasan stage `rollout`. Dengan reduced motion, Calm terkunci on dengan kalimat alasan. `e2e-audio` memeriksanya (user 3, stage dipaksa 3d).
+  - **Plate 3D:** di mode 3D, kartu `[data-card-kind="pick"]` di kursi duel disembunyikan secara visual (pola `.sr-only`), tetapi tetap ada di DOM.
   - **Kartu galeri:** `[data-stage-card][data-stage][data-stage-reason][data-stage-state]`.
-  - **Score-row Debug Drawer:** "Stage", "Stage reason", "Stage state", "Stage tier", "Stage motion", "Art size", "Frames", "Draw calls", "Geometries", "Textures", "Programs", "Context losses", "Warm-up".
+  - **Score-row Debug Drawer:** "Stage", "Stage reason", "Stage state", "Stage tier", "Stage motion", "Stage shot", "Art size", "Frames", "Draw calls", "Geometries", "Textures", "Programs", "Context losses", "Warm-up".
   - **Hook dev:** `window.__rpsStageDebug` (`audit`, `info`, `sceneSummary`, `loseContext`, `restoreContext`), khusus build dev.
   - **Helper:** `stageOf`, `waitStageIdle`.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.

@@ -53,3 +53,62 @@
     border: 3px solid CanvasText;
   }
 }
+
+/* The 3D duel in the Arena (docs/threejs-immersion/02 section 3): the slot sits above the seats; the seats become two
+   short plates side by side at every width, so the seat zone is no taller than the flat layout and the move buttons
+   stay in view at 320x568. The 2D clash still plays at resolve (Fase 4 brings the 3D clash). */
+.arena__stage {
+  height: 9rem;
+  margin-bottom: var(--space-3);
+  box-shadow: var(--frame-ring);
+}
+
+@media (min-width: 600px) {
+  .arena__stage {
+    height: 10rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .arena__stage {
+    height: 14rem;
+  }
+}
+
+.arena[data-stage='3d'] .duel-seats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+/* You on the left at every width, the same side as your seat at the 3D table (the pods hold nothing focusable, so the
+   visual order never fights the tab order). */
+.arena[data-stage='3d'] .duel-seats > .pod--you {
+  order: -1;
+}
+
+/* Plates, not pods: the face-down cards are on the 3D table, so the DOM pick card is hidden from sight only (the same
+   pattern as .sr-only). It stays in the DOM for the E2E contract ([data-card-kind="pick"]) and for screen readers.
+   Each plate keeps its name, avatar, and the status pip ("Your move", "Thinking...", "Ready"). */
+.arena[data-stage='3d'] .duel-seats .move-card {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.arena[data-stage='3d'] .duel-seats .pod {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+@media (forced-colors: active) {
+  .arena__stage {
+    box-shadow: none;
+    border: 3px solid CanvasText;
+  }
+}

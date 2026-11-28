@@ -10,6 +10,9 @@
 //   6. the console stays clean throughout.
 //   7. the music (ADR 014, phase 10): one loop once signed in and baked, none after signing out, one again after
 //      signing in.
+//   8. the Account card "Stage" (ADR 015, docs/threejs-immersion/02 section 4.3), in a second browser with the 3D stage
+//      forced: "Calm stage" flips aria-pressed and is still on after signing out and in; with --reduced-motion it is
+//      locked on with its reason. The setting is put back afterwards.
 // Chrome runs with --mute-audio (launchChrome's default): the context still runs, nothing reaches the speakers.
 // Usage: node scripts/e2e-audio.mjs [--reduced-motion]   (needs `pnpm dev`)
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
@@ -111,6 +114,36 @@ run(async () => {
   } finally {
     await c.close();
   }
+
+  // 8. The stage settings card (ADR 015).
+  const s = await launchChrome({ port: 9385, reducedMotion, stage: '3d' });
+  try {
+    const page = s.page;
+    const calm = `[...document.querySelectorAll('[data-stage-settings] button')].find((b) => b.textContent.includes('Calm stage'))`;
+    await signInDev(page, USER);
+    await openScreen(page, 'account');
+    await page.waitFor(`!!document.querySelector('[data-stage-settings]')`, { label: 'Stage card', timeoutMs: 20_000 });
+    if (reducedMotion) {
+      const locked = await page.evaluate(`(${calm}).disabled && (${calm}).getAttribute('aria-pressed') === 'true' && document.querySelector('[data-stage-settings]').innerText.includes('Your system asks for reduced motion')`);
+      report('Stage card: with reduced motion, Calm stage is locked on and says why', locked === true);
+    } else {
+      const before = await page.evaluate(`(${calm}).getAttribute('aria-pressed')`);
+      await page.click('[data-stage-settings] button', 'Calm stage');
+      const flipped = await page.evaluate(`(${calm}).getAttribute('aria-pressed')`);
+      report('Stage card: Calm stage flips aria-pressed', before === 'false' && flipped === 'true', `${before} -> ${flipped}`);
+      await signOut(page);
+      await signInDev(page, USER);
+      await openScreen(page, 'account');
+      await page.waitFor(`!!document.querySelector('[data-stage-settings]')`, { label: 'Stage card again', timeoutMs: 20_000 });
+      report('Stage card: Calm stage is still on after signing out and in', (await page.evaluate(`(${calm}).getAttribute('aria-pressed')`)) === 'true');
+      await page.click('[data-stage-settings] button', 'Calm stage');
+    }
+    reportConsole(results, [['user 3 (stage)', page]]);
+    await signOut(page);
+  } finally {
+    await s.close();
+  }
+
   if (results.failures) throw new ScriptError(`${results.failures} check(s) failed`);
   console.log(`\nAll audio checks passed${reducedMotion ? ' (reduced motion)' : ''}.`);
 });

@@ -54,6 +54,7 @@ import { ClashStage } from '../components/game/ClashStage';
 import { clashKind, clashWinner, seedFrom } from '../match/clashScript';
 import { skipClash, useClashStage, type ClashFrame } from '../match/clashSequencer';
 import { useStage } from '../stage/stageStore';
+import { StageSlot } from '../stage/StageSlot';
 
 type MatchStoreRematch = MatchStoreState['rematch'];
 
@@ -137,6 +138,9 @@ export function MatchPanel() {
         ) : null}
 
         {atTable ? <TableView opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)} /> : null}
+        {/* ADR 015: the 3D duel above the seats while the round is on (docs/threejs-immersion/02 section 3). Outside
+            the verdict card, so one shot can run on into the next round; at resolve the 2D clash plays as before. */}
+        {stage3d.mode === '3d' && match.phase === 'in_session' && !atTable ? <StageSlot name="duel" className="arena__stage" /> : null}
         {match.phase === 'in_session' && !atTable ? (
           <ClassicRound
             opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)}
@@ -220,6 +224,7 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
         <ScoreRow label="Stage state" value={stage3d.state} />
         <ScoreRow label="Stage tier" value={stage3d.tier} />
         <ScoreRow label="Stage motion" value={stage3d.motion} />
+        <ScoreRow label="Stage shot" value={stage3d.shot || 'none'} />
         <ScoreRow label="Art size" value={stage3d.artSize || 'not drawn yet'} />
         <ScoreRow label="Frames" value={String(stage3d.frames)} />
         <ScoreRow label="Draw calls" value={String(stage3d.drawCalls)} />
@@ -545,6 +550,7 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
             key={move}
             type="button"
             className={cx('move-button', 'px-frame', myMove === move && 'is-selected')}
+            data-move={move}
             data-sfx="hover"
             disabled={busy || Boolean(myMove)}
             aria-pressed={myMove === move}

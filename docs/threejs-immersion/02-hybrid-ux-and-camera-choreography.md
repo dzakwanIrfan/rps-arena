@@ -102,6 +102,17 @@ Intinya: frame 3D **menggantikan** ruang yang sudah ada dan tidak menambah tingg
 
 Angka ≥ 600 adalah usulan awal. Fase 3 (duel) dan Fase 5 (meja) mengukurnya dengan probe 320, 375, 768, 960, dan 1280 di kedua tema, lalu memperbaiki tabel ini.
 
+**Terukur di Fase 3 (2026-11-29, duel Quick Match nyata, mode 3D vs flat):**
+
+| Viewport | Zona flat | Zona 3D (slot + plate) | Bawah tombol move flat / 3D | Kesimpulan |
+| --- | --- | --- | --- | --- |
+| 320×568 | 388 px | 304 px (144 + 160) | 794 / 722 px | 3D lebih rendah dari flat dan tombol move 72 px lebih tinggi. Kedua mode sudah di bawah lipatan sebelum Fase 3 (temuan lama) |
+| 768×900 | 204 px | 240 px (160 + 80) | 558 / 606 px | tombol move tetap terlihat |
+| 1280×800 | 172 px | 272 px (224 + 48) | 534 / 646 px | tombol move tetap terlihat |
+
+- Plate ringkas: kartu `pick` DOM disembunyikan secara visual di mode 3D (tetap ada di DOM untuk E2E dan pembaca layar), karena kartu telungkup ada di meja 3D.
+- **Penyesuaian aturan:** "zona 3D ≤ flat" tetap berlaku di bawah 600 px, tempat anggaran 320×568 berlaku. Di 600 px ke atas syaratnya menjadi "tombol move terlihat tanpa scroll", karena memenuhi "≤ flat" di 1280 berarti slot ≤ 124 px (sekitar 62 baris art pixel), terlalu kecil untuk meja.
+
 ### 3.2 Sketsa 320 px
 
 ```text
