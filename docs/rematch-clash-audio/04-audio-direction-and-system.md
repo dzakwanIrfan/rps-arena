@@ -247,6 +247,29 @@ Layer duel masuk dalam 1,2 detik saat ronde dimulai, dan keluar dalam 1,5 detik 
 
 Waktu bake diukur di Sound board, bukan ditebak. Kalau satu potongan idle lebih dari 50 ms (ambang long task), bake dipecah per birama atau dipindah ke Worker (`new Worker(new URL('./bake.worker.ts', import.meta.url), { type: 'module' })`).
 
+### 5.4 Catatan implementasi Fase 9 (2026-11-28)
+
+**Hasil ukur** (Chrome headless, dari sampel hasil bake):
+
+| Layer | RMS | Peak | Total bake | Birama terlambat | Memori |
+| --- | --- | --- | --- | --- | --- |
+| menu | −25,0 dBFS | −11,2 dBFS | 192 ms | 38,3 ms | 3,51 MB |
+| duel | −28,0 dBFS | −9,2 dBFS | 55 ms | 22,2 ms | 3,51 MB |
+
+- Gabungan kedua layer sekitar −23 dBFS (diuji di `music.test.ts`, rentang −27 sampai −21).
+- Satu birama paling lama 38,3 ms, di bawah ambang 50 ms, jadi Worker tidak dibuat.
+- Memori BGM 7,02 MB (perkiraan awal di §2: 7,4 MB).
+
+**Uji seam diubah.** Tes "RMS 50 ms pertama dan terakhir berbeda kurang dari 1 dB" (§5.2 poin 4) tidak dipakai, karena birama 1 diawali petikan koto. Onset itu wajar di setiap birama, tetapi membuat 50 ms pertama selalu jauh lebih keras daripada ekor birama 16. Yang diuji sekarang:
+- dengungan yang menembus titik loop bergerak tidak lebih besar dari gerak sinyal di 100 ms sebelumnya (terukur: menu 0,0002 vs 0,0008, duel 0,0013 vs 0,0050);
+- 200 ms pertama tidak putus (RMS paling rendah 12 dB di bawah rata-rata layer).
+
+**19 cue untuk 20 baris tabel §4.**
+- Baris 6 (hyoshigi lembut) memakai `hyoshigi-double` dengan `levelDb: -16`.
+- Varian material seri (`clash-deflect` `rock`/`paper`/`scissors`) dan charge segel (`charge-whoosh` `seal`) dipilih lewat nama.
+
+**Room:** IR derau meluruh 1,2 s, stereo. Setiap cue punya kirim room sendiri (`roomDb`), dan suara UI tetap kering.
+
 ## 6. Ducking dan variasi
 
 - Ducking pada `duck.gain`: `cancelScheduledValues(t)`, lalu `setValueAtTime(nilaiSekarang, t)`, lalu `setTargetAtTime(target, t, attack / 3)`. Pelepasan memakai `setTargetAtTime(1, tLepas, release / 3)`. `cancelAndHoldAtTime` tidak dipakai karena ketersediaannya terbatas (MDN).

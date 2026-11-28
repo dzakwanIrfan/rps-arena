@@ -378,3 +378,73 @@
   align-items: flex-end;
   gap: 12px;
 }
+
+/* ---- Sound board (#__ui, ADR 014): measurement tables. Dev gallery only; no motion. ---- */
+.sound-board {
+  display: grid;
+  gap: 12px;
+}
+
+.sound-board__heading {
+  margin: 12px 0 0;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+/* A wide table scrolls inside its own box on a phone; the page itself never scrolls sideways. */
+.sound-board__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sound-board__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+}
+
+.sound-board__caption {
+  margin: 0;
+  color: var(--ink-muted);
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+}
+
+.sound-board__table th,
+.sound-board__table td {
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 2px solid var(--line);
+}
+
+.sound-board__table thead th {
+  color: var(--ink-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.sound-board__table tbody th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sound-board__table td:not(.sound-board__event) {
+  white-space: nowrap;
+}
+
+.sound-board__event {
+  min-width: 16ch;
+}
+
+.sound-board__plays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sound-board__plays .px-btn {
+  min-width: 44px;
+}

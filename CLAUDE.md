@@ -28,7 +28,7 @@ Di produksi, backend DS-lite menjadi dedicated server di AMS (diklaim Session le
 ```text
 apps/client/src/ags/       sdk.ts, auth.ts, lobby.ts, session.ts, matchmaking.ts, progression.ts, commerce.ts, telemetry.ts
 apps/client/src/panels/    satu panel UI per pilar: Account, Social, Match, Progress, Store, Log
-apps/client/src/audio/     audioManager.ts (satu-satunya pemegang AudioContext), settings.ts, cues.ts, bank.ts, synth/ (DSP murni), useAudio.ts (ADR 014)
+apps/client/src/audio/     audioManager.ts (satu-satunya pemegang AudioContext), settings.ts, cues.ts (19 cue), motif.ts, music.ts + bgm.ts (BGM dua layer), bank.ts, synth/ (DSP murni), useAudio.ts (ADR 014); Sound board di dev/SoundBoard.tsx
 apps/client/src/components/ ui/ (primitif Pixel*), pixel-art/ (sprite SVG); plus shell/, state/, styles/ (UI v2, dibuat bertahap)
 apps/server/src/ags/       serverToken.ts, agsFetch.ts, wrapper per layanan
 apps/server/src/plugins/   auth.ts (verifikasi JWT pemain)

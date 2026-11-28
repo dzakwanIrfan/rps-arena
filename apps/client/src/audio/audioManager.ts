@@ -1,7 +1,10 @@
-import { createBank, type Bank } from './bank';
+import { createBank, type Bank, type CueStats } from './bank';
+import { createBgm, type Bgm } from './bgm';
 import { CUES, type CueId } from './cues';
+import { BARS, createLayerRender, MUSIC_LAYERS, MUSIC_SAMPLE_RATE, type LayerRender, type MusicLayer } from './music';
 import { clampLevel, loadSettings, saveSettings, type AudioSettings, type SettingsStorage } from './settings';
-import { fromDb } from './synth/measure';
+import { fromDb, toDb } from './synth/measure';
+import { roomImpulse } from './synth/room';
 
 // ADR 014: the one place that owns the AudioContext (doc 04 section 3). No context exists before the player's first
 // activation (click, tap, or key), so Chrome never logs its autoplay warning and the E2E scripts, which fail on any
@@ -14,10 +17,41 @@ export interface AudioSnapshot {
   muted: boolean;
   music: number;
   effects: number;
-  // Music sources playing (phase 9); doc 04 section 3.4 requires exactly 1 once music exists.
+  // Sets of music sources playing: 0 or 1 (doc 04 section 3.4).
   bgmInstances: number;
+  layers: Record<MusicLayer, boolean>;
+  // Bars of music baked so far, of 32 (two layers of 16).
+  musicBars: number;
   lastCue: CueId | null;
   bakeMs: Partial<Record<CueId, number>>;
+  // Measured on the baked samples (Sound board, doc 04 section 7).
+  stats: AudioStats;
+}
+
+export interface MusicStats {
+  rmsDb: number;
+  peakDb: number;
+  // The jump at the loop point, and the largest jump in the 100 ms before it, as amplitudes.
+  seamJump: number;
+  neighbourJump: number;
+  bakeMs: number;
+  // The slowest single idle slice (one bar); doc 04 section 5.3 moves baking to a Worker above 50 ms.
+  longestSliceMs: number;
+  bytes: number;
+}
+
+export interface AudioStats {
+  cues: Partial<Record<CueId, CueStats>>;
+  music: Partial<Record<MusicLayer, MusicStats>>;
+}
+
+export interface PlayOptions {
+  // A named variant (the material of a draw, the seal charge).
+  variant?: string;
+  // A specific round-robin variant (the Sound board); otherwise they are taken in turn.
+  index?: number;
+  // Overrides the recipe's level (the softer hyoshigi at the clash faceoff).
+  levelDb?: number;
 }
 
 type Listener = () => void;
@@ -49,7 +83,7 @@ export interface AudioEnv {
 const ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const;
 const MAX_VOICES = 12;
 const REPEAT_WINDOW_MS = 40;
-const ROOM_SEND_DB = -18;
+const MUSIC_BAR_TOTAL = BARS * MUSIC_LAYERS.length;
 
 function isActivation(event: Event): boolean {
   if (event.type === 'keydown') return (event as KeyboardEvent).key !== 'Escape';
@@ -65,13 +99,20 @@ interface Graph {
   music: GainNode;
   musicVisible: GainNode;
   duck: GainNode;
+  meter: AnalyserNode;
 }
 
 export interface AudioManager {
   snapshot(): AudioSnapshot;
   subscribe(listener: Listener): () => void;
   // Plays a cue now; returns false when it did not (locked, muted, or a repeat within 40 ms).
-  play(id: CueId): boolean;
+  play(id: CueId, options?: PlayOptions): boolean;
+  // The music (bgm.ts). startMusic returns false while it is still baking.
+  startMusic(): boolean;
+  setLayer(layer: MusicLayer, on: boolean): void;
+  stopMusic(): void;
+  // The loudest sample at the output over the analyser's window, in dBFS (Sound board meter).
+  peakDb(): number;
   // Lowers the music by `db` for `ms`; overlapping ducks keep the deepest (doc 04 section 6).
   duck(db: number, ms: number): void;
   setMuted(muted: boolean): void;
@@ -86,6 +127,9 @@ export function createAudioManager(env: AudioEnv): AudioManager {
   let ctx: AudioContext | null = null;
   let graph: Graph | null = null;
   let bank: Bank | null = null;
+  let bgm: Bgm | null = null;
+  let musicBars = 0;
+  const musicStats: Partial<Record<MusicLayer, MusicStats>> = {};
   let lastCue: CueId | null = null;
   let listening = false;
   // A cue asked for by the very click that unlocks audio (Test sound, unmute) plays once the context runs.
@@ -101,9 +145,12 @@ export function createAudioManager(env: AudioEnv): AudioManager {
     muted: settings.muted,
     music: settings.music,
     effects: settings.effects,
-    bgmInstances: 0,
+    bgmInstances: bgm?.instances() ?? 0,
+    layers: bgm?.layers() ?? { menu: true, duel: false },
+    musicBars,
     lastCue,
-    bakeMs: bank?.timings() ?? {},
+    bakeMs: Object.fromEntries(Object.entries(bank?.stats() ?? {}).map(([id, st]) => [id, st.bakeMs])),
+    stats: { cues: bank?.stats() ?? {}, music: { ...musicStats } },
   });
   let snap = build();
   const emit = () => {
@@ -140,14 +187,24 @@ export function createAudioManager(env: AudioEnv): AudioManager {
     master.connect(warm);
     warm.connect(limiter);
     limiter.connect(c.destination);
+    const meter = c.createAnalyser();
+    meter.fftSize = 2048;
+    limiter.connect(meter);
 
     const sfx = gain(settings.effects);
     sfx.connect(master);
-    // The shared room (doc 04 section 3.2). The impulse response arrives in phase 9; an empty convolver is silent.
-    const room = gain(fromDb(ROOM_SEND_DB));
+    // The shared room (doc 04 section 3.2): each cue sends to it at its own level (roomDb), so every sound sits in
+    // the same space.
+    const room = gain(1);
     const convolver = c.createConvolver();
+    const [left, right] = roomImpulse(c.sampleRate);
+    const ir = c.createBuffer(2, left.length, c.sampleRate);
+    ir.getChannelData(0).set(left);
+    ir.getChannelData(1).set(right);
+    convolver.normalize = false;
+    convolver.buffer = ir;
     room.connect(convolver);
-    convolver.connect(master);
+    convolver.connect(sfx);
 
     const music = gain(settings.music);
     const musicLowpass = c.createBiquadFilter();
@@ -159,7 +216,7 @@ export function createAudioManager(env: AudioEnv): AudioManager {
     musicLowpass.connect(musicVisible);
     musicVisible.connect(duck);
     duck.connect(master);
-    return { master, sfx, room, music, musicVisible, duck };
+    return { master, sfx, room, music, musicVisible, duck, meter };
   };
 
   const listen = (on: boolean) => {
@@ -182,7 +239,8 @@ export function createAudioManager(env: AudioEnv): AudioManager {
         const queued = pending;
         pending = null;
         if (queued) manager.play(queued);
-        bank?.bakeAll(env.idle, emit);
+        // Effects first, then the music one bar per idle slot (doc 04 section 3.3 rule 6).
+        bank?.bakeAll(env.idle, emit, bakeMusic);
       }
     } else if (next === 'suspended' || next === 'interrupted') {
       // Stopped by the browser or the OS: the next activation resumes it.
@@ -198,6 +256,7 @@ export function createAudioManager(env: AudioEnv): AudioManager {
       ctx = env.createContext();
       graph = createGraph(ctx);
       bank = createBank(ctx, env.now);
+      bgm = createBgm(ctx, graph.music, env.setTimer);
       ctx.addEventListener('statechange', sync);
     }
     state = 'unlocking';
@@ -220,6 +279,52 @@ export function createAudioManager(env: AudioEnv): AudioManager {
     if (env.hasBeenActive() !== true && !isActivation(event)) return;
     unlock();
   }
+
+  // One bar per idle slot, measured, so baking never holds the main thread for long (doc 04 section 5.3).
+  const bakeMusic = () => {
+    const c = ctx;
+    if (!c || musicBars > 0) return;
+    const baked = {} as Record<MusicLayer, AudioBuffer>;
+    const queue: [MusicLayer, number][] = MUSIC_LAYERS.flatMap((layer) => Array.from({ length: BARS }, (_, bar) => [layer, bar] as [MusicLayer, number]));
+    const renders = new Map<MusicLayer, LayerRender>();
+    const spent = new Map<MusicLayer, { ms: number; longest: number }>();
+    const step = () => {
+      const job = queue.shift();
+      if (!job || state === 'closed') return;
+      const [layer, bar] = job;
+      const started = env.now();
+      const render = renders.get(layer) ?? createLayerRender(layer, MUSIC_SAMPLE_RATE);
+      renders.set(layer, render);
+      render.renderBar(bar);
+      if (bar === BARS - 1) {
+        const done = render.finish();
+        const buffer = c.createBuffer(1, done.samples.length, MUSIC_SAMPLE_RATE);
+        buffer.getChannelData(0).set(done.samples);
+        baked[layer] = buffer;
+        renders.delete(layer);
+        const took = env.now() - started;
+        const t = spent.get(layer) ?? { ms: 0, longest: 0 };
+        musicStats[layer] = {
+          rmsDb: done.rmsDb,
+          peakDb: done.peakDb,
+          seamJump: done.seamJump,
+          neighbourJump: done.neighbourJump,
+          bakeMs: Math.round((t.ms + took) * 10) / 10,
+          longestSliceMs: Math.round(Math.max(t.longest, took) * 10) / 10,
+          bytes: done.samples.length * 4,
+        };
+      } else {
+        const took = env.now() - started;
+        const t = spent.get(layer) ?? { ms: 0, longest: 0 };
+        spent.set(layer, { ms: t.ms + took, longest: Math.max(t.longest, took) });
+      }
+      musicBars += 1;
+      if (musicBars === MUSIC_BAR_TOTAL) bgm?.setBuffers(baked);
+      emit();
+      env.idle(step);
+    };
+    env.idle(step);
+  };
 
   const onVisibility = () => {
     if (!graph || !env.doc) return;
@@ -246,7 +351,7 @@ export function createAudioManager(env: AudioEnv): AudioManager {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    play(id) {
+    play(id, options = {}) {
       if (settings.muted) return false;
       if (state === 'unlocking') pending = id;
       if (state !== 'running' || !ctx || !graph || !bank) return false;
@@ -256,10 +361,12 @@ export function createAudioManager(env: AudioEnv): AudioManager {
       lastPlayed.set(id, now);
 
       const recipe = CUES[id];
-      const variants = bank.variants(id);
-      const index = turn.get(id) ?? 0;
-      turn.set(id, index + 1);
-      const buffer = variants[index % variants.length];
+      let index = options.index;
+      if (index === undefined && !options.variant) {
+        index = turn.get(id) ?? 0;
+        turn.set(id, index + 1);
+      }
+      const buffer = bank.buffer(id, { index, variant: options.variant });
       if (!buffer) return false;
 
       // The oldest voice gives way, so a burst of sounds never piles up past 12.
@@ -271,21 +378,51 @@ export function createAudioManager(env: AudioEnv): AudioManager {
       source.buffer = buffer;
       source.detune.value = (env.random() * 2 - 1) * recipe.detuneCents;
       const gain = ctx.createGain();
-      gain.gain.value = fromDb(recipe.levelDb + (env.random() * 2 - 1) * recipe.gainJitterDb);
+      gain.gain.value = fromDb((options.levelDb ?? recipe.levelDb) + (env.random() * 2 - 1) * recipe.gainJitterDb);
       source.connect(gain);
       gain.connect(graph.sfx);
+      let send: GainNode | null = null;
+      if (recipe.roomDb !== undefined) {
+        send = ctx.createGain();
+        send.gain.value = fromDb(recipe.roomDb);
+        gain.connect(send);
+        send.connect(graph.room);
+      }
       const voice = { source, gain };
       voices.push(voice);
       source.addEventListener('ended', () => {
         const at = voices.indexOf(voice);
         if (at !== -1) voices.splice(at, 1);
         gain.disconnect();
+        send?.disconnect();
       });
       source.start();
       lastCue = id;
       if (recipe.duck) manager.duck(recipe.duck.db, recipe.duck.ms);
       emit();
       return true;
+    },
+    startMusic() {
+      if (state !== 'running' || !bgm) return false;
+      const started = bgm.ensurePlaying();
+      emit();
+      return started;
+    },
+    setLayer(layer, on) {
+      bgm?.setLayer(layer, on);
+      emit();
+    },
+    stopMusic() {
+      bgm?.stop();
+      emit();
+    },
+    peakDb() {
+      if (!graph) return -Infinity;
+      const data = new Float32Array(graph.meter.fftSize);
+      graph.meter.getFloatTimeDomainData(data);
+      let max = 0;
+      for (const v of data) max = Math.max(max, Math.abs(v));
+      return Math.round(toDb(max) * 10) / 10;
     },
     duck(db, ms) {
       if (!graph) return;

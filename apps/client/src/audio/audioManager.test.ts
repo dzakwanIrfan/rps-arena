@@ -1,124 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createAudioManager, type AudioEnv } from './audioManager';
 import { fromDb } from './synth/measure';
+import { FakeContext, FakeTarget, type ParamLog } from './testing/fakeAudio';
 
-// A fake Web Audio graph: enough surface for the manager, and a log of every scheduled AudioParam change.
-type Log = [string, number, number?][];
-
-class FakeParam {
-  constructor(
-    public value: number,
-    private log: Log,
-  ) {}
-  cancelScheduledValues(t: number) {
-    this.log.push(['cancel', t]);
-  }
-  setValueAtTime(v: number) {
-    this.log.push(['set', v]);
-  }
-  setTargetAtTime(v: number, _t: number, tau: number) {
-    this.log.push(['target', v, tau]);
-    this.value = v;
-  }
-}
-
-class FakeNode {
-  connect() {}
-  disconnect() {}
-}
-
-class FakeSource extends FakeNode {
-  buffer: unknown = null;
-  detune: FakeParam;
-  started = false;
-  stopped = false;
-  private ended: (() => void)[] = [];
-  constructor(log: Log) {
-    super();
-    this.detune = new FakeParam(0, log);
-  }
-  addEventListener(_type: string, fn: () => void) {
-    this.ended.push(fn);
-  }
-  start() {
-    this.started = true;
-  }
-  stop() {
-    this.stopped = true;
-    for (const fn of this.ended) fn();
-  }
-}
-
-class FakeContext {
-  state: 'suspended' | 'running' | 'closed' = 'suspended';
-  sampleRate = 8_000;
-  currentTime = 0;
-  destination = new FakeNode();
-  sources: FakeSource[] = [];
-  closed = false;
-  log: Log = [];
-  private onState: (() => void)[] = [];
-  private release: (() => void) | null = null;
-  // When false, resume() waits for finishResume(): the context is still starting inside the gesture.
-  constructor(private resumeNow = true) {}
-  createGain = () => Object.assign(new FakeNode(), { gain: new FakeParam(1, this.log) });
-  createBiquadFilter = () => Object.assign(new FakeNode(), { type: '', frequency: new FakeParam(0, this.log) });
-  createDynamicsCompressor = () =>
-    Object.assign(new FakeNode(), {
-      threshold: new FakeParam(0, this.log),
-      knee: new FakeParam(0, this.log),
-      ratio: new FakeParam(0, this.log),
-      attack: new FakeParam(0, this.log),
-      release: new FakeParam(0, this.log),
-    });
-  createConvolver = () => new FakeNode();
-  createBufferSource = () => {
-    const s = new FakeSource(this.log);
-    this.sources.push(s);
-    return s;
-  };
-  createBuffer = (_c: number, length: number) => {
-    const data = new Float32Array(length);
-    return { length, getChannelData: () => data };
-  };
-  addEventListener(_type: string, fn: () => void) {
-    this.onState.push(fn);
-  }
-  resume() {
-    if (!this.resumeNow) return new Promise<void>((resolve) => (this.release = resolve));
-    this.state = 'running';
-    for (const fn of this.onState) fn();
-    return Promise.resolve();
-  }
-  finishResume() {
-    this.state = 'running';
-    for (const fn of this.onState) fn();
-    this.release?.();
-  }
-  suspendFromOutside() {
-    this.state = 'suspended';
-    for (const fn of this.onState) fn();
-  }
-  close() {
-    this.closed = true;
-    this.state = 'closed';
-    return Promise.resolve();
-  }
-}
-
-class FakeTarget {
-  listeners = new Map<string, (e: Event) => void>();
-  visibilityState: DocumentVisibilityState = 'visible';
-  addEventListener(type: string, fn: (e: Event) => void) {
-    this.listeners.set(type, fn);
-  }
-  removeEventListener(type: string) {
-    this.listeners.delete(type);
-  }
-  fire(type: string, init: { isTrusted?: boolean; key?: string; pointerType?: string } = {}) {
-    this.listeners.get(type)?.({ type, isTrusted: true, ...init } as unknown as Event);
-  }
-}
+type Log = ParamLog;
 
 function setup({ startWithoutGesture = false, resumeNow = true, hasBeenActive = null as boolean | null } = {}) {
   const contexts: FakeContext[] = [];
@@ -126,6 +11,7 @@ function setup({ startWithoutGesture = false, resumeNow = true, hasBeenActive = 
   const doc = new FakeTarget();
   const storage = new Map<string, string>();
   const timers: (() => void)[] = [];
+  const idleQueue: (() => void)[] = [];
   let now = 1_000;
   const deps: AudioEnv = {
     createContext: () => {
@@ -138,13 +24,17 @@ function setup({ startWithoutGesture = false, resumeNow = true, hasBeenActive = 
     storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => void storage.set(k, v) },
     now: () => now,
     random: () => 0.5,
-    idle: (task) => task(),
+    idle: (task) => idleQueue.push(task),
     setTimer: (task) => timers.push(task),
     canStartWithoutGesture: () => startWithoutGesture,
     hasBeenActive: () => hasBeenActive,
   };
   const manager = createAudioManager(deps);
-  return { manager, contexts, target, doc, storage, timers, tick: (ms: number) => (now += ms) };
+  // Idle work (baking) runs only when a test asks for it.
+  const flush = () => {
+    while (idleQueue.length) idleQueue.shift()?.();
+  };
+  return { manager, contexts, target, doc, storage, timers, flush, tick: (ms: number) => (now += ms) };
 }
 
 const lastTarget = (log: Log) => log.filter((e) => e[0] === 'target').at(-1)?.[1];
@@ -293,8 +183,36 @@ describe('AudioManager playback', () => {
     expect(t.manager.play('ui-click')).toBe(false);
   });
 
-  it('records the measured bake time per cue', () => {
+  it('bakes every cue, then the music bar by bar, and measures both', () => {
     const t = running();
-    expect(Object.keys(t.manager.snapshot().bakeMs).sort()).toEqual(['hyoshigi-double', 'ui-click']);
+    t.flush();
+    const snap = t.manager.snapshot();
+    expect(Object.keys(snap.bakeMs)).toHaveLength(19);
+    expect(snap.musicBars).toBe(32);
+    expect(snap.stats.music.menu?.longestSliceMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('plays a named variant and a level override, and sends room cues to the room', () => {
+    const t = running();
+    t.manager.play('clash-deflect', { variant: 'rock' });
+    t.tick(50);
+    t.manager.play('hyoshigi-double', { levelDb: -16 });
+    expect(t.manager.snapshot().lastCue).toBe('hyoshigi-double');
+    expect(t.contexts[0]?.sources.filter((s) => s.started)).toHaveLength(2);
+  });
+
+  it('starts one set of music sources however often it is asked, and stops it', () => {
+    const t = running();
+    expect(t.manager.startMusic()).toBe(false);
+    t.flush();
+    for (let i = 0; i < 5; i++) t.manager.startMusic();
+    const loops = t.contexts[0]?.sources.filter((s) => s.loop) ?? [];
+    expect(loops).toHaveLength(2);
+    expect(new Set(loops.map((s) => s.startedAt)).size).toBe(1);
+    expect(t.manager.snapshot().bgmInstances).toBe(1);
+    t.manager.setLayer('duel', true);
+    expect(t.manager.snapshot().layers).toEqual({ menu: true, duel: true });
+    t.manager.stopMusic();
+    expect(t.manager.snapshot().bgmInstances).toBe(0);
   });
 });

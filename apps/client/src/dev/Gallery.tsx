@@ -16,6 +16,7 @@ import { VerdictCard } from '../panels/MatchPanel';
 import { TableBoard } from '../panels/TableView';
 import { VerdictMove } from '../panels/VerdictMove';
 import { applyTheme, type Theme } from '../theme';
+import { SoundBoard } from './SoundBoard';
 import { SpriteSheet } from './SpriteSheet';
 import { createSequencer, useSequencer } from '../components/game/sequencer';
 import { motionDurations, motionMode } from '../lib/motion';
@@ -96,6 +97,11 @@ export function Gallery() {
       </div>
 
       <SpriteSheet />
+
+      {/* ADR 014, doc 04 section 9.3: every sound, listened to and approved by the user 2026-11-28. */}
+      <PixelCard titleId="g-sound-board" title="Sound board">
+        <SoundBoard />
+      </PixelCard>
 
       <PixelCard titleId="g-buttons" title="Buttons">
         <div className="px-actions">
