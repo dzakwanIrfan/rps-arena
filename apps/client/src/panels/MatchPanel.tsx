@@ -138,9 +138,10 @@ export function MatchPanel() {
         ) : null}
 
         {atTable ? <TableView opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)} /> : null}
-        {/* ADR 015: the 3D duel above the seats while the round is on (docs/threejs-immersion/02 section 3). Outside
-            the verdict card, so one shot can run on into the next round; at resolve the 2D clash plays as before. */}
-        {stage3d.mode === '3d' && match.phase === 'in_session' && !atTable ? <StageSlot name="duel" className="arena__stage" /> : null}
+        {/* ADR 015: the 3D duel above the seats while the round is on (docs/threejs-immersion/02 section 3), and the
+            3D clash above the verdict once it resolves (Fase 4). Outside the verdict card, so one shot runs on from the
+            round into the clash and into the next round; in 3D the 2D clash stage stays in the DOM, not on screen. */}
+        {stage3d.mode === '3d' && (match.phase === 'in_session' || match.phase === 'resolved') && referee.kind !== 'table' ? <StageSlot name="duel" className="arena__stage" /> : null}
         {match.phase === 'in_session' && !atTable ? (
           <ClassicRound
             opponentName={opponent.kind === 'waiting' ? 'Your opponent' : nameOf(opponent.userId)}

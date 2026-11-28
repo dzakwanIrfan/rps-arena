@@ -13,6 +13,9 @@
 //   Fase 3: the duel preview runs the stage director: the camera leans to whoever owes a move and settles; the stage
 //      holds no piece of the opponent; with reduced motion every move is a cut and, like the Calm setting, nothing is
 //      drawn while the table is still.
+//   Fase 4: the nine clashes play on the 3D table with the 2D budget and shot order, end on the storyboard stills
+//      inside the palette, Skip and instant are cuts, 20 replays allocate nothing, a new round clears the clash, a
+//      coin lands only for a paid win, and with Calm or reduced motion the stage stops drawing once a clash rests.
 // Usage: node scripts/e2e-stage.mjs   (needs `pnpm dev`)
 import { run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
@@ -105,8 +108,10 @@ run(async () => {
       );
 
       // Docking (VERIFY in doc 02 section 1): moving the canvas to another parent keeps its context.
+      // Clicked in the page: the card grew with the clash demos, and a coordinate click measured while it still lays out
+      // can land on the next row (seen once in e2e-all).
       const framesBefore = (await page.evaluate(debug('info()'))).frames;
-      await page.click('button', 'Move to the other slot');
+      await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Move to the other slot').click()`);
       await page.waitFor(`document.querySelector('.stage-canvas')?.parentElement?.dataset.stageSlot === 'gallery-b' && (${debug('info()')}?.frames ?? 0) > ${framesBefore}`, {
         label: 'docked in slot B',
         timeoutMs: 10_000,
@@ -132,7 +137,7 @@ run(async () => {
       // Leak baseline: 20 redraws and slot moves allocate nothing new.
       const baseline = await page.evaluate(debug('info()'));
       for (let i = 0; i < 20; i++) {
-        await page.click('button', 'Move to the other slot');
+        await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Move to the other slot').click()`);
         await page.evaluate(debug('audit()'));
       }
       await delay(300);
@@ -184,6 +189,101 @@ run(async () => {
       const duelScene = await page.evaluate(debug('sceneSummary()'));
       // SECURITY (doc 02 section 9.3): the only pieces are yours; the opponent is a seat and, once they chose, a card back.
       report('duel preview: the stage holds no piece of the opponent, only a card back', duelScene.objects.every((n) => !n.startsWith('piece:') || n.startsWith('piece:you')), duelScene.objects.join(' '));
+
+      // Fase 4: the nine clashes on the 3D table (docs/threejs-immersion/03 section 7), from the gallery's own
+      // sequencer through the same director as the Arena. Buttons are clicked in the page (el.click), so the page does
+      // not scroll the slot out of view, which would pause the stage.
+      const clickText = (text) => page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`);
+      const clashBeat = `document.querySelector('[data-clash-demos]')?.dataset.clashBeat`;
+      await page.evaluate(`document.querySelector('.stage-slot:not([data-stage-shot=""])').scrollIntoView({ block: 'start' })`);
+      const DEMOS = ['Slash, you win', 'Slash, you lose', 'Smash, you win', 'Smash, you lose', 'Seal, you win', 'Seal, you lose', 'Draw, rock', 'Draw, paper', 'Draw, scissors'];
+      const played = [];
+      for (const demo of DEMOS) {
+        const started = Date.now();
+        await clickText(demo);
+        const shotsSeen = [];
+        let beat = '';
+        while (beat !== 'done' && Date.now() - started < 8_000) {
+          beat = await page.evaluate(clashBeat);
+          const shot = await page.evaluate(slotA('stageShot'));
+          if (shot && shotsSeen[shotsSeen.length - 1] !== shot) shotsSeen.push(shot);
+          await delay(10);
+        }
+        const ms = Date.now() - started;
+        await page.waitFor(`${slotA('stageBusy')} === 'false'`, { label: `${demo} settled`, timeoutMs: 5_000 }).catch(() => undefined);
+        const audit = await page.evaluate(debug('audit()'));
+        const objects = (await page.evaluate(debug('sceneSummary()'))).objects;
+        played.push({ demo, ms, shotsSeen, audit, objects });
+      }
+      const order = ['clash_faceoff', 'clash_charge', 'clash_impact', 'clash_settle'];
+      report(
+        'clash 3D: all nine reach the final frame through faceoff, charge, impact, settle',
+        played.every((p) => order.every((s) => p.shotsSeen.includes(s)) && p.shotsSeen.filter((s) => s.startsWith('clash_')).every((s, i, a) => i === 0 || order.indexOf(s) >= order.indexOf(a[i - 1]))),
+        played.map((p) => `${p.demo}: ${p.shotsSeen.join('>')}`).join('; '),
+      );
+      // The 2D budget: 2420 ms to the final frame; polling and SwiftShader add a little.
+      report('clash 3D: each takes the 2D budget (2420 ms, within 150 ms)', played.every((p) => Math.abs(p.ms - 2420) <= 150), played.map((p) => p.ms).join(', '));
+      report('clash 3D: every final frame stays inside the palette', played.every((p) => p.audit && p.audit.outside.length === 0), played.map((p) => p.audit?.outside.length ?? 'none').join(', '));
+      report(
+        'clash 3D: the final stills match the storyboard (cut halves, broken scissors, ofuda, both pieces in a draw)',
+        played[0].objects.some((n) => n.includes('cut-a')) &&
+          played[2].objects.some((n) => n.includes('scissors') && n.endsWith('-broken')) &&
+          played[4].objects.some((n) => n.startsWith('piece:ofuda')) &&
+          played[6].objects.filter((n) => /^piece:(you|them)-rock/.test(n)).length === 2,
+        played.map((p) => `${p.demo}: ${p.objects.filter((n) => n.startsWith('piece:')).join(' ')}`).join('; '),
+      );
+      // Both themes on one still (smash, the busiest one), with the coin that lands once the win is paid (R-38; the
+      // gallery pays 300 ms after the clash). A loss never shows one.
+      await clickText('Smash, you win');
+      await page.waitFor(`${clashBeat} === 'done'`, { label: 'smash done', timeoutMs: 8_000 });
+      const coinLanded = await page
+        .waitFor(`${debug('sceneSummary()')}?.objects.includes('piece:coin') && ${slotA('stageBusy')} === 'false'`, { label: 'coin landed', timeoutMs: 3_000 })
+        .then(() => true, () => false);
+      report(
+        'clash 3D: a coin lands on your side only once the win is paid, never on a loss',
+        coinLanded && played.filter((p) => p.demo.includes('lose') || p.demo.startsWith('Draw')).every((p) => !p.objects.includes('piece:coin')),
+      );
+      const clashAudits = [];
+      for (const theme of ['light', 'dark']) clashAudits.push(await auditIn(theme));
+      await page.evaluate(`document.documentElement.dataset.theme = 'light'`);
+      report('clash 3D: the smash still is in the palette in Parchment and Slate', clashAudits.every((a) => a && a.outside.length === 0), clashAudits.map((a) => `${a?.colors.length} colours, ${a?.outside.join(' ') || 'none'} outside`).join(' / '));
+      // Skip: straight to the final frame, a camera cut to settle.
+      await clickText('Slash, you win');
+      await page.waitFor(`${clashBeat} === 'charge'`, { label: 'slash charge', timeoutMs: 5_000 });
+      await clickText('Skip');
+      await page.waitFor(`${clashBeat} === 'done'`, { label: 'skipped', timeoutMs: 2_000 });
+      const skipped = { shot: await page.evaluate(slotA('stageShot')), transition: await page.evaluate(slotA('stageTransition')) };
+      report('clash 3D: Skip cuts to the final frame', skipped.shot === 'clash_settle' && skipped.transition === 'cut', JSON.stringify(skipped));
+      // Instant (the ?motion=instant path): the final still at once, every move a cut.
+      await clickText('Clash instantly');
+      const instantAt = Date.now();
+      await clickText('Seal, you lose');
+      await page.waitFor(`${clashBeat} === 'done'`, { label: 'instant done', timeoutMs: 2_000 });
+      const instantMs = Date.now() - instantAt;
+      report('clash 3D instant: the final still within 300 ms, by a cut', instantMs <= 300 && (await page.evaluate(slotA('stageTransition'))) === 'cut', `${instantMs} ms, ${await page.evaluate(slotA('stageTransition'))}`);
+      await clickText('Clash at normal speed');
+      // Leak: 20 more clashes allocate nothing new (the meshes and the particle pools are built once per piece).
+      const clashBase = await page.evaluate(debug('info()'));
+      await clickText('Clash instantly');
+      for (let i = 0; i < 20; i++) {
+        await clickText(DEMOS[i % DEMOS.length]);
+        await page.waitFor(`${clashBeat} === 'done'`, { label: 'replay done', timeoutMs: 2_000 });
+        await delay(30);
+      }
+      await clickText('Clash at normal speed');
+      await delay(300);
+      const clashAfter = await page.evaluate(debug('info()'));
+      report(
+        'clash 3D: 20 replays allocate nothing new',
+        clashAfter.geometries <= clashBase.geometries && clashAfter.textures === clashBase.textures && clashAfter.programs === clashBase.programs,
+        `geometries ${clashBase.geometries}->${clashAfter.geometries}, textures ${clashBase.textures}->${clashAfter.textures}, programs ${clashBase.programs}->${clashAfter.programs}`,
+      );
+      // Back to a round: the clash leaves the table and the opponent is a card back again.
+      await clickText('Nobody chose yet');
+      await clickText('They chose');
+      await delay(400);
+      const back = (await page.evaluate(debug('sceneSummary()'))).objects;
+      report('clash 3D: a new round clears the clash and shows no piece of the opponent', back.every((n) => !n.startsWith('piece:them') && !n.includes('cut-')) && back.includes('card:them'), back.filter((n) => /piece|card/.test(n)).join(' '));
 
       const built = await page.evaluate(debug('info()'));
       for (let i = 0; i < 10; i++) await show(['room', 'pieces', 'props'][i % 3]);
@@ -237,6 +337,19 @@ run(async () => {
       const f1 = (await page.evaluate(debug('info()'))).frames;
       if (label === 'reduced motion') report('reduced motion: the camera cuts', transition === 'cut', transition);
       report(`${label}: nothing is drawn while the table is still`, f1 === f0, `${f1 - f0} frames in 2 s`);
+      // Fase 4: after a clash (the lantern swings after a smash) the stage comes to rest and stops drawing.
+      // The slot must be on screen: a slot out of view pauses the stage (and its busy flag) by design.
+      await page.evaluate(`document.querySelector('.stage-slot:not([data-stage-shot=""])').scrollIntoView({ block: 'start' })`);
+      await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Smash, you win').click()`);
+      await page.waitFor(`document.querySelector('[data-clash-demos]')?.dataset.clashBeat === 'done'`, { label: 'clash done', timeoutMs: 8_000 });
+      const rested = await page
+        .waitFor(`document.querySelector('.stage-slot:not([data-stage-shot=""])')?.dataset.stageBusy === 'false'`, { label: 'clash at rest', timeoutMs: 8_000 })
+        .then(() => true, () => false);
+      await delay(400);
+      const c0 = (await page.evaluate(debug('info()'))).frames;
+      await delay(1_500);
+      const c1 = (await page.evaluate(debug('info()'))).frames;
+      report(`${label}: after a clash the stage comes to rest and stops drawing`, rested && c1 === c0, `${c1 - c0} frames in 1.5 s`);
       reportConsole(results, [[label, page]]);
     } finally {
       await c.close();

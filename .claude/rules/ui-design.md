@@ -162,7 +162,7 @@ Berlaku untuk canvas 3D di slot gameplay (`.stage-slot`). Rinciannya ada di `doc
   - tidak ada teks langsung di atas canvas tanpa surface token di belakangnya.
 - **Palet:** setiap pixel stage adalah warna token (palette audit 100%). Cahaya adalah petunjuk, warna adalah makna (dokumen 03 §2.4).
 - **Boleh:**
-  - kamera per beat: push-in ≤ 10%, whip 240 ms, FOV punch ≤ 4°;
+  - kamera per beat: push-in ≤ 10%, whip 240 ms, FOV punch ≤ 4° (clash: −3°, satu kali di impact);
   - satu trauma shake per ronde atau hand, yang menggantikan shake DOM di mode 3D;
   - kilatan lokal seperti ADR 013;
   - ambient hanya di setelan Full: breathing ±0,15°, parallax mouse ≤ 1,5°, lentera, debu, reaksi BGM.
@@ -413,10 +413,13 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
     - Alasannya: dengan flag default, Chrome headless mencatat warning SwiftShader per context.
     - `'3d'` menambah `--use-angle=swiftshader --enable-unsafe-swiftshader`. Dengan SwiftShader otomatis, Chrome mencatat "GPU stall due to ReadPixels".
     - `'auto'` tidak menyuntik apa pun.
-  - **Atribut:** `.arena[data-stage="3d|flat"][data-stage-reason]` dan `.stage-slot[data-stage-slot][data-stage-state][data-stage-shot][data-stage-transition="cut|spring|none"][data-stage-busy="true|false"]`. Slot duel `.stage-slot[data-stage-slot="duel"]` hanya ada saat mode 3D dan duel klasik `in_session`.
+  - **Atribut:** `.arena[data-stage="3d|flat"][data-stage-reason]` dan `.stage-slot[data-stage-slot][data-stage-state][data-stage-shot][data-stage-transition="cut|spring|none"][data-stage-busy="true|false"]`. Slot duel `.stage-slot[data-stage-slot="duel"]` hanya ada di mode 3D untuk duel klasik, saat `in_session` dan `resolved` (Fase 4: clash 3D diputar di slot yang sama, di atas kartu hasil).
   - **Tombol move:** membawa `data-move` (aditif; label tetap huruf kecil). Director stage membacanya untuk hover/focus.
   - **Kartu Account "Stage":** `[data-stage-settings]` dengan toggle "3D stage" dan "Calm stage" (`aria-pressed`). Disembunyikan selama alasan stage `rollout`. Dengan reduced motion, Calm terkunci on dengan kalimat alasan. `e2e-audio` memeriksanya (user 3, stage dipaksa 3d).
   - **Plate 3D:** di mode 3D, kartu `[data-card-kind="pick"]` di kursi duel disembunyikan secara visual (pola `.sr-only`), tetapi tetap ada di DOM.
+  - **Clash 3D (Fase 4):** di mode 3D, `.clash-stage` tidak dirender (`display: none`), tetapi tetap ada di DOM dengan semua atribut `data-clash*` dan kelas palet `.clash-actor--them`, jadi `waitClashIdle` dan `e2e-skins` tetap bekerja tanpa animasi CSS yang berjalan di belakang canvas. Slot duel memakai shot `clash_faceoff`, `clash_charge`, `clash_impact`, `clash_settle` (urutan itu); Skip dan clash yang tidak ditonton berakhir dengan cut ke `clash_settle`. Kartu hasil (frame dan isi) muncul bersama verdict. `sceneSummary()` menamai bidak clash `piece:<you|them>-<move>-<skin>-<frame>` dan pool partikel `fx:particles-<spark|shard|fleck>`, tanpa nama move, jadi uji kebocoran di `e2e-duel` tetap berlaku.
+  - **Demo clash galeri:** 9 tombol ("Slash, you win" sampai "Draw, scissors"), "Skip", "Clash at normal speed", "Clash instantly"; beat demo di `[data-clash-demos][data-clash-beat]`. Klik lewat `el.click()` agar slot tidak ter-scroll keluar layar (stage berhenti menggambar saat slot tidak terlihat).
+  - **Flag `--stage 3d`:** `e2e-duel`, `e2e-rematch` (juga dengan `--reduced-motion`), `e2e-skins`.
   - **Kartu galeri:** `[data-stage-card][data-stage][data-stage-reason][data-stage-state]`.
   - **Score-row Debug Drawer:** "Stage", "Stage reason", "Stage state", "Stage tier", "Stage motion", "Stage shot", "Art size", "Frames", "Draw calls", "Geometries", "Textures", "Programs", "Context losses", "Warm-up".
   - **Hook dev:** `window.__rpsStageDebug` (`audit`, `info`, `sceneSummary`, `loseContext`, `restoreContext`), khusus build dev.

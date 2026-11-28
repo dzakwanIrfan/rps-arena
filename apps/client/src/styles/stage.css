@@ -56,7 +56,7 @@
 
 /* The 3D duel in the Arena (docs/threejs-immersion/02 section 3): the slot sits above the seats; the seats become two
    short plates side by side at every width, so the seat zone is no taller than the flat layout and the move buttons
-   stay in view at 320x568. The 2D clash still plays at resolve (Fase 4 brings the 3D clash). */
+   stay in view at 320x568. */
 .arena__stage {
   height: 9rem;
   margin-bottom: var(--space-3);
@@ -104,6 +104,22 @@
 .arena[data-stage='3d'] .duel-seats .pod {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
+}
+
+/* Fase 4: at resolve the clash plays on the 3D table, so the 2D clash stage (aria-hidden, decorative) is not
+   rendered: no second shake or flash, no CSS animation running behind the canvas. It stays in the DOM with its
+   data-clash* attributes and the opponent's sprite classes, the E2E contract (ui-design.md section 10). */
+.arena[data-stage='3d'] .clash-stage {
+  display: none;
+}
+
+/* With the clash above it on the table, the result card would wait as an empty frame: in 3D the card (frame included)
+   arrives with the verdict instead. Opacity only, and its height is reserved from the first frame, so nothing below
+   moves. */
+@media (prefers-reduced-motion: no-preference) {
+  .arena[data-stage='3d'] .verdict-card--playing {
+    animation: control-in var(--dur-beat) var(--ease-step) var(--t-verdict) both;
+  }
 }
 
 @media (forced-colors: active) {

@@ -1,6 +1,8 @@
 import { matchKey } from '@rps-arena/shared/types';
 import { getAuthState, subscribeAuth } from '../ags/auth';
 import { motionDurations, motionMode } from '../lib/motion';
+import { getClashCue, getClashStage, subscribeClash } from '../match/clashSequencer';
+import { seedFrom } from '../match/clashScript';
 import { getMatchStore, subscribeMatch } from '../match/matchStore';
 import { valueOf } from '../state/load';
 import { player } from '../state/player';
@@ -17,16 +19,29 @@ import { subscribeStage, getStage } from './stageStore';
 
 let stop: (() => void) | null = null;
 
-// The match as the stage may see it: whether the opponent chose, never what (doc 02 section 9.3).
+// The match as the stage may see it: whether the opponent chose, never what (doc 02 section 9.3). Their move and
+// skin come in `result`, which exists only once the referee resolved the round, the same frame the DOM shows them.
 function matchView(): StageMatchView {
   const s = getMatchStore();
   const m = s.match;
-  return {
-    phase: m.phase,
-    key: m.phase === 'in_session' || m.phase === 'resolved' ? matchKey(m.sessionId, m.round) : null,
-    myMove: s.myMove,
-    opponentMoved: s.opponentMoved,
-  };
+  const key = m.phase === 'in_session' || m.phase === 'resolved' ? matchKey(m.sessionId, m.round) : null;
+  let result: StageMatchView['result'] = null;
+  if (m.phase === 'resolved' && key) {
+    const auth = getAuthState();
+    const me = auth.kind === 'signed-in' ? auth.session.userId : '';
+    const opponent = Object.keys(m.result.moves).find((id) => id !== me);
+    const mine = m.result.moves[me];
+    const theirs = opponent ? m.result.moves[opponent] : undefined;
+    if (mine && theirs) {
+      result = { mine, theirs, mySkin: m.result.skins?.[me] ?? null, theirSkin: (opponent && m.result.skins?.[opponent]) || null, seed: seedFrom(key) };
+    }
+  }
+  return { phase: m.phase, key, myMove: s.myMove, opponentMoved: s.opponentMoved, result };
+}
+
+function clashView() {
+  const st = getClashStage();
+  return { beat: st.beat, displayed: st.displayed, cue: getClashCue() };
 }
 
 const loadout = () => valueOf(player.get().inventory)?.loadout ?? {};
@@ -68,8 +83,14 @@ export function installStage(): void {
   const director = createStageDirector({
     stage: stageCommands,
     match: { get: matchView, subscribe: subscribeMatch },
+    clash: { get: clashView, subscribe: subscribeClash },
     loadout: { get: loadout, subscribe: player.subscribe },
+    reward: { get: () => player.get().reward, subscribe: player.subscribe },
     beatMs: () => motionDurations(motionMode()).beat,
+    clashMs: () => {
+      const d = motionDurations(motionMode());
+      return { faceoff: d.faceoff, charge: d.charge, hitstop: d.hitstop, effect: d.effect, shake: d.shake };
+    },
     doc: document,
   });
 

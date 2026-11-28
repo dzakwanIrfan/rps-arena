@@ -40,6 +40,13 @@ describe('shots', () => {
     const seen = (d: number, aspect: number) => 2 * d * Math.tan((26 * Math.PI) / 360) * aspect;
     expect(seen(narrow.distance, 124 / 72)).toBeLessThanOrEqual(SHOTS.duel_wait.width * 0.7 + 1e-6);
   });
+
+  it('keeps the whole clash in frame on narrow slots (a knocked-away piece lands 30 cm out)', () => {
+    const narrow = fitShot(SHOTS.clash_settle, 288 / 144);
+    const seen = 2 * narrow.distance * Math.tan((26 * Math.PI) / 360) * (288 / 144);
+    expect(seen).toBeGreaterThanOrEqual(2 * 36);
+    expect(fitShot(SHOTS.clash_settle, 1.5).distance).toBeGreaterThan(fitShot(SHOTS.duel_wait, 1.5).distance * 0.4);
+  });
 });
 
 describe('camera rig', () => {
@@ -69,6 +76,18 @@ describe('camera rig', () => {
     // Parallax stays inside 1.5 degrees (plus a breath) of the shot's target.
     const fit = fitShot(SHOTS.duel_wait, 2);
     expect(moved).toBeLessThanOrEqual(Math.tan(((1.5 + 0.15) * Math.PI) / 180) * fit.distance + 1e-6);
+  });
+
+  it('leans the target and the camera together along the table, and back', () => {
+    const rig = createRig();
+    rig.setShot('clash_charge', 0);
+    const centred = rig.update(16, still);
+    rig.setShot('clash_charge', 0, 5);
+    const leaned = rig.update(16, still);
+    expect(leaned.target[0] - centred.target[0]).toBeCloseTo(5, 5);
+    expect(leaned.position[0] - centred.position[0]).toBeCloseTo(5, 5);
+    rig.setShot('clash_settle', 0);
+    expect(rig.update(16, still).target[0]).toBeCloseTo(0, 5);
   });
 
   it('caps the FOV punch at 4 degrees and lets the shake die out', () => {

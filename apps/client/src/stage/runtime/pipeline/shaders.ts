@@ -41,6 +41,12 @@ uniform float uSteps[RAMPS];
 uniform float uRoom;
 uniform float uInk;
 uniform float uPaper;
+uniform float uAsh;
+uniform float uTerracotta;
+// Fase 4 effects, in art pixels: ring (centre x, y, radius, push +1 out / -1 in), flash (x, y, radius), kento (0/1).
+uniform vec4 uRing;
+uniform vec3 uFlash;
+uniform float uKento;
 
 float bayer2(vec2 a) {
   a = floor(a);
@@ -63,43 +69,77 @@ bool emissiveAt(ivec2 p) {
   return mod(floor(texelFetch(tG, p, 0).b * 255.0 + 0.5), 2.0) > 0.5;
 }
 
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  ivec2 last = textureSize(tG, 0) - 1;
+bool flagAt(ivec2 p, float bit) {
+  return mod(floor(floor(texelFetch(tG, p, 0).b * 255.0 + 0.5) / bit), 2.0) > 0.5;
+}
+
+// The colour of the object at p (no outline): its ramp, dithered between steps ("bokashi"). A loser (flag 4) is
+// painted from the ash ramp, the palette swap of the 2D stage.
+vec3 fill(ivec2 p) {
   vec4 g = texelFetch(tG, p, 0);
-  float id = floor(g.a * 255.0 + 0.5);
-  ivec2 right = min(p + ivec2(1, 0), last);
-  ivec2 up = min(p + ivec2(0, 1), last);
-  ivec2 left = max(p - ivec2(1, 0), ivec2(0));
-  ivec2 down = max(p - ivec2(0, 1), ivec2(0));
-  // Halo instead of bloom (doc 03 section 3, step 5): a one-pixel ring of paper at half dither coverage around a pixel
-  // that gives light, so a glow stays inside the palette.
-  bool lit = emissiveAt(p);
-  bool nearLight = !lit && (emissiveAt(left) || emissiveAt(right) || emissiveAt(up) || emissiveAt(down));
-  if (nearLight && bayer4(gl_FragCoord.xy) < 0.5) {
-    gl_FragColor = vec4(rampColor(uPaper, uSteps[int(uPaper)] - 1.0), 1.0);
-    return;
-  }
-  // Background: the darkest step of the room, never an empty black.
-  if (id < 0.5) {
-    gl_FragColor = vec4(rampColor(uRoom, 0.0), 1.0);
-    return;
-  }
-  // The silhouette on every side, and one pixel between two objects (right and up only, so the line stays 1 px).
-  bool edge = idAt(left) < 0.5 || idAt(right) < 0.5 || idAt(up) < 0.5 || idAt(down) < 0.5;
-  edge = edge || idAt(right) != id || idAt(up) != id;
-  float z = depthAt(p);
-  edge = edge || abs(depthAt(right) - z) > 0.002 || abs(depthAt(up) - z) > 0.002;
-  if (edge) {
-    gl_FragColor = vec4(rampColor(uInk, 0.0), 1.0);
-    return;
-  }
-  float ramp = floor(g.r * 255.0 + 0.5);
+  float ramp = flagAt(p, 4.0) ? uAsh : floor(g.r * 255.0 + 0.5);
   float n = uSteps[int(ramp)];
   float pos = clamp(g.g, 0.0, 1.0) * (n - 1.0);
   float i = floor(pos);
   float s = (pos - i) > bayer4(gl_FragCoord.xy) ? i + 1.0 : i;
-  gl_FragColor = vec4(rampColor(ramp, min(s, n - 1.0)), 1.0);
+  return rampColor(ramp, min(s, n - 1.0));
+}
+
+// The sumi outline at p: the silhouette on every side, and one pixel between two objects (right and up only, so the
+// line stays 1 px). Your own piece (flag 2) wears the terracotta frame of the selected move.
+bool edgeAt(ivec2 p, ivec2 last) {
+  float id = idAt(p);
+  if (id < 0.5) return false;
+  ivec2 right = min(p + ivec2(1, 0), last);
+  ivec2 up = min(p + ivec2(0, 1), last);
+  ivec2 left = max(p - ivec2(1, 0), ivec2(0));
+  ivec2 down = max(p - ivec2(0, 1), ivec2(0));
+  bool edge = idAt(left) < 0.5 || idAt(right) < 0.5 || idAt(up) < 0.5 || idAt(down) < 0.5;
+  edge = edge || idAt(right) != id || idAt(up) != id;
+  float z = depthAt(p);
+  return edge || abs(depthAt(right) - z) > 0.002 || abs(depthAt(up) - z) > 0.002;
+}
+
+void main() {
+  ivec2 last = textureSize(tG, 0) - 1;
+  vec2 frag = gl_FragCoord.xy;
+  ivec2 p = ivec2(frag);
+  // Shockwave (Fase 4): inside the ring's band, read one art pixel further out (or in, for a seal), so the picture
+  // bends without a single colour outside the palette.
+  if (uRing.z > 0.0) {
+    vec2 d = frag - uRing.xy;
+    float r = length(d);
+    if (abs(r - uRing.z) < 1.5 && r > 0.0) p = clamp(p + ivec2(round(normalize(d) * uRing.w)), ivec2(0), last);
+  }
+  // Kento slip (Fase 4, 60 ms at the impact): the ink layer reads one pixel right, the colour layer one pixel left.
+  ivec2 inkAt = uKento > 0.5 ? min(p + ivec2(1, 0), last) : p;
+  ivec2 colorAt = uKento > 0.5 ? max(p - ivec2(1, 0), ivec2(0)) : p;
+  // Local flash (Fase 4, 60 ms, ADR 013): paper at 60% dither coverage, only around the impact, never the screen.
+  if (uFlash.z > 0.0 && distance(frag, uFlash.xy) < uFlash.z && bayer4(frag) < 0.6) {
+    gl_FragColor = vec4(rampColor(uPaper, uSteps[int(uPaper)] - 1.0), 1.0);
+    return;
+  }
+  // Halo instead of bloom (doc 03 section 3, step 5): a one-pixel ring of paper at half dither coverage around a pixel
+  // that gives light, so a glow stays inside the palette.
+  ivec2 left = max(p - ivec2(1, 0), ivec2(0));
+  ivec2 right = min(p + ivec2(1, 0), last);
+  ivec2 up = min(p + ivec2(0, 1), last);
+  ivec2 down = max(p - ivec2(0, 1), ivec2(0));
+  bool nearLight = !emissiveAt(p) && (emissiveAt(left) || emissiveAt(right) || emissiveAt(up) || emissiveAt(down));
+  if (nearLight && bayer4(frag) < 0.5) {
+    gl_FragColor = vec4(rampColor(uPaper, uSteps[int(uPaper)] - 1.0), 1.0);
+    return;
+  }
+  if (edgeAt(inkAt, last)) {
+    gl_FragColor = vec4(flagAt(inkAt, 2.0) ? rampColor(uTerracotta, 0.0) : rampColor(uInk, 0.0), 1.0);
+    return;
+  }
+  // Background: the darkest step of the room, never an empty black.
+  if (idAt(colorAt) < 0.5) {
+    gl_FragColor = vec4(rampColor(uRoom, 0.0), 1.0);
+    return;
+  }
+  gl_FragColor = vec4(fill(colorAt), 1.0);
 }`;
 
 // Art resolution to the canvas: k whole buffer pixels per art pixel, letterboxed in the room's darkest colour.

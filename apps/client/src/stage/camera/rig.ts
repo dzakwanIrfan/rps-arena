@@ -28,7 +28,8 @@ export const MAX_ANGULAR_SPEED = (120 * Math.PI) / 180;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 export interface Rig {
-  setShot(name: ShotName, ms: number): void;
+  // lean: the target (and the camera with it) slides this many cm along the table, toward the attack (clash_charge).
+  setShot(name: ShotName, ms: number, lean?: number): void;
   setAspect(aspect: number): void;
   // Fase 4 impulses: a FOV punch (degrees, held for `holdMs`, back over `backMs`) and a trauma shake.
   punch(degrees: number, holdMs: number, backMs: number): void;
@@ -53,14 +54,15 @@ export function createRig(seed = 1): Rig {
   let trauma = 0;
   let traumaDecay = 0;
   let distance = 100;
+  let leanX = 0;
 
   const all = (): Spring[] => [...pos, ...tgt, fov];
   const aim = (ms: number) => {
     const fit = fitShot(SHOTS[name], aspect);
     distance = fit.distance;
     const omega = omegaFor(ms);
-    fit.position.forEach((v, i) => Object.assign(pos[i]!, { target: v, omega }));
-    fit.target.forEach((v, i) => Object.assign(tgt[i]!, { target: v, omega }));
+    fit.position.forEach((v, i) => Object.assign(pos[i]!, { target: v + (i === 0 ? leanX : 0), omega }));
+    fit.target.forEach((v, i) => Object.assign(tgt[i]!, { target: v + (i === 0 ? leanX : 0), omega }));
     Object.assign(fov, { target: fit.fov, omega });
     if (!Number.isFinite(omega)) for (const s of all()) Object.assign(s, { value: s.target, velocity: 0 });
   };
@@ -70,8 +72,9 @@ export function createRig(seed = 1): Rig {
   const noise = (t: number, k: number) => Math.sin(t * 0.031 + seed * 1.7 + k * 11.3) * 0.6 + Math.sin(t * 0.073 + seed * 0.3 + k * 5.1) * 0.4;
 
   return {
-    setShot(next, ms) {
+    setShot(next, ms, lean = 0) {
       name = next;
+      leanX = lean;
       aim(ms);
     },
     setAspect(next) {

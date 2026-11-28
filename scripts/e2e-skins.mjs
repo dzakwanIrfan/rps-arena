@@ -5,6 +5,8 @@
 // Usage: apps/server/node_modules/.bin/tsx scripts/e2e-skins.mjs   (tsx: it reads the SKU from ags-config.ts;
 //        needs `pnpm dev` and `pnpm ags:setup --apply`). Player 1 spends 30 RPSC once, on the first run.
 // Exit code 2 means BLOCKED: AGS reports missing configuration, so the run proves nothing about the code yet.
+// --stage 3d (ADR 015): both screens draw the 3D stage; B's table holds no piece of A before the result, and after it
+// A's scissors stands on B's table in A's skin (the referee's result, the same as the DOM).
 import { AGS_CONFIG } from '../packages/shared/src/ags-config.ts';
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { launchChrome } from './lib/cdp.mjs';
@@ -22,6 +24,9 @@ import {
   signOut,
 } from './lib/e2e.mjs';
 
+const stageArg = process.argv.indexOf('--stage');
+const stage = stageArg !== -1 ? process.argv[stageArg + 1] : 'flat';
+const stageObjects = `(globalThis.__rpsStageDebug?.sceneSummary().objects ?? []).join(' ')`;
 const SKU = 'skin-scissors-garden';
 const NAME = 'Garden Shears';
 if (AGS_CONFIG.skins[SKU] !== 'scissors') throw new Error(`${SKU} is not a scissors skin in ags-config.ts`);
@@ -43,8 +48,9 @@ run(async () => {
   loadEnv();
   const results = reporter();
   const { report } = results;
-  const a = await launchChrome({ port: 9381 });
-  const b = await launchChrome({ port: 9382 });
+  if (!['flat', '3d'].includes(stage)) throw new ScriptError('--stage takes flat or 3d');
+  const a = await launchChrome({ port: 9381, stage });
+  const b = await launchChrome({ port: 9382, stage });
   try {
     await signInDev(a.page, 1);
     await signInDev(b.page, 2);
@@ -95,6 +101,10 @@ run(async () => {
     // 4. While the round is open, B sees that A chose, and nothing about the skin.
     await b.page.waitFor(`document.body.innerText.includes('Your opponent has chosen')`, { label: 'B sees that A chose' });
     report("B sees no trace of A's skin before the referee decides", !(await b.page.evaluate(skinVisible)));
+    if (stage === '3d') {
+      const scene = await b.page.evaluate(stageObjects);
+      report("3D stage: B's table holds a card back for A, no piece and no skin", scene.includes('card:them') && !/piece:them|garden/.test(scene), scene.replace(/room[:\w-]* ?|prop[:\w-]* ?/g, ''));
+    }
 
     // 5. B plays paper; scissors wins. B's result card draws A's scissors in A's skin, named in the caption.
     await b.page.waitFor(enabledMove('paper'), { label: 'B can play paper', timeoutMs: 30_000 });
@@ -110,6 +120,12 @@ run(async () => {
     );
     report("B's result card names A's skin (data-skin from the referee)", seen.skin === SKU, seen.skin ?? 'none');
     report("B's result card draws and names it", seen.drawn && seen.caption.includes(NAME), seen.caption);
+    if (stage === '3d') {
+      const shown = await b.page
+        .waitFor(`/piece:them-scissors-${SKU}/.test(${stageObjects})`, { label: "A's skinned scissors on B's table", timeoutMs: 10_000 })
+        .then(() => true, () => false);
+      report("3D stage: after the result A's scissors stands on B's table in A's skin", shown, (await b.page.evaluate(stageObjects)).replace(/room[:\w-]* ?|prop[:\w-]* ?/g, ''));
+    }
     await a.page.waitFor(phaseIs('resolved'), { label: 'A resolved', timeoutMs: 30_000 });
     const mine = await a.page.evaluate(`document.querySelector('.verdict__move figcaption')?.textContent ?? ''`);
     report("A's own result card shows the same skin", mine.includes(NAME), mine);
@@ -127,5 +143,5 @@ run(async () => {
     await b.close();
   }
   if (results.failures) throw new ScriptError(`${results.failures} check(s) failed`);
-  if (!process.exitCode) console.log('\nAll skin checks passed.');
+  if (!process.exitCode) console.log(`\nAll skin checks passed${stage === '3d' ? ' (3D stage)' : ''}.`);
 });

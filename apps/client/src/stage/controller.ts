@@ -2,7 +2,7 @@ import { decideStageMode, needsProbe, type StageReason, type StageSurface } from
 import { currentMotion, stageEnv } from './env';
 import { probeWebGL, releaseProbe } from './probe';
 import type { ShotName } from './camera/shots';
-import type { DuelStage, StageCommands } from './director';
+import type { ClashStage, DuelStage, StageCommands, StageImpulse } from './director';
 import type { PaletteAudit, RuntimeEvent, RuntimeInfo, StageRuntime, StageView } from './runtime/StageRuntime';
 import { activeSlotElement, activeSlotName, subscribeSlots } from './slots';
 import { getStage, resetStage, setStage } from './stageStore';
@@ -145,8 +145,10 @@ export const stageRunning = (): boolean => runtime !== null;
 // What the stage director (director.ts) drives; every call is a no-op while the stage is flat.
 export const stageCommands: StageCommands = {
   show: (view) => runtime?.show(view),
-  setShot: (name: ShotName, ms: number) => runtime?.setShot(name, ms),
+  setShot: (name: ShotName, ms: number, lean?: number) => runtime?.setShot(name, ms, lean),
   setDuel: (state: DuelStage) => runtime?.setDuel(state),
+  setClash: (state: ClashStage | null) => runtime?.setClash(state),
+  impulse: (i: StageImpulse) => runtime?.impulse(i),
 };
 
 // Stage motion (docs/threejs-immersion/02 section 4.2) and the --dur-beat camera moves use.

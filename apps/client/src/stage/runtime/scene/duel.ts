@@ -1,9 +1,11 @@
 import type { Move } from '@rps-arena/shared/types';
-import { Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Group, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { skinArtFor } from '../../../components/pixel-art/skins';
 import { CARD_BACK } from '../../../components/pixel-art/sprites';
 import { createRig, type Rig } from '../../camera/rig';
-import type { DuelStage, Spotlight } from '../../director';
+import type { ClashStage, DuelStage, Spotlight } from '../../director';
+import { ROOM } from '../../roomKit';
+import { buildClashLayer, type ClashEffects } from './clashLayer';
 import { lying, MOVE, sharedParts, standing, type ShowcaseKit, type StageScene } from './showcase';
 import { TABLE_TOP } from './room';
 
@@ -21,6 +23,10 @@ const AIM: Record<Spotlight, number> = { you: -SEAT_X, them: SEAT_X, none: 0 };
 export interface DuelScene extends StageScene {
   rig: Rig;
   set(state: DuelStage, beatMs: number): void;
+  // The clash (Fase 4): null leaves it and goes back to the round on the table.
+  setClash(state: ClashStage | null): void;
+  // The screen effects of the clash for the compositor, in world space; null outside a clash.
+  effects(): ClashEffects | null;
   // Advances the motion by dt and returns true while something still moves (the loop keeps running).
   step(dtMs: number): boolean;
 }
@@ -53,7 +59,14 @@ export function buildDuel(kit: ShowcaseKit, seed: number): DuelScene {
   theirCard.name = 'card:them';
   myCard.visible = false;
   theirCard.visible = false;
-  scene.add(room, lamp, lantern, myCard, theirCard);
+  // The lantern swings from the top of its cord (smash), so it hangs from a pivot there.
+  const cordTop = ROOM.lantern.height + 60;
+  const lanternPivot = new Group();
+  lanternPivot.position.copy(lantern.position).add(new Vector3(0, cordTop, 0));
+  lantern.position.set(0, -cordTop, 0);
+  lanternPivot.add(lantern);
+  const clash = buildClashLayer(kit);
+  scene.add(room, lamp, lanternPivot, myCard, theirCard, clash.group);
 
   // Your hover pieces, built on first use with your own skin for that move (loadout); never anyone else's.
   const pieces = new Map<string, Mesh>();
@@ -85,14 +98,21 @@ export function buildDuel(kit: ShowcaseKit, seed: number): DuelScene {
   const lampAim = new Vector3();
 
   const apply = () => {
-    const x = at(aim, now);
+    const inClash = clash.active();
+    const x = inClash ? (clash.lampAim() ?? at(aim, now)) : at(aim, now);
     lampPos.copy(kit.lights.uniforms.uLampPos!.value as Vector3);
     lampAim.set(x, TABLE_TOP, 2).sub(lampPos).normalize();
     (kit.lights.uniforms.uLampDir!.value as Vector3).copy(lampAim);
+    lanternPivot.rotation.z = inClash ? clash.lantern() : 0;
+    // During the clash the cards stand up in the middle of the table (clashLayer.ts); the hover piece is gone.
+    myCard.visible = !inClash && Boolean(state?.myCard);
+    theirCard.visible = !inClash && Boolean(state?.theirCard);
+    if (shownPiece) shownPiece.visible = !inClash;
     myCard.position.x = at(slide.you, now);
     theirCard.position.x = at(slide.them, now);
     if (shownPiece) shownPiece.position.y = restY + at(rise, now);
     const blobs: [number, number, number][] = [];
+    if (inClash) blobs.push(...clash.shadows());
     if (shownPiece?.visible) blobs.push([-SEAT_X, 2, 7]);
     if (myCard.visible) blobs.push([myCard.position.x, CARD_Z, 4]);
     if (theirCard.visible) blobs.push([theirCard.position.x, CARD_Z, 4]);
@@ -143,10 +163,16 @@ export function buildDuel(kit: ShowcaseKit, seed: number): DuelScene {
       }
       apply();
     },
+    setClash(next) {
+      clash.set(next, now);
+      apply();
+    },
+    effects: () => (clash.active() ? clash.effects() : null),
     step(dtMs) {
       now += dtMs;
+      const clashMoving = clash.step(now);
       apply();
-      return !(done(aim, now) && done(rise, now) && done(slide.you, now) && done(slide.them, now));
+      return clashMoving || !(done(aim, now) && done(rise, now) && done(slide.you, now) && done(slide.them, now));
     },
   };
   return duel;

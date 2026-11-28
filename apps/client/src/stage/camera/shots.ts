@@ -8,6 +8,8 @@ export interface Shot {
   dir: Vec3;
   width: number;
   height: number;
+  // The width is what must stay in frame (the clash: a knocked-away piece), so narrow slots do not tighten it.
+  keepWidth?: boolean;
   fov: number;
 }
 
@@ -34,11 +36,14 @@ export const SHOTS: Readonly<Record<ShotName, Shot>> = {
   duel_favor_you: { target: [-13, 41, 0], dir: SIDE, width: 170, height: 60, fov: 26 },
   duel_favor_them: { target: [13, 41, 0], dir: SIDE, width: 170, height: 60, fov: 26 },
   duel_sweep: { target: TABLE, dir: SIDE, width: 170, height: 60, fov: 26 },
-  // Fase 4: the clash, closer on the middle of the table.
-  clash_faceoff: { target: [0, 40, 0], dir: [0, 0.3, 1], width: 110, height: 44, fov: 26 },
-  clash_charge: { target: [0, 40, 0], dir: [0, 0.3, 1], width: 104, height: 42, fov: 26 },
-  clash_impact: { target: [0, 40, 0], dir: [0, 0.3, 1], width: 104, height: 42, fov: 26 },
-  clash_settle: { target: [0, 40, 0], dir: [0, 0.3, 1], width: 110, height: 44, fov: 26 },
+  // Fase 4: the clash, close on the middle of the table: both pieces (anchors 18 cm either side, a knocked-away piece
+  // at 30) fill the slot's height at desktop widths, and the width keeps them in frame at 320 px. The impact pushes in
+  // a little and leans 6% toward the attack; the impact holds that framing (only the FOV punch and the shake move it,
+  // doc 02 section 6.1); settle eases back out to the middle.
+  clash_faceoff: { target: [0, 37, 0], dir: [0, 0.3, 1], keepWidth: true, width: 86, height: 22, fov: 26 },
+  clash_charge: { target: [0, 37, 0], dir: [0, 0.3, 1], keepWidth: true, width: 82, height: 21, fov: 26 },
+  clash_impact: { target: [0, 37, 0], dir: [0, 0.3, 1], keepWidth: true, width: 82, height: 21, fov: 26 },
+  clash_settle: { target: [0, 37, 0], dir: [0, 0.3, 1], keepWidth: true, width: 86, height: 22, fov: 26 },
 };
 
 export interface DuelShotView {
@@ -65,10 +70,11 @@ export function duelSpotlight(v: { myMove: boolean; opponentMoved: boolean }): '
 }
 
 // Fits a shot to a slot of this aspect: the distance at which both the width and the height fit. Narrow slots
-// (phones) frame 30% tighter, so a 16-voxel piece keeps enough art pixels (doc 03 section 1).
+// (phones) frame 30% tighter, so a 16-voxel piece keeps enough art pixels (doc 03 section 1), except a shot that
+// must keep its width.
 export function fitShot(shot: Shot, aspect: number): { position: Vec3; target: Vec3; fov: number; distance: number } {
   const half = Math.tan((shot.fov * Math.PI) / 360);
-  const width = aspect < 2 ? shot.width * 0.7 : shot.width;
+  const width = aspect < 2 && !shot.keepWidth ? shot.width * 0.7 : shot.width;
   const height = aspect < 2 ? shot.height * 0.85 : shot.height;
   const distance = Math.max(height / 2 / half, width / 2 / (half * Math.max(aspect, 0.1)));
   const len = Math.hypot(...shot.dir);

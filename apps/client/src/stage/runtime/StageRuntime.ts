@@ -1,4 +1,4 @@
-import { NoToneMapping, Timer, WebGLRenderer } from 'three';
+import { NoToneMapping, Timer, Vector3, Vector4, WebGLRenderer } from 'three';
 import { buildRamps, hexOf, luminance, paletteSet, parseHex, rampIndex, type Ramp } from '../palette';
 import { ART_CSS_PX, artGrid, type ArtGrid } from '../pixelScale';
 import type { WebGLProbe } from '../probe';
@@ -9,7 +9,7 @@ import { buildCalibration } from './scene/calibration';
 import { createPieceCache } from './scene/pieces';
 import { buildDuel, type DuelScene } from './scene/duel';
 import { buildShowcase, type ShowcaseName, type StageScene } from './scene/showcase';
-import type { DuelStage } from '../director';
+import type { ClashStage, DuelStage, StageImpulse } from '../director';
 import type { ShotName } from '../camera/shots';
 
 export type StageView = 'calibration' | 'duel' | ShowcaseName;
@@ -55,7 +55,10 @@ export interface StageRuntime {
   setArtCss(px: number): void;
   // The classic duel (Fase 3): what the director wants shown, and how the camera frames it.
   setDuel(state: DuelStage): void;
-  setShot(name: ShotName, ms: number): void;
+  setShot(name: ShotName, ms: number, lean?: number): void;
+  // The clash (Fase 4): the result and the beat on screen, or null; one impulse (FOV punch, shake) at the impact.
+  setClash(state: ClashStage | null): void;
+  impulse(i: StageImpulse): void;
   // Stage motion (doc 02 section 4.2): ambient only when Full; beatMs is --dur-beat (0 with reduced motion).
   setMotion(ambient: boolean, beatMs: number): void;
   // The mouse over the Arena, -1..1, or null (doc 02 section 5.3).
@@ -128,8 +131,38 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
 
   const canRender = () => !disposed && !lost && slot !== null && visible && !document.hidden && targets !== null && current !== null;
 
+  // The clash's screen effects in art pixels (doc 03 section 6): the ring and the flash are anchored to the point
+  // of impact, projected through the shot's camera, and sized to the slot so they read the same at 320 and 1280.
+  const projected = new Vector3();
+  function applyEffects(): void {
+    const u = passes.compositor.uniforms;
+    const ring = u.uRing!.value as Vector4;
+    const flash = u.uFlash!.value as Vector3;
+    ring.set(0, 0, 0, 1);
+    flash.set(0, 0, 0);
+    u.uKento!.value = 0;
+    const fx = current === duel ? duel?.effects() : null;
+    if (!fx || !grid || !duel) return;
+    const [w, h] = grid.art;
+    const toArt = (world: Vector3) => {
+      projected.copy(world).project(duel!.camera);
+      return [Math.round((projected.x * 0.5 + 0.5) * w), Math.round((projected.y * 0.5 + 0.5) * h)] as const;
+    };
+    const unit = Math.max(4, Math.round(h / 10));
+    if (fx.ring.step > 0) {
+      const [x, y] = toArt(fx.ring.world);
+      ring.set(x, y, fx.ring.step * unit, fx.ring.inward ? -1 : 1);
+    }
+    if (fx.flash) {
+      const [x, y] = toArt(fx.flash);
+      flash.set(x, y, Math.round(unit * 1.6));
+    }
+    u.uKento!.value = fx.kento ? 1 : 0;
+  }
+
   function draw(): void {
     if (!canRender() || !targets || !grid || !current) return;
+    applyEffects();
     renderer.info.reset();
     renderer.setRenderTarget(targets.gbuffer);
     renderer.clear();
@@ -317,10 +350,20 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       duel?.set(state, beatMs);
       requestRender();
     },
-    setShot(name, ms) {
+    setShot(name, ms, lean = 0) {
       if (!duel) return;
-      duel.rig.setShot(name, ms);
+      duel.rig.setShot(name, ms, lean);
       reportCamera({ shot: name, transition: ms > 0 ? 'spring' : 'cut', busy: duel.rig.busy() });
+      requestRender();
+    },
+    setClash(state) {
+      duel?.setClash(state);
+      requestRender();
+    },
+    impulse(i) {
+      if (!duel) return;
+      duel.rig.punch(i.punchDegrees, i.holdMs, i.backMs);
+      if (i.trauma > 0) duel.rig.shake(i.trauma, i.shakeMs);
       requestRender();
     },
     setMotion(nextAmbient, nextBeat) {

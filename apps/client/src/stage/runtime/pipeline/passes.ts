@@ -14,6 +14,7 @@ import {
   UnsignedIntType,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderTarget,
 } from 'three';
 import { paletteTextureData, rampIndex, type Ramp } from '../../palette';
@@ -85,6 +86,11 @@ export function createPasses(scope: ResourceScope, ramps: readonly Ramp[]): Pass
         uRoom: { value: rampIndex('room') },
         uInk: { value: rampIndex('ink') },
         uPaper: { value: rampIndex('paper') },
+        uAsh: { value: rampIndex('ash') },
+        uTerracotta: { value: rampIndex('terracotta') },
+        uRing: { value: new Vector4(0, 0, 0, 1) },
+        uFlash: { value: new Vector3() },
+        uKento: { value: 0 },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: COMPOSITOR_FRAG,

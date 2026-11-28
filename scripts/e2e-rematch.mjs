@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Phase 14 (ADR 012) end-to-end check for Play Again: a rematch is the next round of the same game session.
-// Usage: node scripts/e2e-rematch.mjs [--reduced-motion] [--slow]
+// Usage: node scripts/e2e-rematch.mjs [--reduced-motion] [--slow] [--stage flat|3d]
 //   --reduced-motion  run both screens with prefers-reduced-motion: reduce
+//   --stage 3d        both screens draw the 3D stage (ADR 015): the clash plays on the 3D table, the 2D clash stage is
+//                     not rendered, and a new round clears the clash
 //   --slow            also wait for AGS to drop a closed tab (inactive timeout 60 s) and check "left"
 // Needs `pnpm dev` and `pnpm ags:setup`; uses test users 1 and 2. Exit code 2 means BLOCKED.
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
@@ -28,6 +30,16 @@ import {
 
 const reducedMotion = process.argv.includes('--reduced-motion');
 const slow = process.argv.includes('--slow');
+const stageArg = process.argv.indexOf('--stage');
+const stage = stageArg !== -1 ? process.argv[stageArg + 1] : 'flat';
+const duelSlot = (field) => `document.querySelector('.stage-slot[data-stage-slot="duel"]')?.dataset.${field}`;
+const stageObjects = `(globalThis.__rpsStageDebug?.sceneSummary().objects ?? []).join(' ')`;
+// The 2D clash stage in 3D mode: in the DOM (E2E contract), not rendered, and no CSS animation running in it.
+const flatClashExpr = `(() => {
+  const el = document.querySelector('.clash-stage');
+  if (!el) return null;
+  return { display: getComputedStyle(el).display, clash: el.dataset.clash, running: el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length };
+})()`;
 const sessionOf = (page) => page.evaluate(`${rowsExpr}['Session ID'] ?? ''`);
 const focusedText = `document.activeElement?.textContent ?? ''`;
 
@@ -53,8 +65,9 @@ run(async () => {
   loadEnv();
   const results = reporter();
   const { report } = results;
-  const A = await launchChrome({ port: 9361, reducedMotion });
-  const B = await launchChrome({ port: 9362, reducedMotion });
+  if (!['flat', '3d'].includes(stage)) throw new ScriptError('--stage takes flat or 3d');
+  const A = await launchChrome({ port: 9361, reducedMotion, stage });
+  const B = await launchChrome({ port: 9362, reducedMotion, stage });
   const [a, b] = [A.page, B.page];
   let bClosed = false;
   try {
@@ -67,6 +80,15 @@ run(async () => {
     await quickMatch(results, a, b);
     const session = await sessionOf(a);
     await playDuel(results, a, b, { moveA: 'rock', moveB: 'scissors' });
+    if (stage === '3d') {
+      const settled = await Promise.all([a, b].map((p) => p.waitFor(`${duelSlot('stageShot')} === 'clash_settle'`, { label: '3D clash settled', timeoutMs: 10_000 }).then(() => true, () => false)));
+      report('3D stage: the clash plays on the 3D table on both screens and ends on the settle shot', settled.every(Boolean), `${await a.evaluate(duelSlot('stageShot'))} / ${await b.evaluate(duelSlot('stageShot'))}`);
+      const flat = [await a.evaluate(flatClashExpr), await b.evaluate(flatClashExpr)];
+      report('3D stage: the 2D clash stage stays in the DOM, not rendered, nothing animating in it', flat.every((f) => f && f.display === 'none' && f.running === 0), JSON.stringify(flat));
+      const scene = await a.evaluate(stageObjects);
+      // A won with rock against scissors: a smash, A's rock on B's broken scissors.
+      report('3D stage: A sees the smash still (its rock, the broken scissors)', /piece:you-rock/.test(scene) && /piece:them-scissors-[\w-]*broken/.test(scene), scene.replace(/room[:\w-]* ?|prop[:\w-]* ?/g, ''));
+    }
 
     // 2. A asks, B sees the offer and accepts: round 2 starts in the same game session.
     await both(a, b, rematchIs('idle'), 'Play again open');
@@ -82,6 +104,10 @@ run(async () => {
     report('round 2 is in the same game session', (await sessionOf(a)) === session && (await sessionOf(b)) === session, session.slice(0, 8));
     const leftover = await b.evaluate(`!!document.querySelector('[data-role="opponent-move"]') || !!document.querySelector('.verdict')`);
     report('nothing of round 1 is left on the board when round 2 starts', !leftover);
+    if (stage === '3d') {
+      const scene = await b.evaluate(stageObjects);
+      report('3D stage: round 2 starts with no clash and no piece of the opponent on the table', !/piece:them|cut-|ofuda/.test(scene), scene.replace(/room[:\w-]* ?|prop[:\w-]* ?/g, ''));
+    }
     await playDuel(results, a, b, { moveA: 'paper', moveB: 'scissors' });
     const coinsAfter = await b.waitFor(`${balanceExpr} >= ${coinsBefore + 10} && ${balanceExpr}`, { label: 'B paid for round 2', timeoutMs: 30_000 }).catch(() => null);
     report('the winner of round 2 is paid once more (+10 RPSC)', coinsAfter === coinsBefore + 10, `${coinsBefore} -> ${coinsAfter}`);
@@ -163,5 +189,5 @@ run(async () => {
     await B.close();
   }
   if (results.failures) throw new ScriptError(`${results.failures} check(s) failed`);
-  console.log(`\nAll rematch checks passed${reducedMotion ? ' (reduced motion)' : ''}.`);
+  console.log(`\nAll rematch checks passed${reducedMotion ? ' (reduced motion)' : ''}${stage === '3d' ? ' (3D stage)' : ''}.`);
 });

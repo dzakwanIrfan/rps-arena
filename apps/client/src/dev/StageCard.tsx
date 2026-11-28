@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { PixelButton } from '../components/ui/PixelButton';
 import { PixelCard } from '../components/ui/PixelCard';
 import { ScoreRow } from '../components/ui/ScoreRow';
 import type { Move } from '@rps-arena/shared/types';
-import { motionDurations, motionMode } from '../lib/motion';
+import { createSequencer } from '../components/game/sequencer';
+import { motionDurations, motionMode, type MotionMode } from '../lib/motion';
+import { clashKind, clashScript, seedFrom, type ClashBeat, type ClashBeatKind, type ClashWinner } from '../match/clashScript';
 import { setStageArtCss, setStageMotion, showStageView, stageCommands, startStage } from '../stage/controller';
 import { createStageDirector, type StageDirector, type StageMatchView } from '../stage/director';
 import { currentMotion } from '../stage/env';
@@ -26,8 +28,55 @@ const setFixture = (patch: Partial<StageMatchView>) => {
   for (const l of fixtureListeners) l();
 };
 let director: StageDirector | null = null;
+
+// The clash demos (Fase 4): the nine classic clashes on a local sequencer, the same director as the Arena. Only the
+// gallery's own fixture feeds them, so nothing here touches the match store or AGS.
+type DemoFrame = ClashBeatKind | 'done' | null;
+const demo = createSequencer<DemoFrame, ClashBeat>(null);
+let demoCue: { key: string; kind: ReturnType<typeof clashKind>; winner: ClashWinner; script: ReturnType<typeof clashScript> | null; skipped: boolean } | null = null;
+const DEMOS: { label: string; mine: Move; theirs: Move; winner: ClashWinner }[] = [
+  { label: 'Slash, you win', mine: 'scissors', theirs: 'paper', winner: 'you' },
+  { label: 'Slash, you lose', mine: 'paper', theirs: 'scissors', winner: 'them' },
+  { label: 'Smash, you win', mine: 'rock', theirs: 'scissors', winner: 'you' },
+  { label: 'Smash, you lose', mine: 'scissors', theirs: 'rock', winner: 'them' },
+  { label: 'Seal, you win', mine: 'paper', theirs: 'rock', winner: 'you' },
+  { label: 'Seal, you lose', mine: 'rock', theirs: 'paper', winner: 'them' },
+  { label: 'Draw, rock', mine: 'rock', theirs: 'rock', winner: 'none' },
+  { label: 'Draw, paper', mine: 'paper', theirs: 'paper', winner: 'none' },
+  { label: 'Draw, scissors', mine: 'scissors', theirs: 'scissors', winner: 'none' },
+];
+const LOADOUT: Partial<Record<Move, string>> = { rock: 'skin-rock-gold' };
+let demoMode: MotionMode = 'normal';
+// A won demo is "paid" a moment after its clash, like the wallet answering (state/player.ts).
+let demoReward: { matchKey: string; status: string } | null = null;
+let payTimer: ReturnType<typeof setTimeout> | null = null;
+const demoMs = () => motionDurations(demoMode === 'normal' ? motionMode() : demoMode);
+
+function playDemo(d: (typeof DEMOS)[number]): void {
+  const key = `gallery#${++round}`;
+  const kind = clashKind(d.mine, d.theirs);
+  const script = clashScript({ kind, winner: d.winner, durations: demoMs() });
+  demoCue = { key, kind, winner: d.winner, script, skipped: false };
+  demo.reset(null);
+  setFixture({
+    phase: 'resolved',
+    key,
+    myMove: d.mine,
+    opponentMoved: true,
+    result: { mine: d.mine, theirs: d.theirs, mySkin: LOADOUT[d.mine] ?? null, theirSkin: null, seed: seedFrom(key) },
+  });
+  demo.push(script.beats, 'done');
+  if (payTimer) clearTimeout(payTimer);
+  demoReward = null;
+  if (d.winner === 'you') {
+    payTimer = setTimeout(() => {
+      demoReward = { matchKey: key, status: 'received' };
+      for (const l of fixtureListeners) l();
+    }, script.totalMs + 300);
+  }
+}
 const FIXTURES: { label: string; patch: () => Partial<StageMatchView> }[] = [
-  { label: 'Nobody chose yet', patch: () => ({ key: `gallery#${++round}`, myMove: null, opponentMoved: false }) },
+  { label: 'Nobody chose yet', patch: () => ({ phase: 'in_session', key: `gallery#${++round}`, myMove: null, opponentMoved: false, result: null }) },
   { label: 'You chose', patch: () => ({ myMove: 'rock' as Move, opponentMoved: false }) },
   { label: 'They chose', patch: () => ({ myMove: null, opponentMoved: true }) },
   { label: 'Both chose', patch: () => ({ myMove: 'rock' as Move, opponentMoved: true }) },
@@ -43,8 +92,20 @@ function startDuelPreview(): void {
   director = createStageDirector({
     stage: stageCommands,
     match: { get: () => fixture, subscribe: (l) => (fixtureListeners.add(l), () => fixtureListeners.delete(l)) },
-    loadout: { get: () => ({ rock: 'skin-rock-gold' }), subscribe: () => () => undefined },
-    beatMs: () => motionDurations(motionMode()).beat,
+    clash: {
+      get: () => {
+        const st = demo.getState();
+        return { beat: st.beat, displayed: st.displayed, cue: demoCue };
+      },
+      subscribe: demo.subscribe,
+    },
+    loadout: { get: () => LOADOUT, subscribe: () => () => undefined },
+    reward: { get: () => demoReward, subscribe: () => () => undefined },
+    beatMs: () => demoMs().beat,
+    clashMs: () => {
+      const d = demoMs();
+      return { faceoff: d.faceoff, charge: d.charge, hitstop: d.hitstop, effect: d.effect, shake: d.shake };
+    },
     doc: null,
   });
 }
@@ -68,6 +129,8 @@ export function StageCard() {
   const [view, setView] = useState<StageView | null>(null);
   const [artCss, setArtCss] = useState(2);
   const [audit, setAudit] = useState('not run yet');
+  const [mode, setMode] = useState<MotionMode>(demoMode);
+  const clash = useSyncExternalStore(demo.subscribe, demo.getState);
   const running = stage.mode === '3d' && stage.state === 'running';
 
   const show = (next: StageView) => {
@@ -87,6 +150,10 @@ export function StageCard() {
     setSlot(next);
     setActiveSlot(`gallery-${next}`);
   };
+  const pickMode = (next: MotionMode) => {
+    demoMode = next;
+    setMode(next);
+  };
   const pickArt = (px: number) => {
     setArtCss(px);
     setStageArtCss(px);
@@ -99,7 +166,7 @@ export function StageCard() {
   return (
     <PixelCard titleId="g-stage" title="Stage 3D (pending approval)">
       <div className="stage-card" data-stage-card data-stage={stage.mode} data-stage-reason={stage.reason} data-stage-state={stage.state} data-stage-view={view ?? ''}>
-        <p>Every 3D asset, still, for approval: the room, each piece and skin with its clash frames, and the props. The calibration chart checks the palette.</p>
+        <p>Every 3D asset, still, for approval: the room, each piece and skin with its clash frames, and the props. The duel preview plays a round and the nine clashes. The calibration chart checks the palette.</p>
         <div className="stage-card__slots">
           <StageSlot name="gallery-a" className="stage-card__slot" />
           <StageSlot name="gallery-b" className="stage-card__slot" />
@@ -117,6 +184,24 @@ export function StageCard() {
               {f.label}
             </PixelButton>
           ))}
+        </div>
+        <div className="px-actions" data-clash-demos data-clash-beat={clash.displayed ?? ''}>
+          {DEMOS.map((d) => (
+            <PixelButton key={d.label} disabled={view !== 'duel' || !running} onClick={() => playDemo(d)}>
+              {d.label}
+            </PixelButton>
+          ))}
+          <PixelButton disabled={view !== 'duel' || !running || !clash.playing} onClick={() => demo.skip()}>
+            Skip
+          </PixelButton>
+        </div>
+        <div className="px-actions">
+          <PixelButton pressed={mode === 'normal'} onClick={() => pickMode('normal')}>
+            Clash at normal speed
+          </PixelButton>
+          <PixelButton pressed={mode === 'instant'} onClick={() => pickMode('instant')}>
+            Clash instantly
+          </PixelButton>
         </div>
         <div className="px-actions">
           <PixelButton pressed={artCss === 2} onClick={() => pickArt(2)}>
@@ -144,6 +229,7 @@ export function StageCard() {
           <ScoreRow label="Stage state" value={stage.state} />
           <ScoreRow label="Stage slot" value={stage.slot ?? 'none'} />
           <ScoreRow label="Stage shot" value={stage.shot || 'none'} />
+          <ScoreRow label="Clash beat" value={clash.displayed ?? 'none'} />
           <ScoreRow label="Art size" value={stage.artSize || 'not drawn yet'} />
           <ScoreRow label="Frames" value={String(stage.frames)} />
           <ScoreRow label="Draw calls" value={String(stage.drawCalls)} />
