@@ -3,7 +3,7 @@ import { BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, 
 import { skinArtFor } from '../../../components/pixel-art/skins';
 import { defineSprite, type Sprite } from '../../../components/pixel-art/sprite';
 import { CARD_BACK, COIN, OFUDA, PAPER_CUT_A, PAPER_CUT_B, ROCK_SEALED, SCISSORS_BROKEN, SCISSORS_CLOSED } from '../../../components/pixel-art/sprites';
-import { ANCHOR_X, clashPose, KOMA_MS, lanternAt, TABLE_Y, type ActorFrame, type ClashPose } from '../../choreo/clash3d';
+import { ANCHOR_X, clashPose, KOMA_MS, lampFlare, lanternAt, ofudaGlow, TABLE_Y, type ActorFrame, type ClashPose } from '../../choreo/clash3d';
 import type { ClashStage } from '../../director';
 import { rampIndex } from '../../palette';
 import { VOXEL_CM } from '../../roomKit';
@@ -20,7 +20,7 @@ import { MOVE, type ShowcaseKit } from './showcase';
 const FLAG_MINE = 2;
 const FLAG_ASH = 4;
 // One voxel: the particles (a single approved pixel, not a new drawing).
-const DOT = defineSprite('dot', ['f']);
+export const DOT = defineSprite('dot', ['f']);
 const FRAME_SPRITES: Record<Move, Partial<Record<ActorFrame, Sprite>>> = {
   paper: {},
   scissors: { closed: SCISSORS_CLOSED, broken: SCISSORS_BROKEN },
@@ -44,6 +44,8 @@ export interface ClashLayer {
   // Contact shadows under what stands on the table now: [x, z, radius] in cm.
   shadows(): [number, number, number][];
   lantern(): number;
+  // Fase 6: the lamp's flare at the impact (0..0.3), on the layer's clock.
+  flare(): number;
   active(): boolean;
 }
 
@@ -55,6 +57,7 @@ export function buildClashLayer(kit: ShowcaseKit): ClashLayer {
   let start = 0;
   let pose: ClashPose | null = null;
   let swing = 0;
+  let flare = 0;
 
   const specFor = (move: Move, skin: string | null, frame: ActorFrame | 'cut-a' | 'cut-b'): PieceSpec => {
     const art = skinArtFor(move, skin);
@@ -177,6 +180,14 @@ export function buildClashLayer(kit: ShowcaseKit): ClashLayer {
       pose = clashPose({ kind: state.kind, winner: state.winner, script: state.script, seed: state.seed, defender: defenderMove }, t);
       // The still is frozen at the end; the lantern keeps swinging on the layer's clock until it rests.
       const lantern = lanternAt(state, now - start);
+      // A Skip (or a clash nobody watched) has no flare; one that ends on its own has long faded by then.
+      flare = state.done ? 0 : lampFlare(state, now - start);
+      // One ramp step brighter on the paper ramp while it wraps (Fase 6).
+      const glow = ofudaGlow(state, t) * 0.34;
+      for (const i of [0, 1]) {
+        const o = meshes.get(`ofuda-${i}`);
+        if (o) (o.material as ShaderMaterial).uniforms.uGlow!.value = glow;
+      }
       hideAll();
       const youOwn = placeActor('you', state.mine, state.mySkin, pose.you);
       const themOwn = placeActor('them', state.theirs, state.theirSkin, pose.them);
@@ -233,7 +244,7 @@ export function buildClashLayer(kit: ShowcaseKit): ClashLayer {
         pools[k].instanceMatrix.needsUpdate = true;
       }
       swing = lantern;
-      return coinFalling || !pose.done || lantern !== 0 || pose.particles.some((p) => p.visible && p.y > TABLE_Y + 0.31);
+      return coinFalling || !pose.done || lantern !== 0 || flare !== 0 || pose.particles.some((p) => p.visible && p.y > TABLE_Y + 0.31);
     },
     effects() {
       const loser = state?.winner === 'you' ? 'them' : state?.winner === 'them' ? 'you' : null;
@@ -258,6 +269,7 @@ export function buildClashLayer(kit: ShowcaseKit): ClashLayer {
       return out;
     },
     lantern: () => (state ? swing : 0),
+    flare: () => (state ? flare : 0),
     active: () => state !== null,
   };
   return layer;

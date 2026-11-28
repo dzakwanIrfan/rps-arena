@@ -113,6 +113,19 @@ function duelScore(): MusicEvent[] {
 
 export const SCORE: Record<MusicLayer, readonly MusicEvent[]> = { menu: menuScore(), duel: duelScore() };
 
+// ADR 015 (docs/threejs-immersion/03 section 9.1): the taiko hits of a layer, as ms offsets inside one loop, for the
+// 3D stage's lantern. Read from the score itself, so the light can never drift from what plays. The menu has none.
+export interface DrumHit {
+  ms: number;
+  kind: 'don' | 'ka';
+}
+export function drumHits(layer: MusicLayer): DrumHit[] {
+  return SCORE[layer]
+    .filter((ev) => ev.kind === 'don' || ev.kind === 'ka')
+    .map((ev) => ({ ms: (ev.bar * 4 + ev.beat) * BEAT_MS, kind: ev.kind as 'don' | 'ka' }))
+    .sort((a, b) => a.ms - b.ms);
+}
+
 function renderEvent(ev: MusicEvent, sampleRate: number, next: () => number): Float32Array {
   const ms = ev.beats * BEAT_MS;
   switch (ev.kind) {

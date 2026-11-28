@@ -10,6 +10,13 @@ import { createPieceCache } from './scene/pieces';
 import { buildDuel, type DuelScene } from './scene/duel';
 import { buildShowcase, type ShowcaseName, type StageScene } from './scene/showcase';
 import { buildTable, type TableScene } from './scene/table';
+import { buildDust } from './scene/dust';
+import { setLanternGlow } from './scene/showcase';
+import { createGovernor, initialTier, percentile95, TIER_CONTENT, type Tier } from '../tier';
+import { dustSpeed, lanternPulse } from '../audioReact';
+import { isSoftwareRenderer } from '../capability';
+import { drumHits } from '../../audio/music';
+import type { MusicClock } from '../../audio/audioManager';
 import type { TableStage3D } from '../choreo/table3d';
 import type { ClashStage, DuelStage, StageImpulse } from '../director';
 import type { ShotName } from '../camera/shots';
@@ -31,7 +38,25 @@ export type RuntimeEvent =
   | { type: 'lost' }
   | { type: 'restored' }
   | { type: 'info'; info: RuntimeInfo }
-  | { type: 'camera'; camera: CameraReport };
+  | { type: 'camera'; camera: CameraReport }
+  // Fase 6 (doc 04 section 3): the tier and the measured frame times; 'slow' when the governor gives up on 3D.
+  | { type: 'perf'; perf: PerfReport }
+  | { type: 'slow' };
+
+export interface PerfReport {
+  tier: Tier;
+  tierFixed: boolean;
+  frameP95: number | null;
+  jsP95: number | null;
+  // The busiest frame since the last reset, for the measurement script (scripts/measure-stage.mjs).
+  peakDrawCalls: number;
+  peakTriangles: number;
+  samples: number;
+  // Over every frame since the last resetPerf() (the measurement run), not just the governor's window of 120.
+  runFrameP95: number | null;
+  runJsP95: number | null;
+  runFrames: number;
+}
 
 export interface RuntimeInfo {
   frames: number;
@@ -42,6 +67,9 @@ export interface RuntimeInfo {
   programs: number;
   artSize: string;
   live: Record<string, number>;
+  // Fase 6: the lantern's pulse right now, in ramp steps (0 without music, when muted, and outside Full).
+  pulse: number;
+  perf: PerfReport;
 }
 
 export interface PaletteAudit {
@@ -64,6 +92,13 @@ export interface StageRuntime {
   // The clash (Fase 4): the result and the beat on screen, or null; one impulse (FOV punch, shake) at the impact.
   setClash(state: ClashStage | null): void;
   impulse(i: StageImpulse, surface?: 'duel' | 'table'): void;
+  // Fase 6: where the music is (audio/audioManager.ts musicClock), for the lantern and the dust; null for none.
+  setAudioClock(clock: (() => MusicClock | null) | null): void;
+  // Only the production policy adapts the tier; a forced stage keeps it (doc 04 section 3).
+  setAdaptive(on: boolean): void;
+  // Dev hook: pins a tier (window.__rpsStageDebug.setTier) and resets the measurement.
+  setTier(tier: Tier): void;
+  resetPerf(): void;
   // The Liar's Table (Fase 5): what the table director wants shown, or null.
   setTable(state: TableStage3D | null): void;
   // Stage motion (doc 02 section 4.2): ambient only when Full; beatMs is --dur-beat (0 with reduced motion).
@@ -129,8 +164,56 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
   let ambient = false;
   let beatMs = 240;
   let pointerAt: readonly [number, number] | null = null;
+  // ---- Fase 6: tier, governor, frame times, dust, and the music's pulse. ----
+  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null;
+  const hardware = !isSoftwareRenderer(probe.probe?.ok ? probe.probe.renderer : '');
+  let governor = createGovernor({ initial: initialTier({ deviceMemory }), mayReachHigh: hardware && (navigator.hardwareConcurrency ?? 0) >= 8, enabled: false });
+  let tierFixed = true;
+  let tier: Tier = governor.tier();
+  const jsTimes: number[] = [];
+  let lastTickAt: number | null = null;
+  let peakDrawCalls = 0;
+  let peakTriangles = 0;
+  const runFrames: number[] = [];
+  const runJs: number[] = [];
+  const RUN_LIMIT = 20_000;
+  let sinceReport = 0;
+  let clock: (() => MusicClock | null) | null = null;
+  let pulse = 0;
+  const DUEL_HITS = drumHits('duel');
+  const dust = buildDust({ scope, lights, pieces });
+  const ambientOn = () => ambient && TIER_CONTENT[tier].ambient;
+  const perfReport = (): PerfReport => ({
+    tier,
+    tierFixed,
+    frameP95: governor.p95(),
+    jsP95: percentile95(jsTimes),
+    peakDrawCalls,
+    peakTriangles,
+    samples: jsTimes.length,
+    runFrameP95: percentile95(runFrames),
+    runJsP95: percentile95(runJs),
+    runFrames: runFrames.length,
+  });
+  const applyTier = () => {
+    const content = TIER_CONTENT[tier];
+    passes.compositor.uniforms.uHalo!.value = content.halo ? 1 : 0;
+    lights.setBlobLimit(content.blobs);
+    placeDust();
+    onEvent({ type: 'perf', perf: perfReport() });
+    requestRender();
+  };
+  // The dust lives in whichever scene with a rig is on screen, only in Full and above the low tier.
+  function placeDust(): void {
+    const s = rigScene();
+    if (s && dust.mesh.parent !== s.scene) s.scene.add(dust.mesh);
+    dust.set(TIER_CONTENT[tier].dust, Boolean(s) && ambientOn());
+  }
   let report: CameraReport = { shot: '', transition: 'none', busy: false };
   let sinceDraw = 0;
+  const INFO_EVERY_MS = 250;
+  let lastInfoAt = 0;
+  let infoPending = false;
   // Ambient-only frames (breathing, parallax) are drawn at 30 fps: enough for a slow drift, half the GPU time.
   const AMBIENT_FRAME_MS = 1000 / 30;
   const reportCamera = (next: CameraReport) => {
@@ -174,7 +257,15 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     u.uKento!.value = fx.kento ? 1 : 0;
   }
 
-  function draw(): void {
+  function boundary(): void {
+    const up = governor.boundary();
+    if (up) {
+      tier = up;
+      applyTier();
+    }
+  }
+
+    function draw(): void {
     if (!canRender() || !targets || !grid || !current) return;
     applyEffects();
     renderer.info.reset();
@@ -189,7 +280,13 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     renderer.setRenderTarget(null);
     renderer.render(passes.blitScene, passes.camera);
     frames += 1;
-    onEvent({ type: 'info', info: info() });
+    // Fase 6 (measured): the stage store feeds React (the Debug Drawer, every StageSlot); a report per frame re-rendered
+    // the Arena 60 times a second during a clash. Four reports a second, and one when the loop stops, are enough.
+    const at = performance.now();
+    if (at - lastInfoAt >= INFO_EVERY_MS) {
+      lastInfoAt = at;
+      onEvent({ type: 'info', info: info() });
+    } else infoPending = true;
   }
 
   // One frame of the duel's motion: objects (koma) and the camera (smooth). True while anything still moves.
@@ -197,7 +294,12 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     const s = rigScene();
     if (!s) return false;
     const moving = s.step(dtMs);
-    const pose = s.rig.update(dtMs, { ambient, pointer: pointerAt, blocking: false });
+    // Fase 6: the music's pulse and the dust, in Full only; the impact's flare in Full and Calm (doc 03 section 9.2).
+    pulse = ambientOn() ? lanternPulse(clock?.() ?? null, DUEL_HITS, 1) : 0;
+    if (ambientOn()) dust.step(performance.now(), dustSpeed(clock?.() ?? null));
+    lights.setBoost(s === duel ? duel.flare() : 0, pulse);
+    setLanternGlow({ scope, lights, pieces }, pulse);
+    const pose = s.rig.update(dtMs, { ambient: ambientOn(), pointer: pointerAt, blocking: false });
     s.camera.position.set(...pose.position);
     s.camera.fov = pose.fov;
     s.camera.lookAt(...pose.target);
@@ -208,19 +310,51 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
   }
 
   function tick(time: number): void {
+    const started = performance.now();
     timer.update(time);
     const dtMs = Math.min(100, timer.getDelta() * 1000);
     sinceDraw += dtMs;
     const busy = canRender() ? animate(dtMs) : false;
-    const drift = ambient && rigScene() !== null;
+    const drift = ambientOn() && rigScene() !== null;
+    let drew = false;
     if (canRender() && (dirty || busy || (drift && sinceDraw >= AMBIENT_FRAME_MS))) {
       dirty = false;
       sinceDraw = 0;
       draw();
+      drew = true;
+    }
+    // Fase 6 (doc 04 section 3): frame intervals while the loop runs back to back, and the JS work of a drawn frame.
+    if (lastTickAt !== null) {
+      if (runFrames.length < RUN_LIMIT) runFrames.push(time - lastTickAt);
+      const change = governor.sample(time - lastTickAt, started);
+      if (change === 'flat') onEvent({ type: 'slow' });
+      else if (change) {
+        tier = change;
+        applyTier();
+      }
+    }
+    lastTickAt = time;
+    if (drew) {
+      jsTimes.push(performance.now() - started);
+      if (runJs.length < RUN_LIMIT) runJs.push(jsTimes[jsTimes.length - 1]!);
+      if (jsTimes.length > 120) jsTimes.shift();
+      peakDrawCalls = Math.max(peakDrawCalls, renderer.info.render.calls);
+      peakTriangles = Math.max(peakTriangles, renderer.info.render.triangles);
+      if (++sinceReport >= 30) {
+        sinceReport = 0;
+        onEvent({ type: 'perf', perf: perfReport() });
+      }
     }
     if (!canRender() || (!dirty && !busy && !drift)) {
       renderer.setAnimationLoop(null);
       looping = false;
+      lastTickAt = null;
+      onEvent({ type: 'perf', perf: perfReport() });
+      if (infoPending) {
+        infoPending = false;
+        lastInfoAt = performance.now();
+        onEvent({ type: 'info', info: info() });
+      }
     }
   }
 
@@ -315,6 +449,8 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
       programs: renderer.info.programs?.length ?? 0,
       artSize: grid ? `${grid.art[0]}×${grid.art[1]} @${grid.k}` : '',
       live: scope.live(),
+      pulse,
+      perf: perfReport(),
     };
   }
 
@@ -360,6 +496,7 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
         current = null;
       }
       lights.setBlobs(current?.blobs ?? []);
+      placeDust();
       fitCamera();
       const s = rigScene();
       reportCamera(s ? { shot: s.rig.shot(), transition: 'cut', busy: s.rig.busy() } : { shot: '', transition: 'none', busy: false });
@@ -371,6 +508,8 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     },
     setTable(state) {
       table?.set(state, beatMs);
+      // A hand settled: the only moment the tier may rise (doc 04 section 3).
+      if (state?.beat.startsWith('hand_settled')) boundary();
       requestRender();
     },
     setDuel(state) {
@@ -386,7 +525,33 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     },
     setClash(state) {
       duel?.setClash(state);
+      // A new round: the only moment the tier may rise.
+      if (state === null) boundary();
       requestRender();
+    },
+    setAudioClock(next) {
+      clock = next;
+    },
+    setAdaptive(on) {
+      governor = createGovernor({ initial: tier, mayReachHigh: hardware && (navigator.hardwareConcurrency ?? 0) >= 8, enabled: on });
+      tierFixed = !on;
+      applyTier();
+    },
+    setTier(next) {
+      governor.force(next);
+      tier = next;
+      tierFixed = true;
+      jsTimes.length = 0;
+      applyTier();
+    },
+    resetPerf() {
+      jsTimes.length = 0;
+      runFrames.length = 0;
+      runJs.length = 0;
+      peakDrawCalls = 0;
+      peakTriangles = 0;
+      governor = createGovernor({ initial: tier, mayReachHigh: hardware && (navigator.hardwareConcurrency ?? 0) >= 8, enabled: !tierFixed });
+      onEvent({ type: 'perf', perf: perfReport() });
     },
     impulse(i, surface = 'duel') {
       const s = surface === 'table' ? table : duel;
@@ -398,6 +563,12 @@ export function createStageRuntime(probe: WebGLProbe, onEvent: (event: RuntimeEv
     setMotion(nextAmbient, nextBeat) {
       ambient = nextAmbient;
       beatMs = nextBeat;
+      placeDust();
+      if (!ambientOn()) {
+        pulse = 0;
+        lights.setBoost(0, 0);
+        setLanternGlow({ scope, lights, pieces }, 0);
+      }
       requestRender();
     },
     pointer(p) {

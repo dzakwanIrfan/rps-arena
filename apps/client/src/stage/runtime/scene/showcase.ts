@@ -1,4 +1,4 @@
-import { BufferGeometry, ExtrudeGeometry, InstancedMesh, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Shape, Vector3 } from 'three';
+import { BufferGeometry, ExtrudeGeometry, InstancedMesh, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Shape, Vector3 } from 'three';
 import { CARD_BACK, CHIP, CLAW, COIN, GEODE, LOCK, OFUDA, PAPER, PAPER_CUT_A, PAPER_CUT_B, PLANE, ROCK, ROCK_SEALED, SCISSORS, SCISSORS_BROKEN, SCISSORS_CLOSED } from '../../../components/pixel-art/sprites';
 import { rampIndex } from '../../palette';
 import { ROOM, VOXEL_CM } from '../../roomKit';
@@ -162,6 +162,12 @@ export function sharedParts(kit: ShowcaseKit) {
     shared.set(kit.pieces, parts);
   }
   return { room: parts.room.clone(), lamp: parts.lamp.clone(), lantern: parts.lantern.clone() };
+}
+
+// Fase 6: the chochin's pulse on the taiko, in ramp steps. Every scene's lantern is a clone sharing one material.
+export function setLanternGlow(kit: ShowcaseKit, steps: number): void {
+  const lantern = shared.get(kit.pieces)?.lantern;
+  if (lantern) (lantern.material as ShaderMaterial).uniforms.uGlow!.value = steps * 0.17;
 }
 
 export function buildShowcase(name: ShowcaseName, kit: ShowcaseKit): StageScene {

@@ -215,4 +215,18 @@ describe('AudioManager playback', () => {
     t.manager.stopMusic();
     expect(t.manager.snapshot().bgmInstances).toBe(0);
   });
+
+  it('tells the 3D stage where the music is, with level 0 when muted (docs/threejs-immersion/03 section 9.1)', () => {
+    const t = running();
+    expect(t.manager.musicClock()).toBeNull();
+    t.flush();
+    t.manager.startMusic();
+    const loops = t.contexts[0]?.sources.filter((s) => s.loop) ?? [];
+    const clock = t.manager.musicClock();
+    expect(clock).toMatchObject({ playing: true, startedAt: loops[0]?.startedAt, level: 0.5, layers: { menu: true, duel: false } });
+    t.manager.setMuted(true);
+    expect(t.manager.musicClock()?.level).toBe(0);
+    t.manager.stopMusic();
+    expect(t.manager.musicClock()).toBeNull();
+  });
 });

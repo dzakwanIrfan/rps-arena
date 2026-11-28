@@ -13,6 +13,8 @@ export type StageReason =
   | 'no-webgl2'
   | 'software-renderer'
   | 'context-lost'
+  // Fase 6: the tier governor saw this device draw too slowly even at the low tier (doc 04 section 3).
+  | 'slow'
   | 'pending';
 export type StageSurface = 'duel' | 'table' | 'gallery';
 export type StageMotion = 'full' | 'calm';
@@ -30,6 +32,8 @@ export interface StageEnv {
   surface: StageSurface;
   probe: StageProbe;
   lostCount: number;
+  // The governor gave up on this device in this session (p95 over 33 ms for 3 s at the low tier).
+  slow?: boolean;
 }
 
 export interface StageDecision {
@@ -61,6 +65,7 @@ export function decideStageMode(env: StageEnv): StageDecision {
   if (!env.probe.ok) return { mode: 'flat', reason: 'no-webgl2' };
   if (env.lostCount >= 2) return { mode: 'flat', reason: 'context-lost' };
   if (!forced && isSoftwareRenderer(env.probe.renderer)) return { mode: 'flat', reason: 'software-renderer' };
+  if (!forced && env.slow) return { mode: 'flat', reason: 'slow' };
   return { mode: '3d', reason: forced ? forcedReason : 'auto' };
 }
 

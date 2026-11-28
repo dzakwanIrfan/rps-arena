@@ -33,21 +33,23 @@
 
 Intinya: angka di bawah adalah **target**. Yang belum diukur ditulis "tidak diukur", dan tidak boleh dilaporkan sebagai hasil (R-36, R-40).
 
+Kolom "Hari ini" diukur di Fase 6 (2026-11-29) dengan `node scripts/measure-stage.mjs --runs 3 --chunk`: 1280×800 dan 375×667, SwiftShader dan `--enable-gpu` (AMD Radeon, radeonsi), throttle CPU 1× dan 4×, median p95 dari 3 run, beban 9 demo clash + reveal meja. DPR emulasi 1.
+
 | Item | Anggaran | Cara ukur | Hari ini |
 | --- | --- | --- | --- |
-| Draw call per frame | ≤ 60 | `renderer.info.render.calls` dengan `info.autoReset = false` dan `info.reset()` per frame, karena satu frame terdiri dari beberapa pass | tidak diukur |
-| Segitiga per frame | ≤ 50.000 | `renderer.info.render.triangles` | tidak diukur |
-| Program shader | ≤ 8 | `renderer.info.programs.length` | tidak diukur |
-| Texture | ≤ 16 | `renderer.info.memory.textures` | tidak diukur |
-| Geometri | ≤ 64 (ruangan ≤ 6, LRU voxel ≤ 32, sisanya kartu, chip, dan FX) | `renderer.info.memory.geometries` | tidak diukur |
-| Fill resolusi seni | ≤ 0,06 MP | ukuran G-buffer | dihitung, bagian 2 |
-| Fill blit | ≤ 2 MP (DPR cap 2) | ukuran canvas | dihitung, bagian 2 |
-| JS per frame | ≤ 2 ms (koreografi, instancing, anchor) | `performance.now()` di sekitar fungsi frame; trace CDP | tidak diukur |
-| Waktu frame | p95 ≤ 16,7 ms di laptop ini dengan `--enable-gpu`; p95 ≤ 33 ms dengan CPU throttle 4× | protokol bagian 8.2 | tidak diukur |
-| Chunk stage | ≤ 180 KB gzip | `vite build` + ukuran gzip chunk | tidak diukur (`// VERIFY` Fase 1) |
-| Stage siap | ≤ 300 ms setelah slot pertama tampil (preflight sudah berjalan saat idle) | timestamp di stage store | tidak diukur |
-| Idle Calm | 0 frame baru saat tidak ada beat | score-row "Frames" | - |
-| Ambient Full | ≤ 30 fps saat tidak ada beat | score-row "Frames" per detik | - |
+| Draw call per frame | ≤ 60 | `renderer.info.render.calls` dengan `info.autoReset = false` dan `info.reset()` per frame, karena satu frame terdiri dari beberapa pass | 26 (frame tersibuk, duel + meja) |
+| Segitiga per frame | ≤ 50.000 | `renderer.info.render.triangles` | 22.010 |
+| Program shader | ≤ 8 | `renderer.info.programs.length` | 6 |
+| Texture | ≤ 16 | `renderer.info.memory.textures` | 4 |
+| Geometri | ≤ 64 (ruangan ≤ 6, LRU voxel ≤ 32, sisanya kartu, chip, dan FX) | `renderer.info.memory.geometries` | 32 untuk duel + meja; 69 di galeri yang juga membangun scene room, pieces, dan props (khusus dev) |
+| Fill resolusi seni | ≤ 0,06 MP | ukuran G-buffer | 0,050 MP di 1280 (444×112), 0,011 MP di 375 (151×72) |
+| Fill blit | ≤ 2 MP (DPR cap 2) | ukuran canvas | 0,20 MP di 1280 (888×224, k 2, DPR 1); DPR 2 dihitung di bagian 2 |
+| JS per frame | ≤ 2 ms (koreografi, instancing, anchor) | `performance.now()` di sekitar fungsi frame; trace CDP | p95 1,0 ms (1×); 2,7–4,0 ms dengan throttle 4× |
+| Waktu frame | p95 ≤ 16,7 ms di laptop ini dengan `--enable-gpu`; p95 ≤ 33 ms dengan CPU throttle 4× | protokol bagian 8.2 | p95 16,7 ms (GPU dan SwiftShader, 1×); 33,3–33,4 ms dengan throttle 4×, yaitu tepat dua vsync, 0,3–0,4 ms di atas angka anggaran (dicatat sebagai batas) |
+| Chunk stage | ≤ 180 KB gzip | `vite build` + ukuran gzip chunk | 156,5 KB gzip (602,4 KB minified) |
+| Stage siap | ≤ 300 ms setelah slot pertama tampil (preflight sudah berjalan saat idle) | timestamp di stage store | 271–278 ms (median, dari klik galeri sampai `running`, dev server) |
+| Idle Calm | 0 frame baru saat tidak ada beat | score-row "Frames" | 0 frame (`e2e-stage`) |
+| Ambient Full | ≤ 30 fps saat tidak ada beat | score-row "Frames" per detik | sekitar 21 fps (43 frame dalam 2 s, `e2e-stage`) |
 
 ## 2. Matematika pixel scale
 

@@ -320,6 +320,9 @@ export function StageCard() {
           <ScoreRow label="Stage shot" value={stage.shot || 'none'} />
           <ScoreRow label="Clash beat" value={clash.displayed ?? 'none'} />
           <ScoreRow label="Table beat" value={tableState.beat?.kind ?? 'none'} />
+          <ScoreRow label="Stage tier" value={`${stage.tier}${stage.tierFixed ? ' (fixed)' : ''}`} />
+          <ScoreRow label="Frame p95" value={stage.frameP95 === null ? 'not measured' : `${stage.frameP95.toFixed(1)} ms`} />
+          <ScoreRow label="JS p95" value={stage.jsP95 === null ? 'not measured' : `${stage.jsP95.toFixed(2)} ms`} />
           <ScoreRow label="Art size" value={stage.artSize || 'not drawn yet'} />
           <ScoreRow label="Frames" value={String(stage.frames)} />
           <ScoreRow label="Draw calls" value={String(stage.drawCalls)} />

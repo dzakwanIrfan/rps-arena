@@ -51,3 +51,10 @@ Alternatif yang ditolak:
   - Vite harus mem-bundle `three` saat server start (`optimizeDeps.include`), karena kalau tidak, import dinamis pertama me-reload halaman di tengah run;
   - chunk stage terukur 537,11 KB minified dan 134,42 KB gzip (anggaran 180 KB).
 - **Produksi:** tidak ada yang berubah di server, AMS, AGS, atau Extend. Stage murni Zona 1.
+- **Sejak Fase 6 (2026-11-29):**
+  - Tier kualitas (high, medium, low) mengatur isi stage, bukan resolusinya: debu 128/64/0, halo, blob shadow 8/6/4, dan ambient (low = seperti Calm).
+  - Governor menurunkan tier setelah p95 waktu frame melewati ambang selama 3 detik, dan hanya menaikkannya di batas ronde atau hand. Di low yang tetap terlalu lambat, stage menjadi flat dengan alasan baru `slow` sampai reload.
+  - Governor hanya aktif di kebijakan produksi (`auto`). Stage yang dipaksa (`?stage=3d`, override E2E) memakai tier tetap, supaya E2E di SwiftShader tetap deterministik.
+  - Ruangan bereaksi pada musik tanpa analisis audio: `audio.musicClock()` (aditif) dan `drumHits()` dari `SCORE`. Lentera berdenyut pada taiko, dan debu hanyut lebih cepat saat layer duel. Keduanya hanya di Full; muted berarti lentera diam.
+  - Flare lampu di benturan dan pendar ofuda saat seal mengikuti script clash, sehingga tetap ada di Calm.
+  - Temuan dari pengukuran: runtime melaporkan info ke stage store di setiap frame, sehingga React me-render ulang Arena 60 kali per detik selama clash. Laporan dibatasi menjadi 4 per detik, dan p95 di throttle CPU 4× turun dari 50–67 ms ke sekitar 33 ms. Angka lengkapnya ada di `docs/threejs-immersion/04` §1 dan `docs/progress.md`.

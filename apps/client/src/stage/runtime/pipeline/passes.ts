@@ -93,6 +93,7 @@ export function createPasses(scope: ResourceScope, ramps: readonly Ramp[]): Pass
         uKento: { value: 0 },
         uRoomDim: { value: 0 },
         uTribunal: { value: 0 },
+        uHalo: { value: 1 },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: COMPOSITOR_FRAG,

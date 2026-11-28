@@ -29,6 +29,8 @@ export interface DuelScene extends StageScene {
   effects(): ClashEffects | null;
   // Advances the motion by dt and returns true while something still moves (the loop keeps running).
   step(dtMs: number): boolean;
+  // Fase 6: the lamp's flare at the clash's impact (0..0.3).
+  flare(): number;
 }
 
 interface Tween {
@@ -168,6 +170,7 @@ export function buildDuel(kit: ShowcaseKit, seed: number): DuelScene {
       apply();
     },
     effects: () => (clash.active() ? clash.effects() : null),
+    flare: () => (clash.active() ? clash.flare() : 0),
     step(dtMs) {
       now += dtMs;
       const clashMoving = clash.step(now);

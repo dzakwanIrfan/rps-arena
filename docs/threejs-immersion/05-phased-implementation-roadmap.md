@@ -350,3 +350,4 @@ Duel klasik dibangun sebelum Liar's Table (keputusan user 2026-11-28). Alasannya
 | Render di Worker (`OffscreenCanvas`) | Probe membuktikan `OffscreenCanvas` webgl2 tersedia di headless. Resolusi seni terlalu kecil untuk butuh ini |
 | Evaluasi ulang R3F | Hanya kalau scene berubah menjadi banyak meja atau pohon besar yang digerakkan data |
 | Parallax gyro | Ditolak (dokumen 01 §3.3) |
+| Planar shadow (tier high) | Fase 6 mengukur ruang anggaran (draw call 26 dari 60, segitiga 22.010 dari 50.000), tetapi p95 di throttle 4× sudah di ambang 33 ms; bayangan blob analitik cukup untuk gaya pixel ini |

@@ -11,7 +11,7 @@ import { useStage } from '../stage/stageStore';
 // rolled out yet (stage/rollout.ts), so it never offers a switch that changes nothing (R-26). Toggles keep a fixed
 // label with aria-pressed (ui-design.md section 7).
 
-const UNAVAILABLE = new Set(['no-webgl2', 'software-renderer', 'forced-colors', 'context-lost', 'save-data']);
+const UNAVAILABLE = new Set(['no-webgl2', 'software-renderer', 'forced-colors', 'context-lost', 'save-data', 'slow']);
 
 const storage = () => {
   try {
@@ -48,7 +48,11 @@ export function StageSettingsCard() {
           </PixelButton>
         </div>
         <p id="stage-enabled-hint" className="status-line">
-          {unavailable ? 'This browser cannot draw the 3D stage, so the table stays flat.' : 'Draws the table in 3D behind the controls.'}
+          {stage.reason === 'slow'
+            ? 'This device drew the 3D stage too slowly, so the table stays flat until you reload.'
+            : unavailable
+              ? 'This browser cannot draw the 3D stage, so the table stays flat.'
+              : 'Draws the table in 3D behind the controls.'}
         </p>
         <p id="stage-calm-hint" className="status-line">
           {reduced ? 'Your system asks for reduced motion, so the stage stays calm.' : 'Keeps the camera and the room still between moves.'}

@@ -102,6 +102,16 @@ interface Graph {
   meter: AnalyserNode;
 }
 
+// ADR 015 (docs/threejs-immersion/03 section 9.1): where the music is, for the 3D stage to react to it without
+// analysing a single sample. level is the music's effective gain: 0 when muted or with the Music slider at 0.
+export interface MusicClock {
+  playing: boolean;
+  startedAt: number;
+  now: number;
+  layers: Record<MusicLayer, boolean>;
+  level: number;
+}
+
 export interface AudioManager {
   snapshot(): AudioSnapshot;
   subscribe(listener: Listener): () => void;
@@ -111,6 +121,8 @@ export interface AudioManager {
   startMusic(): boolean;
   setLayer(layer: MusicLayer, on: boolean): void;
   stopMusic(): void;
+  // Null while no music plays (locked, still baking, stopped, or the context is not running).
+  musicClock(): MusicClock | null;
   // The loudest sample at the output over the analyser's window, in dBFS (Sound board meter).
   peakDb(): number;
   // Lowers the music by `db` for `ms`; overlapping ducks keep the deepest (doc 04 section 6).
@@ -419,6 +431,11 @@ export function createAudioManager(env: AudioEnv): AudioManager {
     stopMusic() {
       bgm?.stop();
       emit();
+    },
+    musicClock() {
+      const clock = bgm?.clock();
+      if (!clock || !ctx || state !== 'running') return null;
+      return { playing: true, startedAt: clock.startedAt, now: ctx.currentTime, layers: bgm!.layers(), level: settings.muted ? 0 : settings.music };
     },
     peakDb() {
       if (!graph) return -Infinity;

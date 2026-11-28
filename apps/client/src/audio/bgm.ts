@@ -23,6 +23,8 @@ export interface Bgm {
   stop(): void;
   // How many sets of music sources play: 0 or 1 (doc 04 section 3.4).
   instances(): number;
+  // ADR 015 (docs/threejs-immersion/03 section 9.1): when the loop started, in AudioContext seconds, while it plays.
+  clock(): { startedAt: number } | null;
 }
 
 const FADE_IN_S = 1.2;
@@ -32,6 +34,7 @@ const STOP_S = 0.6;
 export function createBgm(ctx: BgmContext, output: AudioNode, setTimer: (task: () => void, ms: number) => unknown): Bgm {
   let buffers: Record<MusicLayer, AudioBuffer> | null = null;
   let sources: AudioBufferSourceNode[] = [];
+  let startedAt = 0;
   const on: Record<MusicLayer, boolean> = { menu: true, duel: false };
   const gains = {} as Record<MusicLayer, GainNode>;
   for (const layer of MUSIC_LAYERS) {
@@ -59,6 +62,7 @@ export function createBgm(ctx: BgmContext, output: AudioNode, setTimer: (task: (
       if (sources.length > 0) return true;
       if (!buffers) return false;
       const when = ctx.currentTime + 0.05;
+      startedAt = when;
       for (const layer of MUSIC_LAYERS) {
         const source = ctx.createBufferSource();
         source.buffer = buffers[layer];
@@ -93,5 +97,6 @@ export function createBgm(ctx: BgmContext, output: AudioNode, setTimer: (task: (
       }, STOP_S * 1000 + 100);
     },
     instances: () => (sources.length > 0 ? 1 : 0),
+    clock: () => (sources.length > 0 ? { startedAt } : null),
   };
 }

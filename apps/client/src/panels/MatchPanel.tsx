@@ -223,7 +223,9 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
         <ScoreRow label="Stage" value={stage3d.mode} />
         <ScoreRow label="Stage reason" value={stage3d.reason} />
         <ScoreRow label="Stage state" value={stage3d.state} />
-        <ScoreRow label="Stage tier" value={stage3d.tier} />
+        <ScoreRow label="Stage tier" value={`${stage3d.tier}${stage3d.tierFixed ? ' (fixed)' : ''}`} />
+        <ScoreRow label="Frame p95" value={stage3d.frameP95 === null ? 'not measured' : `${stage3d.frameP95.toFixed(1)} ms`} />
+        <ScoreRow label="JS p95" value={stage3d.jsP95 === null ? 'not measured' : `${stage3d.jsP95.toFixed(2)} ms`} />
         <ScoreRow label="Stage motion" value={stage3d.motion} />
         <ScoreRow label="Stage shot" value={stage3d.shot || 'none'} />
         <ScoreRow label="Art size" value={stage3d.artSize || 'not drawn yet'} />

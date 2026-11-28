@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clashScript, type ClashKind, type ClashWinner } from '../../match/clashScript';
 import { DEFAULT_DURATIONS, REDUCED_DURATIONS } from '../../lib/motion';
-import { ANCHOR_X, clashPose, clashShot, KOMA_MS, lanternAt, TABLE_Y, TRAUMA } from './clash3d';
+import { ANCHOR_X, clashPose, clashShot, FLARE, KOMA_MS, lampFlare, lanternAt, ofudaGlow, TABLE_Y, TRAUMA } from './clash3d';
 
 const input = (kind: ClashKind, winner: ClashWinner, reduced = false) => ({
   kind,
@@ -100,5 +100,23 @@ describe('3D clash poses (docs/threejs-immersion/03 section 7)', () => {
     expect(clashShot('impact')).toBe('clash_impact');
     expect(clashShot('verdict')).toBe('clash_settle');
     expect(clashShot('done')).toBe('clash_settle');
+  });
+
+  it('flares the lamp 30% at the impact and fades it over the effect; never with reduced motion (Fase 6)', () => {
+    const script = clashScript({ kind: 'smash', winner: 'you', durations: DEFAULT_DURATIONS });
+    expect(lampFlare({ script }, 950)).toBe(0);
+    expect(lampFlare({ script }, 961)).toBeCloseTo(FLARE);
+    expect(lampFlare({ script }, 1300)).toBeLessThan(FLARE);
+    expect(lampFlare({ script }, 960 + 100 + 560 + KOMA_MS)).toBe(0);
+    const reduced = clashScript({ kind: 'smash', winner: 'you', durations: REDUCED_DURATIONS });
+    expect(lampFlare({ script: reduced }, 2000)).toBe(0);
+  });
+
+  it('lets the ofuda glow one step only while a seal wraps', () => {
+    const seal = clashScript({ kind: 'seal', winner: 'you', durations: DEFAULT_DURATIONS });
+    const effect = seal.beats.find((b) => b.kind === 'effect')!;
+    expect(ofudaGlow({ kind: 'seal', script: seal }, effect.atMs + 10)).toBe(1);
+    expect(ofudaGlow({ kind: 'seal', script: seal }, effect.atMs + effect.ms + 10)).toBe(0);
+    expect(ofudaGlow({ kind: 'smash', script: seal }, effect.atMs + 10)).toBe(0);
   });
 });

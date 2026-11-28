@@ -9,7 +9,8 @@ import { player } from '../state/player';
 import { getTableStage, subscribeTableStage } from '../table/tableSequencer';
 import { getTableStore, subscribeTable } from '../table/tableStore';
 import type { StageSurface } from './capability';
-import { setStageMotion, setStagePointer, stageCommands, startStage, stopStage, tableCommands } from './controller';
+import { audio } from '../audio/audioManager';
+import { setStageAudioClock, setStageMotion, setStagePointer, stageCommands, startStage, stopStage, tableCommands } from './controller';
 import { createTableDirector } from './tableDirector';
 import { createStageDirector, type StageMatchView } from './director';
 import { currentMotion } from './env';
@@ -80,6 +81,8 @@ export function stageSettingsChanged(what: 'calm' | 'enabled'): void {
 
 export function installStage(): void {
   if (stop || typeof document === 'undefined') return;
+  // Fase 6: the room hears the music (docs/threejs-immersion/03 section 9), read from the clock, never analysed.
+  setStageAudioClock(() => audio.musicClock());
   let surface = surfaceNow();
   setActiveSlot(surface);
   let signedIn = false;
@@ -175,6 +178,7 @@ export function installStage(): void {
     unsubscribeStage();
     unsubscribeIdle();
     unsubscribeSurface();
+    setStageAudioClock(null);
     director.stop();
     tableDirector.stop();
     document.removeEventListener('pointermove', onPointer);

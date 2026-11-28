@@ -4,7 +4,9 @@ import { probeWebGL, releaseProbe } from './probe';
 import type { ShotName } from './camera/shots';
 import type { ClashStage, DuelStage, StageCommands, StageImpulse } from './director';
 import type { TableStageCommands } from './tableDirector';
-import type { PaletteAudit, RuntimeEvent, RuntimeInfo, StageRuntime, StageView } from './runtime/StageRuntime';
+import type { PaletteAudit, PerfReport, RuntimeEvent, RuntimeInfo, StageRuntime, StageView } from './runtime/StageRuntime';
+import type { MusicClock } from '../audio/audioManager';
+import type { Tier } from './tier';
 import { activeSlotElement, activeSlotName, subscribeSlots } from './slots';
 import { getStage, resetStage, setStage } from './stageStore';
 
@@ -18,6 +20,9 @@ let starting: Promise<void> | null = null;
 let lostCount = 0;
 let reason3d: StageReason = 'auto';
 let generation = 0;
+// Fase 6: the tier governor gave up on this device (p95 over 33 ms for 3 s at low); flat until a reload.
+let slow = false;
+let audioClock: (() => MusicClock | null) | null = null;
 
 export interface StageDebug {
   audit(): PaletteAudit | null;
@@ -25,6 +30,10 @@ export interface StageDebug {
   sceneSummary(): { scene: string | null; objects: string[] };
   loseContext(): void;
   restoreContext(): void;
+  // Fase 6: pin a tier (stops adapting), and read or reset the frame measurement (scripts/measure-stage.mjs).
+  setTier(tier: Tier): void;
+  perf(): PerfReport | null;
+  resetPerf(): void;
 }
 
 declare global {
@@ -40,6 +49,9 @@ function exposeDebug(): void {
     sceneSummary: () => runtime?.sceneSummary() ?? { scene: null, objects: [] },
     loseContext: () => runtime?.loseContext(),
     restoreContext: () => runtime?.restoreContext(),
+    setTier: (tier) => runtime?.setTier(tier),
+    perf: () => runtime?.info().perf ?? null,
+    resetPerf: () => runtime?.resetPerf(),
   };
 }
 
@@ -51,6 +63,20 @@ function onRuntime(event: RuntimeEvent): void {
   }
   if (event.type === 'camera') {
     setStage({ shot: event.camera.shot, transition: event.camera.transition, busy: event.camera.busy });
+    return;
+  }
+  if (event.type === 'perf') {
+    const p = event.perf;
+    const round = (v: number | null, d: number) => (v === null ? null : Math.round(v * 10 ** d) / 10 ** d);
+    setStage({ tier: p.tier, tierFixed: p.tierFixed, frameP95: round(p.frameP95, 1), jsP95: round(p.jsP95, 2) });
+    return;
+  }
+  if (event.type === 'slow') {
+    // Doc 04 section 3: too slow even at the low tier. The 2D UI is already there; stay flat for this session.
+    slow = true;
+    runtime?.dispose();
+    runtime = null;
+    setStage({ mode: 'flat', reason: 'slow', state: 'off', slot: null });
     return;
   }
   if (event.type === 'lost') {
@@ -78,17 +104,18 @@ subscribeSlots(() => {
 export function startStage(next: StageSurface): Promise<void> {
   if (surface === next && (runtime || starting)) return starting ?? Promise.resolve();
   if (runtime && surface !== null && surface !== 'gallery' && next !== 'gallery') {
-    const d = decideStageMode({ ...stageEnv(next, lostCount), probe: { ok: true, renderer: getStage().renderer } });
+    const d = decideStageMode({ ...stageEnv(next, lostCount, slow), probe: { ok: true, renderer: getStage().renderer } });
     if (d.mode === '3d') {
       surface = next;
       reason3d = d.reason;
+      runtime.setAdaptive(d.reason === 'auto');
       setStage({ mode: '3d', reason: d.reason, state: 'running', slot: activeSlotElement() ? activeSlotName() : null });
       return Promise.resolve();
     }
   }
   stopStage();
   surface = next;
-  const env = stageEnv(next, lostCount);
+  const env = stageEnv(next, lostCount, slow);
   const motion = currentMotion();
   if (!needsProbe(env)) {
     const d = decideStageMode({ ...env, probe: null });
@@ -113,6 +140,9 @@ export function startStage(next: StageSurface): Promise<void> {
         return;
       }
       runtime = createStageRuntime(probe, onRuntime);
+      runtime.setAudioClock(audioClock);
+      // Only the production policy adapts the tier; a forced stage (?stage=3d, the E2E override) keeps it fixed.
+      runtime.setAdaptive(reason3d === 'auto');
       exposeDebug();
       const el = activeSlotElement();
       runtime.dock(el);
@@ -174,6 +204,12 @@ export const tableCommands: TableStageCommands = {
 export function setStageMotion(ambient: boolean, beatMs: number): void {
   runtime?.setMotion(ambient, beatMs);
   setStage({ motion: ambient ? 'full' : 'calm' });
+}
+
+// Fase 6: where the music is, for the lantern's pulse and the dust (audio/audioManager.ts musicClock).
+export function setStageAudioClock(clock: (() => MusicClock | null) | null): void {
+  audioClock = clock;
+  runtime?.setAudioClock(clock);
 }
 
 export function setStagePointer(p: readonly [number, number] | null): void {

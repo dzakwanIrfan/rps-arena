@@ -26,7 +26,7 @@ const media = (query: string): boolean => safe(() => typeof matchMedia === 'func
 
 export const currentSettings = (): StageSettings => loadStageSettings(safe(() => (typeof localStorage === 'undefined' ? undefined : localStorage), undefined));
 
-export function stageEnv(surface: StageSurface, lostCount: number): Omit<StageEnv, 'probe'> {
+export function stageEnv(surface: StageSurface, lostCount: number, slow = false): Omit<StageEnv, 'probe'> {
   return {
     search: safe(() => (typeof location === 'undefined' ? '' : location.search), ''),
     override: stageOverride(),
@@ -36,6 +36,7 @@ export function stageEnv(surface: StageSurface, lostCount: number): Omit<StageEn
     rollout: STAGE_ROLLOUT,
     surface,
     lostCount,
+    slow,
   };
 }
 

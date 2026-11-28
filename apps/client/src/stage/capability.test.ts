@@ -53,6 +53,9 @@ describe('decideStageMode', () => {
   it('9. two context losses keep it flat even when forced', () => {
     expect(decideStageMode(env({ lostCount: 1 }))).toEqual({ mode: '3d', reason: 'auto' });
     expect(decideStageMode(env({ lostCount: 2, override: '3d' }))).toEqual({ mode: 'flat', reason: 'context-lost' });
+    // Fase 6: a device the governor found too slow stays flat for the session, unless the stage is forced.
+    expect(decideStageMode(env({ slow: true }))).toEqual({ mode: 'flat', reason: 'slow' });
+    expect(decideStageMode(env({ slow: true, override: '3d' }))).toEqual({ mode: '3d', reason: 'test' });
   });
 
   it('10. otherwise 3D', () => {

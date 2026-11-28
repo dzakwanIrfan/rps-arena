@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BARS, createLayerRender, LOOP_MS, MUSIC_LAYERS, renderLayer } from './music';
+import { BARS, BAR_MS, createLayerRender, drumHits, LOOP_MS, MUSIC_LAYERS, renderLayer } from './music';
 import { peak, rms, toDb } from './synth/measure';
 
 // A low rate keeps the test fast; the structure does not depend on it.
@@ -41,5 +41,16 @@ describe('music (doc 04 section 5)', () => {
     expect(toDb(rms(sum))).toBeGreaterThan(-27);
     expect(toDb(rms(sum))).toBeLessThan(-21);
     expect(toDb(peak(sum))).toBeLessThan(0);
+  });
+
+  it('lists the taiko hits of the duel layer for the 3D lantern, and none for the menu', () => {
+    const hits = drumHits('duel');
+    expect(drumHits('menu')).toEqual([]);
+    expect(hits.every((h) => h.ms >= 0 && h.ms < LOOP_MS)).toBe(true);
+    const inBar = (bar: number) => hits.filter((h) => h.ms >= bar * BAR_MS && h.ms < (bar + 1) * BAR_MS);
+    // Part A: two don and two ka a bar; part B: one don a bar.
+    expect(inBar(0).map((h) => h.kind).sort()).toEqual(['don', 'don', 'ka', 'ka']);
+    expect(inBar(8).map((h) => h.kind)).toEqual(['don']);
+    expect(hits.map((h) => h.ms)).toEqual([...hits.map((h) => h.ms)].sort((a, b) => a - b));
   });
 });

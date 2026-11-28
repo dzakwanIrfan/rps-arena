@@ -19,6 +19,8 @@
 //   Fase 5: the Liar's Table preview never shows their lock (or their claim before both declared), the documented
 //      reveal steps the DOM chips 24/16 to 36/4 under the overhead, stake, and tribunal shots, the tribunal stays in the
 //      palette, Skip cuts, five replays allocate nothing, a paid win lands a coin, and a reveal ends at rest.
+//   Fase 6: Full breathes at 30 fps at most with dust in the lamp light, the lantern is still without music, a forced
+//      stage keeps its tier, the low tier drops dust and ambient frames, and Calm and reduced motion show no dust.
 // Usage: node scripts/e2e-stage.mjs   (needs `pnpm dev`)
 import { run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
@@ -377,6 +379,32 @@ run(async () => {
       await clickText('Show the duel preview');
       await page.waitFor(`${slotA('stageShot')} !== undefined && document.querySelector('[data-stage-slot="gallery-table"]') === null`, { label: 'back to the duel', timeoutMs: 5_000 });
 
+      // Fase 6 (doc 04 section 3, doc 03 section 9): ambient life in Full at 30 fps at most, dust in the lamp's light,
+      // a still lantern without music, and the low tier dropping the dust, the halo, and the ambient frames.
+      await page.waitFor(`${slotA('stageBusy')} === 'false'`, { label: 'duel at rest', timeoutMs: 8_000 }).catch(() => undefined);
+      await page.evaluate(`document.querySelector('.stage-slot:not([data-stage-shot=""])').scrollIntoView({ block: 'center' })`);
+      await delay(500);
+      const a0 = (await page.evaluate(debug('info()'))).frames;
+      await delay(2_000);
+      const a1 = (await page.evaluate(debug('info()'))).frames;
+      report('Full: the room keeps breathing at 30 fps at most while nothing happens', a1 - a0 > 0 && a1 - a0 <= 62, `${a1 - a0} frames in 2 s`);
+      const fullObjects = (await page.evaluate(debug('sceneSummary()'))).objects;
+      report('Full: dust drifts in the lamp light', fullObjects.includes('fx:dust'));
+      const fullInfo = await page.evaluate(debug('info()'));
+      report('no music playing: the lantern stays still (pulse 0)', fullInfo.pulse === 0, `pulse ${fullInfo.pulse}`);
+      report('a forced stage keeps its tier (the governor adapts only in production)', fullInfo.perf.tierFixed === true && fullInfo.perf.frameP95 !== null, JSON.stringify(fullInfo.perf));
+      await page.evaluate(`globalThis.__rpsStageDebug.setTier('low')`);
+      await delay(600);
+      const l0 = (await page.evaluate(debug('info()'))).frames;
+      await delay(1_500);
+      const l1 = (await page.evaluate(debug('info()'))).frames;
+      const lowObjects = (await page.evaluate(debug('sceneSummary()'))).objects;
+      const lowAudit = await page.evaluate(debug('audit()'));
+      report('low tier: no dust, no ambient frames, still inside the palette', !lowObjects.includes('fx:dust') && l1 === l0 && lowAudit && lowAudit.outside.length === 0, `${l1 - l0} frames in 1.5 s, ${lowAudit?.outside.length ?? 'no'} colours outside`);
+      await page.evaluate(`globalThis.__rpsStageDebug.setTier('medium')`);
+      await delay(300);
+      report('back to medium: the dust returns', (await page.evaluate(debug('sceneSummary()'))).objects.includes('fx:dust'));
+
       const built = await page.evaluate(debug('info()'));
       for (let i = 0; i < 10; i++) await show(['room', 'pieces', 'props'][i % 3]);
       const rebuilt = await page.evaluate(debug('info()'));
@@ -442,6 +470,7 @@ run(async () => {
       await delay(1_500);
       const c1 = (await page.evaluate(debug('info()'))).frames;
       report(`${label}: after a clash the stage comes to rest and stops drawing`, rested && c1 === c0, `${c1 - c0} frames in 1.5 s`);
+      report(`${label}: no dust (ambient life is Full only)`, !(await page.evaluate(debug('sceneSummary()'))).objects.includes('fx:dust'));
       // Fase 5: a reveal on the 3D table ends at rest too; with reduced motion every camera move of it is a cut.
       await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Show the table preview').click()`);
       await page.waitFor(`document.querySelector('[data-stage-slot="gallery-table"]')?.dataset.stageState === 'running'`, { label: 'table preview', timeoutMs: 10_000 });

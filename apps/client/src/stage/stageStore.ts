@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { StageMode, StageMotion, StageReason } from './capability';
+import type { Tier } from './tier';
 
 // ADR 015: what the stage is doing right now, for the Arena's data-stage attributes, the Debug Drawer, and the
 // gallery card. The controller (stage/controller.ts) is its only writer.
@@ -10,7 +11,12 @@ export interface StageSnapshot {
   mode: StageMode;
   reason: StageReason;
   state: StageState;
-  tier: 'medium';
+  tier: Tier;
+  // The tier is fixed (a forced stage, or pinned from the gallery) rather than adapting (doc 04 section 3).
+  tierFixed: boolean;
+  // p95 of the frame interval and of the JS work per frame, in ms, over the last 120 drawn frames; null before.
+  frameP95: number | null;
+  jsP95: number | null;
   motion: StageMotion;
   // The G-buffer size and buffer pixels per art pixel, "190×72 @4"; empty before the first resize.
   artSize: string;
@@ -36,6 +42,9 @@ export const INITIAL_STAGE: StageSnapshot = {
   reason: 'pending',
   state: 'off',
   tier: 'medium',
+  tierFixed: false,
+  frameP95: null,
+  jsP95: null,
   motion: 'full',
   artSize: '',
   frames: 0,

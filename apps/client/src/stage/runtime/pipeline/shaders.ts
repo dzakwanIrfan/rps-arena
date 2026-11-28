@@ -50,6 +50,8 @@ uniform float uKento;
 // Fase 5, the Liar's Table: the room one step darker (the call phase), and the tribunal palette 0..3.
 uniform float uRoomDim;
 uniform float uTribunal;
+// Fase 6, the quality tier (doc 04 section 3): the halo around lit pixels is off at the low tier.
+uniform float uHalo;
 
 float bayer2(vec2 a) {
   a = floor(a);
@@ -139,7 +141,7 @@ void main() {
   ivec2 up = min(p + ivec2(0, 1), last);
   ivec2 down = max(p - ivec2(0, 1), ivec2(0));
   bool nearLight = !emissiveAt(p) && (emissiveAt(left) || emissiveAt(right) || emissiveAt(up) || emissiveAt(down));
-  if (nearLight && bayer4(frag) < 0.5) {
+  if (uHalo > 0.5 && nearLight && bayer4(frag) < 0.5) {
     gl_FragColor = vec4(rampColor(uPaper, uSteps[int(uPaper)] - 1.0), 1.0);
     return;
   }
@@ -198,6 +200,7 @@ void main() {
 export const STAGE_FRAG = /* glsl */ `
 #define MAX_BLOBS 8
 uniform float uObject;
+uniform float uGlow;
 uniform float uFlags;
 uniform float uReceive;
 uniform float uWeave;
@@ -245,5 +248,7 @@ void main() {
   if (uWeave > 0.0 && fwidth(vWorld.x) * 2.0 < uWeave) level += (mod(floor(vWorld.x / uWeave), 2.0) - 0.5) * 0.1;
   // A light source keeps its own brightness.
   if (mod(uFlags, 2.0) > 0.5) level = vBase;
+  // Fase 6: uGlow lifts an object by ramp steps (the lantern's pulse on the taiko, the ofuda's glow as it seals).
+  level += uGlow;
   gl_FragColor = vec4(vRamp / 255.0, clamp(level, 0.0, 1.0), uFlags / 255.0, uObject / 255.0);
 }`;

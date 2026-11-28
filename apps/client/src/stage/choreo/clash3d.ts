@@ -113,6 +113,26 @@ export function lanternAt({ kind, script }: Pick<ClashInput, 'kind' | 'script'>,
   return envelope < 0.002 ? 0 : envelope * Math.sin(since / 140);
 }
 
+// Fase 6 (doc 03 section 9.2): the hanging lamp flares 30% at the impact and fades over the effect beat, on koma
+// steps. It follows what happens on the table, not the sound, so it shows in Calm too; reduced motion (an impact of
+// 0 ms) has none.
+export const FLARE = 0.3;
+export function lampFlare({ script }: Pick<ClashInput, 'script'>, tMs: number): number {
+  const impact = script.beats.find((b) => b.kind === 'impact')!;
+  const effect = script.beats.find((b) => b.kind === 'effect')!;
+  const since = tMs - impact.atMs;
+  if (since < 0 || impact.ms <= 0 || effect.ms <= 0) return 0;
+  const k = (Math.floor(since / KOMA_MS) * KOMA_MS) / (impact.ms + effect.ms);
+  return k >= 1 ? 0 : FLARE * (1 - k);
+}
+
+// The ofuda glows one step brighter while it wraps the rock (a seal's effect beat).
+export function ofudaGlow({ kind, script }: Pick<ClashInput, 'kind' | 'script'>, tMs: number): number {
+  const effect = script.beats.find((b) => b.kind === 'effect')!;
+  if (kind !== 'seal' || effect.ms <= 0) return 0;
+  return tMs >= effect.atMs && tMs < effect.atMs + effect.ms ? 1 : 0;
+}
+
 export function clashPose(input: ClashInput, tMs: number): ClashPose {
   const { kind, winner, script } = input;
   const start = (k: ClashBeatKind) => script.beats.find((b) => b.kind === k)!.atMs;

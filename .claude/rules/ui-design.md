@@ -167,6 +167,9 @@ Berlaku untuk canvas 3D di slot gameplay (`.stage-slot`). Rinciannya ada di `doc
   - kilatan lokal seperti ADR 013;
   - tribunal Liar's Table (Fase 5, disetujui user 2026-11-29): selama `call_verdict` saja, ramp ruangan turun 3 langkah (60 ms per langkah) ke `--mat-terracotta-shade` dan ink, lalu pulih dengan cara yang sama di `hand_settled`. Hanya ruangan yang berganti palet; kartu, chip, dan HUD tetap. Dengan reduced motion langsung berganti tanpa langkah;
   - ambient hanya di setelan Full: breathing ±0,15°, parallax mouse ≤ 1,5°, lentera, debu, reaksi BGM.
+  - reaksi BGM (Fase 6) dibaca dari jam musik (`audio.musicClock()`, `drumHits()`), tanpa analisis FFT: lentera +1 / +0,5 langkah pada don / ka, meluruh dalam 180 ms; debu ×1,1 saat layer duel. Muted atau slider Music 0 berarti lentera diam;
+  - flare lampu +30% di benturan (meluruh selama `--dur-effect`) dan pendar ofuda saat seal ikut kejadian di meja, bukan suara, jadi tetap ada di Calm. Reduced motion tidak punya keduanya.
+- **Tier (Fase 6, dokumen 04 §3):** high / medium / low mengatur isi, bukan resolusi. Low mematikan debu, halo, dan ambient (seperti Calm). Governor hanya aktif di kebijakan produksi; di low yang tetap lambat, stage menjadi flat dengan alasan `slow` dan kalimat di kartu Account "Stage".
 - **Kontrol:** setelan "Calm stage" adalah kontrol pause untuk semua gerak ambient (WCAG 2.2.2). Reduced motion memaksa Calm, dan perpindahan kamera menjadi cut.
 - **Dilarang:**
   - gyro;
@@ -429,8 +432,8 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - **Demo clash galeri:** 9 tombol ("Slash, you win" sampai "Draw, scissors"), "Skip", "Clash at normal speed", "Clash instantly"; beat demo di `[data-clash-demos][data-clash-beat]`. Klik lewat `el.click()` agar slot tidak ter-scroll keluar layar (stage berhenti menggambar saat slot tidak terlihat).
   - **Flag `--stage 3d`:** `e2e-duel`, `e2e-rematch` (juga dengan `--reduced-motion`), `e2e-skins`, `e2e-table` (Fase 5; berbiaya, butuh tiga app Extend dan NoSQL menyala).
   - **Kartu galeri:** `[data-stage-card][data-stage][data-stage-reason][data-stage-state]`.
-  - **Score-row Debug Drawer:** "Stage", "Stage reason", "Stage state", "Stage tier", "Stage motion", "Stage shot", "Art size", "Frames", "Draw calls", "Geometries", "Textures", "Programs", "Context losses", "Warm-up".
-  - **Hook dev:** `window.__rpsStageDebug` (`audit`, `info`, `sceneSummary`, `loseContext`, `restoreContext`), khusus build dev.
+  - **Score-row Debug Drawer:** "Stage", "Stage reason", "Stage state", "Stage tier" (`high|medium|low`, ditambah " (fixed)" untuk stage yang dipaksa), "Frame p95", "JS p95", "Stage motion", "Stage shot", "Art size", "Frames", "Draw calls", "Geometries", "Textures", "Programs", "Context losses", "Warm-up". Kartu galeri punya baris yang sama.
+  - **Hook dev:** `window.__rpsStageDebug` (`audit`, `info` termasuk `pulse` dan `perf`, `sceneSummary`, `loseContext`, `restoreContext`, `setTier`, `perf`, `resetPerf`), khusus build dev. Debu bernama `fx:dust` di `sceneSummary()` dan hanya ada di Full.
   - **Helper:** `stageOf`, `waitStageIdle`.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
@@ -445,6 +448,7 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - bar bawah tidak menutup konten.
 - Keyboard: Tab ke nav dan isi layar, Escape menutup modal, dan fokus selalu terlihat.
 - Emulasi `forced-colors: active` dan `prefers-reduced-motion: reduce`.
+- Pengukuran stage (ADR 015, Fase 6): `node scripts/measure-stage.mjs [--runs 3] [--chunk]` mengikuti protokol dokumen 04 §8.2 (1280×800 dan 375×667, SwiftShader dan `--enable-gpu`, throttle CPU 1× dan 4×, median p95 dari 3 run). Hanya angka dari skrip ini yang dilaporkan.
 - Perubahan stage 3D (ADR 015): `node scripts/e2e-stage.mjs` hijau, termasuk:
   - palette audit 100% di kedua tema;
   - memori GPU datar setelah redraw berulang;
