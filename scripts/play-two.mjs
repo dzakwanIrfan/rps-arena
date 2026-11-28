@@ -5,16 +5,23 @@
 //   pnpm play --users 1,3          any two test users from .env (AB_TEST_USER_n_USERNAME / _PASSWORD)
 //   pnpm play --debug              both windows open with the gameplay Debug Drawer (?debug=1)
 //   pnpm play --reduced-motion     both windows ask for prefers-reduced-motion: reduce
-//   pnpm play --width 760 --height 900
+//   pnpm play --layout auto        default: two screens get one window each; one screen is split in two halves
+//   pnpm play --layout split       both windows on the primary screen, left and right half
+//   pnpm play --layout monitors    one window per screen (falls back to split with one screen)
+//   pnpm play --layout manual --width 760 --height 900   the old fixed size, side by side
+// Screens are read from Chrome itself (Window Management API, work areas without the top bar), with xrandr as the
+// fallback. On a Wayland session the windows run through XWayland (--ozone-platform=x11): Wayland does not let an app
+// place its own windows, X11 does.
 // Starts `pnpm dev` when the client (:5173) or the server (:3001) is not up, and stops it again on exit.
 // Ctrl+C (or closing both windows) signs both accounts out, which revokes their tokens, and removes the throwaway
 // Chrome profiles. SECURITY: passwords come from .env through loadEnv and are typed into the dev sign-in form; this
 // script never prints a password, a token, or a header.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { env, loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
 import { APP, rowsExpr, signInDev, signOut } from './lib/e2e.mjs';
+import { parseXrandrMonitors, planLayout } from './lib/windowLayout.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const CLIENT = 'http://localhost:5173/';
@@ -55,6 +62,48 @@ async function ensureDevServer() {
   throw new ScriptError('pnpm dev did not answer within 90 s.');
 }
 
+// The screens, as work areas in desktop coordinates. First choice: ask Chrome (getScreenDetails, permission granted
+// over CDP), which knows every monitor and leaves out the top bar; then xrandr; then the one screen the window is on.
+async function detectScreens(chrome) {
+  try {
+    await chrome.page.goto(CLIENT);
+    await chrome.page.waitFor(`document.readyState === 'complete'`, { label: 'client page', timeoutMs: 20_000 });
+    await chrome.browserSend('Browser.grantPermissions', { permissions: ['windowManagement'], origin: new URL(CLIENT).origin });
+    const found = await chrome.page.evaluate(`(async () => {
+      if (!('getScreenDetails' in window)) return null;
+      const d = await getScreenDetails();
+      return JSON.stringify(d.screens.map((s, i) => ({ label: s.label || 'screen ' + (i + 1), left: s.availLeft, top: s.availTop, width: s.availWidth, height: s.availHeight, primary: s.isPrimary })));
+    })()`);
+    if (found) return { source: 'Chrome getScreenDetails', screens: JSON.parse(found) };
+  } catch {
+    // API missing or permission refused: try the next source.
+  }
+  try {
+    const screens = parseXrandrMonitors(execFileSync('xrandr', ['--listmonitors'], { encoding: 'utf8', timeout: 5_000 }));
+    if (screens.length) return { source: 'xrandr', screens };
+  } catch {
+    // no xrandr
+  }
+  const one = await chrome.page.evaluate(`JSON.stringify({ label: 'screen', left: screen.availLeft ?? 0, top: screen.availTop ?? 0, width: screen.availWidth, height: screen.availHeight, primary: true })`);
+  return { source: 'window.screen', screens: [JSON.parse(one)] };
+}
+
+// Moves and sizes one window, then reads back what the window manager really gave it.
+async function place(chrome, bounds) {
+  const { windowId } = await chrome.browserSend('Browser.getWindowForTarget', { targetId: chrome.targetId });
+  await chrome.browserSend('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+  const want = { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height };
+  let got = null;
+  // A window that was just mapped may be moved back by the window manager once; one retry covers it.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await chrome.browserSend('Browser.setWindowBounds', { windowId, bounds: want });
+    await delay(400);
+    got = (await chrome.browserSend('Browser.getWindowBounds', { windowId })).bounds;
+    if (Math.abs(got.left - want.left) <= 20 && Math.abs(got.top - want.top) <= 40) break;
+  }
+  return got;
+}
+
 function stopDevServer(child) {
   if (!child || child.exitCode !== null) return;
   try {
@@ -77,6 +126,8 @@ run(async () => {
       throw new ScriptError(`Test user ${n} is not in .env (AB_TEST_USER_${n}_USERNAME / _PASSWORD). Check with pnpm check:env.`);
     }
   }
+  const layout = option('layout', 'auto');
+  if (!['auto', 'split', 'monitors', 'manual'].includes(layout)) throw new ScriptError('--layout takes auto, split, monitors, or manual');
   const width = Number(option('width', 760));
   const height = Number(option('height', 900));
   const query = process.argv.includes('--debug') ? '?debug=1' : '';
@@ -120,16 +171,40 @@ run(async () => {
         height,
         headless: false,
         reducedMotion,
-        x: i * (width + 10),
-        y: 0,
+        // manual: the old fixed side-by-side start position; the other layouts move the windows over CDP afterwards
+        // (a start position given here fights that move on GNOME).
+        x: layout === 'manual' ? i * (width + 10) : null,
+        y: layout === 'manual' ? 0 : null,
         emulateViewport: false,
         profilePrefix: 'rps-play-',
+        // Wayland ignores where an app asks its window to go; XWayland (X11) honours it.
+        extraArgs: process.env.XDG_SESSION_TYPE === 'wayland' && process.env.DISPLAY ? ['--ozone-platform=x11'] : [],
       });
       const w = { n, chrome, closed: false };
       chrome.exited.then(() => {
         w.closed = true;
       });
       windows.push(w);
+    }
+
+    if (layout !== 'manual') {
+      const { source, screens } = await detectScreens(windows[0].chrome);
+      console.log(`[OK] ${screens.length} screen${screens.length === 1 ? '' : 's'} found (${source}): ${screens.map((s) => `${s.label} ${s.width}x${s.height} at ${s.left},${s.top}${s.primary ? ' primary' : ''}`).join('; ')}`);
+      // Leave the client page again, so the sign-in below starts from a fresh load (navigating to the same URL could
+      // let its "page ready" check pass on the old document).
+      await windows[0].chrome.page.goto('about:blank');
+      await windows[0].chrome.page.waitFor(`location.href === 'about:blank'`, { label: 'blank page' });
+      const plan = planLayout(screens, layout);
+      if (plan.note) console.log(`[--] ${plan.note}`);
+      for (const [i, w] of windows.entries()) {
+        const want = plan.windows[i];
+        const got = await place(w.chrome, want).catch(() => null);
+        console.log(
+          got
+            ? `[OK] window ${w.n}: ${got.width}x${got.height} at ${got.left},${got.top} (${want.where}${got.left !== want.left || got.top !== want.top || got.width !== want.width || got.height !== want.height ? `, asked ${want.width}x${want.height} at ${want.left},${want.top}` : ''})`
+            : `[--] window ${w.n}: could not be placed (${want.where})`,
+        );
+      }
     }
 
     await Promise.all(

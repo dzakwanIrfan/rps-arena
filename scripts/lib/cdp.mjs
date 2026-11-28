@@ -28,6 +28,7 @@ export async function launchChrome({
   emulateViewport = true,
   url = 'about:blank',
   profilePrefix = 'rps-e2e-',
+  extraArgs = [],
 } = {}) {
   // A throwaway profile: no cookies or sessions from the user's real browser, deleted on close.
   // headless: false opens a visible window, for steps only a person may do (typing their own password).
@@ -45,6 +46,7 @@ export async function launchChrome({
       '--no-default-browser-check',
       `--window-size=${width},${height}`,
       ...(x !== null && y !== null ? [`--window-position=${x},${y}`] : []),
+      ...extraArgs,
       url,
     ],
     // A visible window gets its own process group: Ctrl+C in the terminal then reaches only the script, which signs
@@ -70,10 +72,33 @@ export async function launchChrome({
   const page = await Page.connect(target.webSocketDebuggerUrl);
   if (emulateViewport) await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   if (reducedMotion) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  // Browser-level CDP (Browser.setWindowBounds, Browser.grantPermissions): over the browser target's websocket, opened
+  // on first use, because a page session may refuse browser-wide commands.
+  let browserConn = null;
+  async function browserSend(method, params = {}) {
+    if (!browserConn) {
+      const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      const ws = new WebSocket(webSocketDebuggerUrl);
+      await new Promise((resolve, reject) => {
+        ws.addEventListener('open', resolve, { once: true });
+        ws.addEventListener('error', reject, { once: true });
+      });
+      browserConn = new Page(ws);
+    }
+    return browserConn.send(method, params);
+  }
   return {
     page,
     exited,
+    browserSend,
+    targetId: target.id,
     async close() {
+      // `google-chrome` is a wrapper script: killing it can leave the real browser running on its own. Ask the browser
+      // to quit over CDP first, then kill whatever is left.
+      if (proc.exitCode === null) {
+        await Promise.race([browserSend('Browser.close').catch(() => undefined), delay(2_000)]);
+      }
+      browserConn?.close();
       page.close();
       proc.kill();
       await delay(400);
