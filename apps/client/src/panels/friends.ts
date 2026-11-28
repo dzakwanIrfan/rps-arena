@@ -1,11 +1,11 @@
+import { parseFriendInput } from '@rps-arena/shared/profile';
 import type { Friend } from '../ags/lobby';
 
-// A user ID is 32 lowercase hex characters. Checked here for a message next to the field (UX-11); ags/lobby.ts still
-// checks again before sending, as the guard.
+// What the player typed: a friend code (8 letters and digits, ADR 011) or a user ID (32 hex characters). Checked here
+// for a message next to the field (UX-11); ags/lobby.ts still checks the user ID again before sending, as the guard.
 export function friendIdProblem(raw: string): string | null {
-  const id = raw.trim().toLowerCase();
-  if (!id) return null;
-  if (!/^[0-9a-f]{32}$/.test(id)) return 'That is not a user ID: it has 32 characters, 0-9 and a-f. Copy it from your friend’s Account screen.';
+  if (!raw.trim()) return null;
+  if (!parseFriendInput(raw)) return 'Enter a friend code (8 letters and digits, like DKBC11RU) or a 32-character user ID. Both are on your friend’s Account screen.';
   return null;
 }
 

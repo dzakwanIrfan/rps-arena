@@ -1,4 +1,5 @@
 import { displayNameOf } from '../ags/users';
+import { PixelAvatar } from '../components/game/PixelAvatar';
 import type { AchievementDefinition, AchievementView } from '../ags/progression';
 import { ScreenIcon, TrophyIcon } from '../components/pixel-art/icons';
 import { Notice } from '../components/ui/Notice';
@@ -6,6 +7,7 @@ import { PixelBadge } from '../components/ui/PixelBadge';
 import { PixelButton } from '../components/ui/PixelButton';
 import { PixelCard } from '../components/ui/PixelCard';
 import { RowList } from '../components/ui/RowList';
+import { useLooks } from '../state/looks';
 import { player, usePlayer } from '../state/player';
 import { useAuth } from '../useAuth';
 
@@ -15,6 +17,7 @@ export function ProgressPanel() {
   const auth = useAuth();
   const { progress, updating } = usePlayer();
   const me = auth.kind === 'signed-in' ? auth.session.userId : '';
+  const lookFor = useLooks(progress.kind === 'ready' ? progress.value.top.map((row) => row.userId) : []);
 
   return (
     <PixelCard
@@ -66,7 +69,15 @@ export function ProgressPanel() {
             rows={progress.value.top.map((row, i) => ({
               key: row.userId,
               icon: i === 0 ? <TrophyIcon scale={1} /> : undefined,
-              name: `${i + 1}. ${displayNameOf(row.userId) ?? `player ${row.userId.slice(0, 6)}`}${row.userId === me ? ' (you)' : ''}`,
+              name: (
+                <span className="row-person">
+                  {`${i + 1}. `}
+                  <span aria-hidden="true">
+                    <PixelAvatar icon={lookFor(row.userId).icon} bg={lookFor(row.userId).bg} scale={1} />
+                  </span>
+                  {`${displayNameOf(row.userId) ?? `player ${row.userId.slice(0, 6)}`}${row.userId === me ? ' (you)' : ''}`}
+                </span>
+              ),
               meta: `${row.point} ${row.point === 1 ? 'win' : 'wins'}`,
               current: row.userId === me,
             }))}

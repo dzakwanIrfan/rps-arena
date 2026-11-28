@@ -270,7 +270,10 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
 
 - **Primitif** di `components/ui/`: PixelButton, PixelCard, PixelBadge, PixelModal, Field, Notice, RowList, ScoreRow. Panel wajib memakai primitif ini. Jangan menulis sendiri kerangka `section`/`h2`, `p.error`, daftar berjudul, atau toggle (D-01 sampai D-13 di `UX_AUDIT.md`).
 - **Kit gameplay** di `components/game/` (ADR 010) menyusun primitif `components/ui/` dan tidak menggandakannya. Daftar komponen dan aturannya ada di `docs/ui-ux-overhaul/02-theme-tokens-and-ui-kit.md` §5. Komponen kit tidak memanggil store atau SDK; panel yang menghubungkannya.
-- **Tombol utama:** satu tombol `primary` per layar.
+- **Profil (ADR 011):**
+  - `components/game/PixelAvatar.tsx`: avatar pixel dari sprite gratis yang sudah ada di atas latar material, `role="img"` dengan label; di samping nama ia `aria-hidden`.
+  - `panels/profile/`: `PlayerCard` (avatar 4×, nama, gelar, negara, kode teman, preview pod), `LookEditor` (radio native berbentuk tile), `IdentityEditor` + `EditableRow` (edit inline, Escape batal, fokus kembali ke "Edit", batas edit dari namespace), `SecurityEditor` (password dan email, khusus akun full).
+- **Tombol utama:** satu tombol `primary` per layar. Di layar Account, "Save look" menjadi primary hanya saat ada perubahan; tombol Save di baris identitas tetap secondary.
 - **Toggle:** label tetap + `aria-pressed` (pola WAI-ARIA APG). Label tidak berubah mengikuti state.
 - **PixelModal:**
   - `<dialog>` + `showModal()`, Escape menutup, fokus kembali ke pemicu;
@@ -294,6 +297,7 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   - `createdAt` dan `inviteTimeout` di `SessionView`;
   - `achievementDefinitions()` di `progression.ts`;
   - ADR 008: modul baru `account.ts` (identitas, aturan upgrade dari config IAM, pra-validasi, upgrade, `canUnlink`, unlink, Discord) dan `deviceId.ts`; katalog error upgrade `upgradeProblem` di `panels/account.ts`; `guestLogin()` dan `refreshAccount()` di `auth.ts`, serta `agsErrorCode()` dan `oauthErrorDescription()` di `errors.ts`. Store-nya `state/identity.ts`.
+  - ADR 011: modul baru `profiles.ts` (look pemain lain, kode teman) dan store `state/looks.ts`; `profile.ts` diperluas (look, pengaturan game, private settings, picker); `account.ts` mendapat `loadEditRules`, `updateIdentity`, `checkDisplayName`, `fieldHints`, `changePassword`, `checkPassword`, `requestEmailChangeCode`, dan `changeEmail`; `users.ts` mendapat `rememberDisplayName`. Data dan validasinya ada di `packages/shared/src/profile.ts`.
   - ADR 009: modul baru `liarsTable.ts` (satu-satunya pemanggil Service Extension `rps-liars-table`, lewat `fetch` dengan token pemain), dan template `rps-table` di daftar duel `session.ts`. Store-nya `table/tableStore.ts`, aturan tampilannya `table/tableMachine.ts`.
 
   Fungsi, signature, dan pemanggilan SDK yang sudah ada tidak berubah, kecuali perubahan skin per move yang dicatat di ADR 006:
@@ -337,6 +341,13 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - sejak F6 (berlaku): selama duel klasik, kursi tampil sebagai `.duel-seats [data-seat]` dengan kartu `[data-card-kind="pick"]`. Tidak ada atribut `data-skin` di kursi (skin pick sendiri hanya menjadi kelas palet di svg), karena `e2e-skins` menganggap `data-skin` non-kosong sebelum resolve sebagai kebocoran. `.verdict`, `[data-role="opponent-move"][data-skin]`, dan caption `.verdict__move` tetap ter-render sejak frame pertama `resolved`.
 
   Uji kebocoran meja kemudian membaca `[data-role="match-status"]`, `[data-seat="them"]`, dan `[data-role="table-beat"]`, dan punya cek negatif bahwa selector itu menemukan elemen.
+- **Profil** (ADR 011, `scripts/e2e-profile.mjs`, test user 3):
+  - kartu pemain `[data-player-card]` dengan `[data-friend-code]`, `[data-role="profile-name"]`, `[data-role="profile-title"]`, dan avatar hero `.player-card__hero .px-avatar[data-avatar-icon][data-avatar-bg]`;
+  - score-row "Display name", "User ID", "Account type", dan "Linked sign-ins" kini ada di disclosure "Account details" kartu itu (tetap terbaca lewat `textContent`);
+  - editor `[data-look-editor]` dengan tile `.choice-grid--icons` / `.choice-grid--swatches`, `#look-title-select`, dan tombol "Save look";
+  - baris `[data-edit-row="name|country|dob|language|timeZone"]` dengan tombol "Edit", "Save", dan "Cancel", field `#profile-display-name`, dan status `[data-name-check]`;
+  - kartu `[data-security-editor]` dengan "Change password" / "Change email" dan field `#security-*`;
+  - Friends: `#friend-id` kini berlabel "Friend code or user ID" dan menerima keduanya; teks tombol "Send friend request" tetap.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI

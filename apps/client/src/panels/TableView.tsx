@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Look } from '@rps-arena/shared/profile';
 import { HOUSE_RULE_TEXT, LIARS_TABLE } from '@rps-arena/shared/liars';
 import { MOVES, type Move } from '@rps-arena/shared/types';
 import type { TableHand, TableSeat, TableView as Table } from '../ags/liarsTable';
@@ -12,6 +13,7 @@ import { PixelButton } from '../components/ui/PixelButton';
 import { RowList } from '../components/ui/RowList';
 import { useNow } from '../lib/time';
 import { valueOf } from '../state/load';
+import { useLooks } from '../state/looks';
 import { usePlayer } from '../state/player';
 import { tableErrorText } from '../table/tableErrors';
 import { beatText, type TableBeat } from '../table/tableBeats';
@@ -25,7 +27,9 @@ export const useTable = (): TableStoreState => useSyncExternalStore(subscribeTab
 // Liar's Table inside the Arena card (ADR 009). Everything shown comes from the referee's view of the table; the
 // opponent's lock and call only appear in the revealed hands, which the referee sends after the reveal.
 export function TableView({ opponentName }: { opponentName: string }) {
-  return <TableBoard table={useTable()} stage={useTableStage()} onSkip={skipBeats} opponentName={opponentName} />;
+  const table = useTable();
+  const lookFor = useLooks((table.view?.seats ?? []).map((s) => s.userId));
+  return <TableBoard table={table} stage={useTableStage()} onSkip={skipBeats} opponentName={opponentName} lookFor={lookFor} />;
 }
 
 const REVEAL_BEATS = new Set<TableBeat['kind']>(['reveal_start', 'cards_flip', 'stamps', 'stake_transfer', 'call_verdict']);
@@ -35,7 +39,20 @@ const REVEAL_BEATS = new Set<TableBeat['kind']>(['reveal_start', 'cards_flip', '
 // Only the action bar takes clicks; the rules and the hand history open on demand.
 // ADR 010: `table` is the authoritative store (it decides the controls and the data-table-* attributes); `stage` is
 // the Visual Sequencer (it decides what the seats show right now). Without a stage the board shows the store as is.
-export function TableBoard({ table, stage, onSkip, opponentName }: { table: TableStoreState; stage?: TableStage; onSkip?: () => void; opponentName: string }) {
+export function TableBoard({
+  table,
+  stage,
+  onSkip,
+  opponentName,
+  lookFor,
+}: {
+  table: TableStoreState;
+  stage?: TableStage;
+  onSkip?: () => void;
+  opponentName: string;
+  // ADR 011: the seat's pixel avatar; the gallery leaves it out and the seats show none.
+  lookFor?: (userId: string) => Look;
+}) {
   const { busy } = table;
   const step = tableStep(table.view);
   const view = stage?.displayed?.view ?? table.view;
@@ -96,7 +113,7 @@ export function TableBoard({ table, stage, onSkip, opponentName }: { table: Tabl
 
       {/* The felt: both seats and the beat stage between them. Only this part may shake; the action bar never moves. */}
       <div className={cx('table-felt', beat?.shake && 'table-felt--shake')}>
-        <Seat side="them" name={opponentName} view={view} seat={them ?? 1} chips={them === null || !chips ? null : chips[them]} quiet={blocked} delta={deltaFor(them)} cards={cardsFor(them, 'them')} flip={beat?.kind === 'cards_flip'} />
+        <Seat side="them" name={opponentName} view={view} seat={them ?? 1} lookFor={lookFor} chips={them === null || !chips ? null : chips[them]} quiet={blocked} delta={deltaFor(them)} cards={cardsFor(them, 'them')} flip={beat?.kind === 'cards_flip'} />
         <div className="table-center" data-role="table-beat" aria-live="polite">
           {said ? (
             <span key={`${beat?.kind}-${beat?.hand}-${beat?.seat ?? ''}`} className={cx('table-banner', beat?.kind === 'call_verdict' && 'table-banner--call')}>
@@ -104,7 +121,7 @@ export function TableBoard({ table, stage, onSkip, opponentName }: { table: Tabl
             </span>
           ) : null}
         </div>
-        <Seat side="you" name="You" view={view} seat={you ?? 0} chips={you === null || !chips ? null : chips[you]} quiet={blocked} delta={deltaFor(you)} cards={cardsFor(you, 'you')} flip={beat?.kind === 'cards_flip'} />
+        <Seat side="you" name="You" view={view} seat={you ?? 0} lookFor={lookFor} chips={you === null || !chips ? null : chips[you]} quiet={blocked} delta={deltaFor(you)} cards={cardsFor(you, 'you')} flip={beat?.kind === 'cards_flip'} />
       </div>
 
       <div className="table-actions">
@@ -190,7 +207,9 @@ function Seat({
   quiet,
   delta,
   flip,
+  lookFor,
 }: {
+  lookFor?: (userId: string) => Look;
   side: 'you' | 'them';
   name: string;
   view: Table | null;
@@ -213,6 +232,7 @@ function Seat({
       label={quiet ? '' : status.label}
       spotlight={!quiet && status.spotlight}
       delta={delta}
+      avatar={s?.userId && lookFor ? lookFor(s.userId) : null}
     >
       {cards ? (
         <>

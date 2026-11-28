@@ -4,6 +4,7 @@ import { PixelBadge } from '../components/ui/PixelBadge';
 import { formatDuration, useNow } from '../lib/time';
 import type { MatchState } from '../match/matchMachine';
 import { usePlayer } from '../state/player';
+import { PixelAvatar } from '../components/game/PixelAvatar';
 import { useAuth } from '../useAuth';
 import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
@@ -33,7 +34,9 @@ export function StatusBar({ screen }: { screen: ScreenId }) {
   const auth = useAuth();
   const { connection } = useLobby();
   const { match } = useMatch();
-  const { wallet } = usePlayer();
+  const { wallet, profile } = usePlayer();
+  // ADR 011: the player's own avatar on the chip that opens the Account screen.
+  const look = profile.kind === 'ready' ? profile.value.look : null;
   const now = useNow(match.phase === 'queueing' ? 1_000 : null);
   const name = auth.kind === 'signed-in' ? (auth.session.displayName ?? 'player') : '';
   const matchText = matchLabel(match, now);
@@ -73,9 +76,7 @@ export function StatusBar({ screen }: { screen: ScreenId }) {
           Log
         </a>
         <a className="statusbar__player statusbar__link" href="#account">
-          <span aria-hidden="true">
-            <ScreenIcon screen="account" />
-          </span>
+          <span aria-hidden="true">{look ? <PixelAvatar icon={look.icon} bg={look.bg} scale={1} /> : <ScreenIcon screen="account" />}</span>
           <span className="sr-only">Signed in as </span>
           <span className="statusbar__narrow-hide">{name}</span>
         </a>

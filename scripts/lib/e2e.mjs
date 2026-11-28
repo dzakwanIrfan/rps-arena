@@ -96,6 +96,7 @@ const EXPECTED_NOT_FOUND = [
   { path: /\/leaderboard\/v3\/public\/namespaces\/[^/]+\/leaderboards\/rps-wins-alltime\/alltime\]$/, why: 'nobody has a win yet (errorCode 71235)' },
   { path: /\/platform\/public\/namespaces\/[^/]+\/users\/me\/wallets\/RPSC\]$/, why: 'no wallet until the first credit' },
   { path: /\/iam\/v3\/public\/namespaces\/[^/]+\/users\/availability(\?[^\]]*)?\]$/, why: 'IAM answers 404 when a display name is still free (ADR 011)' },
+  { path: /\/basic\/v1\/public\/namespaces\/[^/]+\/profiles\/public\/byPublicId(\?[^\]]*)?\]$/, why: 'Basic answers 404 (11469) for a friend code nobody has (ADR 011)' },
 ];
 
 export const unexpectedProblems = (problems) =>

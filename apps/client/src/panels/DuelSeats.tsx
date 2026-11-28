@@ -1,3 +1,4 @@
+import type { Look } from '@rps-arena/shared/profile';
 import type { Move } from '@rps-arena/shared/types';
 import { MoveCard } from '../components/game/MoveCard';
 import { PlayerPod, type PodState } from '../components/game/PlayerPod';
@@ -33,8 +34,13 @@ export function DuelSeats({
   mySkin,
   opponentMoved,
   connecting,
+  opponentLook = null,
+  myLook = null,
 }: {
   opponentName: string;
+  // ADR 011: each seat shows its player's pixel avatar.
+  opponentLook?: Look | null;
+  myLook?: Look | null;
   opponent: DuelOpponent;
   myMove: Move | null;
   mySkin: string | null;
@@ -46,10 +52,10 @@ export function DuelSeats({
   const you = duelSeatStatus('you', o);
   return (
     <div className="duel-seats">
-      <PlayerPod side="them" name={opponentName} chips={null} state={them.state} label={them.label} spotlight={them.spotlight}>
+      <PlayerPod side="them" name={opponentName} chips={null} state={them.state} label={them.label} spotlight={them.spotlight} avatar={opponentLook}>
         <MoveCard kind="pick" move={null} state={opponentMoved ? 'down' : 'empty'} />
       </PlayerPod>
-      <PlayerPod side="you" name="You" chips={null} state={you.state} label={you.label} spotlight={you.spotlight}>
+      <PlayerPod side="you" name="You" chips={null} state={you.state} label={you.label} spotlight={you.spotlight} avatar={myLook}>
         <MoveCard kind="pick" move={myMove} skin={mySkin} state={myMove ? 'up' : 'empty'} />
       </PlayerPod>
     </div>

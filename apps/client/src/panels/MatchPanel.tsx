@@ -38,6 +38,7 @@ import { useLobby } from '../useLobby';
 import { useMatch } from '../useMatch';
 import { headline, nextStepFor, opponentStatus, VERDICT_TEXT, verdictOf } from './arena';
 import { nameForSku } from './store';
+import { useLooks } from '../state/looks';
 import { DuelSeats, type DuelOpponent } from './DuelSeats';
 import { TableView, useTable } from './TableView';
 import { VerdictMove } from './VerdictMove';
@@ -113,6 +114,7 @@ export function MatchPanel() {
           <ClassicRound
             opponentName={opponent.kind === 'present' || opponent.kind === 'invited' || opponent.kind === 'left' ? nameOf(opponent.userId) : 'Your opponent'}
             opponent={opponent.kind}
+            opponentId={opponent.kind === 'waiting' ? null : opponent.userId}
             myMove={myMove}
             opponentMoved={opponentMoved}
             connecting={referee.kind === 'waiting'}
@@ -303,19 +305,31 @@ function ClassicRound({
   opponentMoved,
   connecting,
   busy,
+  opponentId,
 }: {
   opponentName: string;
   opponent: DuelOpponent;
+  opponentId: string | null;
   myMove: Move | null;
   opponentMoved: boolean;
   connecting: boolean;
   busy: boolean;
 }) {
-  const { inventory } = usePlayer();
+  const { inventory, profile } = usePlayer();
   const loadout = valueOf(inventory)?.loadout ?? {};
+  const lookFor = useLooks(opponentId ? [opponentId] : []);
   return (
     <>
-      <DuelSeats opponentName={opponentName} opponent={opponent} myMove={myMove} mySkin={myMove ? (loadout[myMove] ?? null) : null} opponentMoved={opponentMoved} connecting={connecting} />
+      <DuelSeats
+        opponentName={opponentName}
+        opponent={opponent}
+        myMove={myMove}
+        mySkin={myMove ? (loadout[myMove] ?? null) : null}
+        opponentMoved={opponentMoved}
+        connecting={connecting}
+        opponentLook={opponentId ? lookFor(opponentId) : null}
+        myLook={valueOf(profile)?.look ?? null}
+      />
       <div className="table-actions">
         <MovePicker myMove={myMove} busy={busy} />
       </div>

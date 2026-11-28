@@ -94,8 +94,35 @@ export async function saveGameSettings(userId: string, patch: { timeZone?: strin
 }
 
 // AGS: privateCustomAttributes are readable by the player only, and this endpoint merges the keys it is given.
-export async function savePrivateSettings(settings: PrivateSettings): Promise<void> {
-  await UserProfileApi(sdk).updateUserMeProfilePrivateCustomAttribute({ [SETTINGS_KEY]: settings });
+// Seen live 2026-11-28: PUTs a few hundred milliseconds apart answer 404 after the first one succeeds. So saves are
+// coalesced: the last choice within SAVE_DELAY_MS wins, one request runs at a time, and a 404 is retried once.
+const SAVE_DELAY_MS = 600;
+let pendingSettings: PrivateSettings | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let saving: Promise<void> = Promise.resolve();
+
+async function writeSettings(settings: PrivateSettings): Promise<void> {
+  try {
+    await UserProfileApi(sdk).updateUserMeProfilePrivateCustomAttribute({ [SETTINGS_KEY]: settings });
+  } catch (err) {
+    if (httpStatusOf(err) !== 404) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await UserProfileApi(sdk).updateUserMeProfilePrivateCustomAttribute({ [SETTINGS_KEY]: settings });
+  }
+}
+
+export function savePrivateSettings(settings: PrivateSettings): Promise<void> {
+  pendingSettings = settings;
+  clearTimeout(saveTimer);
+  return new Promise((resolve, reject) => {
+    saveTimer = setTimeout(() => {
+      const latest = pendingSettings;
+      pendingSettings = null;
+      if (!latest) return resolve();
+      saving = saving.catch(() => undefined).then(() => writeSettings(latest));
+      saving.then(resolve, reject);
+    }, SAVE_DELAY_MS);
+  });
 }
 
 export interface Pickers {

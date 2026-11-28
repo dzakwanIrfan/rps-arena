@@ -47,6 +47,7 @@ docs/                      progress.md, journal.md (milik user), adr/
 | `pnpm dev` | client di :5173 dan server di :3001 |
 | `pnpm play` | dua jendela game, login otomatis sebagai test user 1 dan 2; satu layar dibagi dua tepat, dua monitor satu jendela per monitor (`--layout auto\|split\|monitors\|manual`, `--users 1,3`, `--debug`, `--reduced-motion`); menyalakan `pnpm dev` bila perlu; Ctrl+C sign out kedua akun |
 | `pnpm typecheck`, `pnpm test`, `pnpm lint` | wajib hijau sebelum checkpoint |
+| `node scripts/e2e-profile.mjs` | profil sebagai test user 3: look, display name, form keamanan tanpa submit, kode teman; selalu mengembalikan nilai awal |
 | `pnpm check:env` | validasi `.env` tanpa menampilkan secret |
 | `pnpm smoke` | JWKS + token server `rps-backend` |
 | `pnpm smoke --user 1` | siklus token test user: login, refresh, `/users/me`, revoke |

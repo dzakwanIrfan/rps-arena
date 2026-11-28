@@ -4,7 +4,9 @@
 //   2. a new look (icon, background, title) is saved to the Basic profile and is still there after signing in again;
 //   3. a display name IAM refuses is flagged before saving, and Save stays off;
 //   4. a valid new display name is saved, shows on the card and in the status bar;
-//   5. cleanup always puts the original name and look back, also when a step fails.
+//   5. the password and email forms flag bad input without ever being submitted;
+//   6. a friend code is looked up in AGS (own code and an unknown code, so no friend request is ever sent);
+//   7. cleanup always puts the original name and look back, also when a step fails.
 // Password and email changes are not run here: they would change the test account's credentials in .env, and the
 // email code arrives in an inbox. Their forms are checked manually (see the report of the profile feature).
 // Usage: node scripts/e2e-profile.mjs   (needs `pnpm dev`)
@@ -108,6 +110,19 @@ run(async () => {
     report('an invalid email address cannot request a code', await page.evaluate(`[...document.querySelectorAll('[data-security-editor] button')].find((b) => b.textContent.includes('Send code'))?.disabled === true`));
     await page.click('[data-security-editor] button', 'Cancel');
     report('cancel closes the security forms', await page.evaluate(`!document.querySelector('[data-security-editor] form')`));
+
+    // 6. Friend codes on the Friends screen, without sending a request: the player's own code and an unknown one.
+    await openScreen(page, 'friends');
+    const friendError = `document.querySelector('#friend-id-error')?.textContent ?? null`;
+    await clearAndType(page, '#friend-id', code.toLowerCase());
+    await page.click('button', 'Send friend request');
+    const own = await page.waitFor(friendError, { label: 'own code answer', timeoutMs: 20_000 }).catch(() => null);
+    report('a friend code is looked up in AGS; your own code is caught before any request', String(own).includes('your own code'), own ?? '');
+    await clearAndType(page, '#friend-id', 'ZZZZ9999');
+    await page.click('button', 'Send friend request');
+    const unknown = await page.waitFor(`(${friendError} ?? '').includes('No player') ? ${friendError} : null`, { label: 'unknown code answer', timeoutMs: 20_000 }).catch(() => null);
+    report('an unknown friend code says no player has it', Boolean(unknown), unknown ?? '');
+    await clearAndType(page, '#friend-id', '');
 
     reportConsole(results, [['user 3', page]]);
   } finally {

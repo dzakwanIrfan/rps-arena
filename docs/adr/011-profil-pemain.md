@@ -44,6 +44,9 @@ Alternatif yang ditolak:
 - **Lebih sulit:**
   - `customAttributes` bisa ditulis pemain sendiri, jadi look adalah data kosmetik. Kalau suatu saat look harus "diperoleh" (misalnya lewat achievement), validasinya pindah ke server;
   - update `customAttributes` publik tidak parsial, jadi harus dibaca, digabung, lalu ditulis.
+- **Temuan live 2026-11-28:**
+  - `PUT /users/me/profiles/privateCustomAttributes` yang berurutan cepat (selang ±300 ms) mendapat 404 setelah penulisan pertama sukses. Karena itu `savePrivateSettings` menggabungkan penulisan (nilai terakhir dalam 600 ms, satu request pada satu waktu, satu kali coba ulang saat 404);
+  - IAM kadang menolak nama tanpa alasan ("uniqueDisplayName violates input validation"); pemain melihat kalimat yang merujuk ke aturan field.
 - **Produksi:**
   - batas edit hanya tersedia di Private Cloud menurut dokumentasi. Di Public Cloud status selalu unlimited, dan UI tetap benar;
   - ganti password dan email tidak diuji otomatis karena akan mengubah kredensial akun uji.

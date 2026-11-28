@@ -6,8 +6,15 @@ describe('friendIdProblem', () => {
     expect(friendIdProblem('  1DBA9FA312FC4E448733B846B2904AF3 ')).toBeNull();
   });
 
-  it('explains what a user ID looks like', () => {
-    expect(friendIdProblem('not-an-id')).toContain('32 characters');
+  it('accepts a friend code in any case', () => {
+    expect(friendIdProblem('dkbc11ru')).toBeNull();
+    expect(friendIdProblem('DKBC-11RU')).toBeNull();
+  });
+
+  it('explains both forms when the input is neither', () => {
+    const message = friendIdProblem('not-an-id');
+    expect(message).toContain('friend code');
+    expect(message).toContain('32-character user ID');
   });
 
   it('says nothing about an empty field', () => {
