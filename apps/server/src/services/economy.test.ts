@@ -20,7 +20,7 @@ describe('ownsActiveSkin', () => {
 });
 
 describe('economy', () => {
-  const result: MatchResult = { sessionId: 's-1', moves: { alice: 'rock', bob: 'scissors' }, winnerUserId: 'alice', resolvedAt: '2026-11-18T10:00:00Z' };
+  const result: MatchResult = { sessionId: 's-1', round: 1, moves: { alice: 'rock', bob: 'scissors' }, winnerUserId: 'alice', resolvedAt: '2026-11-18T10:00:00Z' };
 
   function setup(entitlements: EntitlementView[] = []) {
     const credits: Array<{ userId: string; amount: number; metadata: unknown }> = [];
@@ -35,7 +35,15 @@ describe('economy', () => {
     const { economy, credits } = setup();
     await economy.rewardWinner(result, ['alice', 'bob']);
     await economy.rewardWinner(result, ['alice', 'bob']);
-    expect(credits).toEqual([{ userId: 'alice', amount: 10, metadata: { sessionId: 's-1' } }]);
+    expect(credits).toEqual([{ userId: 'alice', amount: 10, metadata: { sessionId: 's-1', round: 1 } }]);
+  });
+
+  it('pays each round of a rematch once (ADR 012)', async () => {
+    const { economy, credits } = setup();
+    await economy.rewardWinner(result, ['alice', 'bob']);
+    await economy.rewardWinner({ ...result, round: 2 }, ['alice', 'bob']);
+    await economy.rewardWinner({ ...result, round: 2 }, ['alice', 'bob']);
+    expect(credits.map((c) => c.metadata)).toEqual([{ sessionId: 's-1', round: 1 }, { sessionId: 's-1', round: 2 }]);
   });
 
   it('pays nothing for a draw, or when progression had already counted the winner', async () => {

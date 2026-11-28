@@ -8,13 +8,15 @@ import {
   type SessionInviteRequest,
 } from '@accelbyte/sdk-session';
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
+import { memberStatus, presenceOf } from '@rps-arena/shared/session-status';
 import { sdk } from './sdk';
 
 export interface SessionView {
   id: string;
   template: string;
   leaderId: string;
-  // updatedAt: when this member's status last changed (ISO 8601). For an INVITED member that is the invitation.
+  // status: status and statusV2 combined by memberStatus (shared/session-status.ts). updatedAt: when this member's
+  // status last changed (ISO 8601). For an INVITED member that is the invitation.
   members: { userId: string; status: string; updatedAt: string }[];
   // AGS: seconds an invite stays open, from the session template (rps-party and rps-duel use 60).
   inviteTimeout: number;
@@ -27,11 +29,8 @@ export interface SessionView {
 // ADR 009: an rps-table session is a duel too; its referee is the Liar's Table Service Extension.
 const DUEL_TEMPLATES = new Set<string>([AGS_CONFIG.sessionTemplates.duel, AGS_CONFIG.sessionTemplates.duelAms, AGS_CONFIG.sessionTemplates.table]);
 
-// AGS: members stay in the list after they leave; only these statuses mean "in the session now". JOINED verified live;
-// VERIFY: CONNECTED, which a dedicated server would set.
-const ACTIVE_STATUSES = new Set(['JOINED', 'CONNECTED']);
-
-export const isActiveStatus = (status: string): boolean => ACTIVE_STATUSES.has(status);
+// AGS: members stay in the list after they leave; only JOINED and CONNECTED mean "in the session now" (ADR 012).
+export const isActiveStatus = (status: string): boolean => presenceOf(status) === 'active';
 
 export const isActiveMember = (session: SessionView, userId: string): boolean =>
   session.members.some((m) => m.userId === userId && isActiveStatus(m.status));
@@ -53,7 +52,7 @@ const view = (s: GameSessionResponse | PartySessionResponse): SessionView => ({
   id: s.id,
   template: s.configuration.name,
   leaderId: s.leaderID,
-  members: s.members.map((m) => ({ userId: m.id, status: m.status, updatedAt: m.updatedAt })),
+  members: s.members.map((m) => ({ userId: m.id, status: memberStatus(m), updatedAt: m.updatedAt })),
   inviteTimeout: s.configuration.inviteTimeout,
   ds: dsOf(s),
   createdAt: s.createdAt,

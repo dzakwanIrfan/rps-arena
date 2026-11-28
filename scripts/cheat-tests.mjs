@@ -26,8 +26,9 @@ async function player(n) {
   return { token: login.accessToken, userId: me.data.userId };
 }
 
+// ADR 012: every move names its round; round 1 unless the attempt says otherwise.
 const move = (p, sessionId, body) =>
-  request('POST', `${BACKEND}/matches/${sessionId}/moves`, { headers: { ...bearer(p.token), ...json }, body: JSON.stringify(body) });
+  request('POST', `${BACKEND}/matches/${sessionId}/moves`, { headers: { ...bearer(p.token), ...json }, body: JSON.stringify({ round: 1, ...body }) });
 
 run(async () => {
   loadEnv();
@@ -72,6 +73,10 @@ run(async () => {
   const first = await move(p1, sessionId, { move: 'rock' });
   const second = await move(p1, sessionId, { move: 'paper' });
   log(first.status === 200 && second.status === 409 ? 'OK' : 'FAIL', 'player 1 sends a second move', `first ${first.status}, second ${second.status} ${codeOf(second)}`);
+
+  // 2b (ADR 012). Player 2 aims a move at a round that has not started: the referee only takes the current round.
+  const future = await move(p2, sessionId, { move: 'paper', round: 2 });
+  log(future.status === 409 && codeOf(future) === 'stale_round' ? 'OK' : 'FAIL', 'player 2 sends a move for round 2 while round 1 runs', `backend ${future.status} ${codeOf(future)}`);
 
   // 2 (schema half). A move outside rock/paper/scissors never reaches the referee.
   const lizard = await move(p2, sessionId, { move: 'lizard' });

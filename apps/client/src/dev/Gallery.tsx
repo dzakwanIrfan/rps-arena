@@ -166,7 +166,7 @@ export function Gallery() {
         <VerdictCard
           key={clash}
           me="me"
-          result={{ sessionId: 'gallery', moves: { me: 'scissors', them: 'paper' }, winnerUserId: 'me', skins: { me: 'skin-scissors-garden' }, resolvedAt: '2026-11-27T00:00:00.000Z' }}
+          result={{ sessionId: 'gallery', round: 1, moves: { me: 'scissors', them: 'paper' }, winnerUserId: 'me', skins: { me: 'skin-scissors-garden' }, resolvedAt: '2026-11-27T00:00:00.000Z' }}
         />
       </PixelCard>
 

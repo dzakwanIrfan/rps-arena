@@ -1,5 +1,6 @@
 // AGS Game Telemetry events: snake_case names, a schema_version in every payload, and no PII or tokens.
-export const TELEMETRY_SCHEMA_VERSION = 1;
+export const TELEMETRY_SCHEMA_VERSION = 2;
+// Version 2 (ADR 012): rps_match_resolved carries the round of the session it resolved.
 
 export const TELEMETRY_EVENTS = {
   // Client: a player entered the Quick Match queue.
@@ -16,6 +17,7 @@ export interface QueueStartedPayload {
 export interface MatchResolvedPayload {
   schema_version: number;
   sessionId: string;
+  round: number;
   result: 'decisive' | 'draw';
   durationMs: number;
 }

@@ -1,17 +1,15 @@
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { resolveMatch } from '@rps-arena/shared/rules';
+import { canMove, presenceOf } from '@rps-arena/shared/session-status';
 import { skinMove } from '@rps-arena/shared/skins';
 import type { MatchResult, MatchStatusResponse, Move } from '@rps-arena/shared/types';
 import type { AgsClient } from '../ags/agsClient.js';
 import { HttpError } from '../errors.js';
 
-// AGS: members stay listed after leaving; only these statuses count as "in the session". JOINED is verified live
-// (Auto Join puts both Quick Match players in JOINED). VERIFY: CONNECTED, which a dedicated server would set.
-const ACTIVE_STATUSES = new Set(['JOINED', 'CONNECTED']);
 // Both duel templates are the same game; rps-duel-ams only differs in who referees it (an AMS server, ADR 007).
 const DUEL_TEMPLATES = new Set<string>([AGS_CONFIG.sessionTemplates.duel, AGS_CONFIG.sessionTemplates.duelAms]);
 
-interface MatchEntry {
+interface RoundEntry {
   // SECURITY: moves live only in this process's memory until the match resolves, never in session attributes,
   // which every member of the session can read.
   moves: Map<string, Move>;
@@ -21,14 +19,20 @@ interface MatchEntry {
   result: MatchResult | null;
 }
 
+// ADR 012: one entry per game session, holding every round played in it. Rounds after the first come from a rematch.
+interface SessionMatch {
+  round: number;
+  rounds: Map<number, RoundEntry>;
+}
+
 export interface MatchService {
-  submitMove(sessionId: string, userId: string, move: Move, equippedSkin?: string): Promise<MatchStatusResponse>;
+  submitMove(sessionId: string, userId: string, move: Move, round: number, equippedSkin?: string): Promise<MatchStatusResponse>;
   status(sessionId: string, userId: string): Promise<MatchStatusResponse>;
 }
 
 export interface MatchServiceOptions {
   ags: Pick<AgsClient, 'getGameSession'>;
-  // Runs exactly once per match (notifications, telemetry, progression, rewards); it must not throw.
+  // Runs exactly once per round (notifications, telemetry, progression, rewards); it must not throw.
   onResolved: (result: MatchResult, durationMs: number) => void;
   // Phase 6: rejects a skin the player does not own.
   verifyEquippedSkin?: (userId: string, sku: string) => Promise<void>;
@@ -41,7 +45,7 @@ export interface MatchServiceOptions {
 }
 
 export function createMatchService({ ags, onResolved, verifyEquippedSkin, onRejected, acceptSession = () => true, now = Date.now }: MatchServiceOptions): MatchService {
-  const matches = new Map<string, MatchEntry>();
+  const matches = new Map<string, SessionMatch>();
 
   function refuse(userId: string, statusCode: number, code: string, message: string): never {
     onRejected?.(userId, code);
@@ -55,15 +59,19 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
     if (!(await acceptSession(sessionId))) refuse(userId, 403, 'wrong_server', 'This server referees a different game session.');
     const session = await ags.getGameSession(sessionId);
     if (!DUEL_TEMPLATES.has(session.template)) refuse(userId, 403, 'not_a_duel', 'This game session is not an RPS duel.');
-    if (!session.members.some((m) => m.userId === userId && ACTIVE_STATUSES.has(m.status))) {
+    // AGS: members stay listed after they leave. A disconnected player still holds the seat (shared/session-status.ts).
+    if (!session.members.some((m) => m.userId === userId && canMove(presenceOf(m.status)))) {
       refuse(userId, 403, 'not_a_member', 'You are not a member of this game session.');
     }
   }
 
-  function view(sessionId: string, userId: string, entry: MatchEntry | undefined): MatchStatusResponse {
+  function view(sessionId: string, userId: string, match: SessionMatch | undefined): MatchStatusResponse {
+    const round = match?.round ?? 1;
+    const entry = match?.rounds.get(round);
     const movers = [...(entry?.moves.keys() ?? [])];
     return {
       sessionId,
+      round,
       status: entry?.result ? 'resolved' : 'waiting',
       youMoved: movers.includes(userId),
       opponentMoved: movers.some((id) => id !== userId),
@@ -71,12 +79,13 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
     };
   }
 
-  function resolve(sessionId: string, entry: MatchEntry): void {
+  function resolve(sessionId: string, round: number, entry: RoundEntry): void {
     const [first, second] = [...entry.moves.entries()];
     if (!first || !second || entry.result) return;
     const outcome = resolveMatch(first[1], second[1]);
     entry.result = {
       sessionId,
+      round,
       moves: Object.fromEntries(entry.moves),
       skins: Object.fromEntries(entry.skins),
       winnerUserId: outcome === 'draw' ? null : outcome === 'a' ? first[0] : second[0],
@@ -86,7 +95,7 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
   }
 
   return {
-    async submitMove(sessionId, userId, move, equippedSkin) {
+    async submitMove(sessionId, userId, move, round, equippedSkin) {
       await assertMember(sessionId, userId);
       // SECURITY: a skin repaints one move only; naming a rock skin with paper is a forged request, not a display choice.
       if (equippedSkin && skinMove(equippedSkin) !== move) {
@@ -100,17 +109,24 @@ export function createMatchService({ ags, onResolved, verifyEquippedSkin, onReje
         });
       }
       // No await from here on: two requests cannot interleave between these checks and the write.
-      let entry = matches.get(sessionId);
+      let match = matches.get(sessionId);
+      if (!match) {
+        match = { round: 1, rounds: new Map() };
+        matches.set(sessionId, match);
+      }
+      // A move from a screen that is behind (or ahead) never lands in the round being played.
+      if (round !== match.round) refuse(userId, 409, 'stale_round', 'That move was for another round.');
+      let entry = match.rounds.get(match.round);
       if (!entry) {
         entry = { moves: new Map(), skins: new Map(), firstMoveAt: now(), result: null };
-        matches.set(sessionId, entry);
+        match.rounds.set(match.round, entry);
       }
       if (entry.result) refuse(userId, 409, 'match_resolved', 'This match is already resolved.');
       if (entry.moves.has(userId)) refuse(userId, 409, 'move_already_submitted', 'You already chose a move for this match.');
       entry.moves.set(userId, move);
       if (equippedSkin) entry.skins.set(userId, equippedSkin);
-      if (entry.moves.size === 2) resolve(sessionId, entry);
-      return view(sessionId, userId, entry);
+      if (entry.moves.size === 2) resolve(sessionId, match.round, entry);
+      return view(sessionId, userId, match);
     },
 
     async status(sessionId, userId) {

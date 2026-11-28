@@ -98,7 +98,7 @@ Dokumentasi AGS menambah daftar notifikasi yang dikirim lewat Lobby: `OnSessionI
 
 Intinya: layar hasil saat ini "buta". Setelah ronde selesai, client berhenti mendengarkan perubahan session.
 
-- `opponentStatus()` (`panels/arena.ts:32-40`) memetakan member lawan ke `present`, `invited`, `left`, atau `waiting`. Status apa pun yang bukan aktif dan bukan INVITED dianggap `left`. Kalau `status` (v1) ternyata juga berubah menjadi DISCONNECTED, layar hari ini menyebut lawan "left" padahal kursinya masih dipesan 60 detik (`VERIFY`, bagian 7.2).
+- `opponentStatus()` (`panels/arena.ts:32-40`) memetakan member lawan ke `present`, `invited`, `left`, atau `waiting`. Status apa pun yang bukan aktif dan bukan INVITED dianggap `left`. Probe Fase 1 membuktikan field `status` (v1) langsung menjadi LEFT saat lawan hanya terputus, jadi layar hari ini menyebut lawan "left" padahal kursinya masih dipesan 60 detik (bagian 7.2).
 - `refreshFromAgs()` hanya membaca ulang duel saat `in_session` (`match/matchStore.ts:254`). Polling hanya jalan saat `queueing`, `matched`, dan `in_session` (`matchStore.ts:108`). Begitu `resolved`, notifikasi `OnSessionMembersChanged` tidak mengubah apa pun di layar.
 - Notice "X left the match. Leave it to play again." hanya muncul saat `in_session` (`panels/MatchPanel.tsx:100-102`).
 - Pola yang bisa dipakai ulang: tab yang ditutup saat antre memanggil `cancelTicketOnUnload` lewat `fetch(..., { keepalive: true })` dengan token (`ags/matchmaking.ts:27-34`).
@@ -245,7 +245,7 @@ Intinya: E2E proyek ini ketat terhadap console warning dan membaca DOM sejak fra
 
 | Asumsi | Cara membuktikan | Fase |
 | --- | --- | --- |
-| Field `status` (v1) ikut menjadi DISCONNECTED saat Lobby lawan putus, atau hanya `statusV2` | Tutup tab B saat duel, lalu `node scripts/ags-call.mjs GET /session/v1/public/namespaces/{namespace}/gamesessions/<id> --as user:1`, catat `status`, `statusV2`, `previousStatus` | 1 |
+| ~~Field `status` (v1) ikut menjadi DISCONNECTED saat Lobby lawan putus, atau hanya `statusV2`~~ **Terjawab 2026-11-28:** tab B ditutup → 5 s dan 20 s: `status` LEFT, `statusV2` DISCONNECTED, `previousStatus` CONNECTED; 70 s: `statusV2` DROPPED. Hanya `statusV2` yang membedakan terputus dari pergi | probe CDP + `ags-call.mjs --as user:1` | 1 (selesai) |
 | Nama topic `messageSessionNotif` untuk perubahan member game session di environment ini | Amati layar Log saat lawan keluar dan terputus | 3 |
 | Teks peringatan Chrome saat AudioContext dibuat sebelum gesture, dan apakah terekam sebagai `Log.entryAdded` warning | Probe headless tanpa klik, baca `page.problems` | 8 |
 | Headless Chrome di mesin ini punya output audio, dan `--mute-audio` tetap membiarkan context `running` | `e2e-audio` | 8 |

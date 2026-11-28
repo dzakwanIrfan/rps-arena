@@ -41,6 +41,8 @@ export interface MatchStoreState {
   party: SessionView | null;
   partyInvites: SessionView[];
   duelInvites: SessionView[];
+  // ADR 012: the referee's round in this session; it only grows, so a late reply for an older round cannot win.
+  round: number;
   myMove: Move | null;
   opponentMoved: boolean;
   busy: boolean;
@@ -56,6 +58,7 @@ const INITIAL: MatchStoreState = {
   party: null,
   partyInvites: [],
   duelInvites: [],
+  round: 1,
   myMove: null,
   opponentMoved: false,
   busy: false,
@@ -100,7 +103,7 @@ export function dispatchMatch(event: MatchEvent): void {
   const next = nextMatchState(state.match, event);
   if (next === state.match) return;
   const newSession = next.phase === 'in_session' && (state.match.phase !== 'in_session' || state.match.sessionId !== next.sessionId);
-  set({ match: next, ...(newSession || next.phase === 'idle' || next.phase === 'queueing' ? { myMove: null, opponentMoved: false } : {}) });
+  set({ match: next, ...(newSession || next.phase === 'idle' || next.phase === 'queueing' ? { myMove: null, opponentMoved: false, round: 1 } : {}) });
   // AGS: presence follows the match, so friends see who is queueing or playing.
   void setActivity(next.phase === 'queueing' ? 'queue' : next.phase === 'matched' || next.phase === 'in_session' ? 'match' : 'menu');
   clearInterval(pollTimer);
@@ -184,8 +187,13 @@ async function adoptActiveDuel(origin?: QueueOrigin): Promise<boolean> {
 }
 
 function applyStatus(status: MatchStatusResponse): void {
-  set({ opponentMoved: status.opponentMoved });
-  if (status.status === 'resolved' && status.result) dispatchMatch({ type: 'MATCH_RESOLVED', sessionId: status.sessionId, result: status.result });
+  const round = Math.max(state.round, status.round);
+  // A reply about an older round (a slow poll) says nothing about the round being played now.
+  if (status.round < round) return;
+  set({ opponentMoved: status.opponentMoved, round });
+  if (status.status === 'resolved' && status.result?.round === round) {
+    dispatchMatch({ type: 'MATCH_RESOLVED', sessionId: status.sessionId, result: status.result });
+  }
 }
 
 async function checkResult(sessionId: string): Promise<void> {
@@ -323,7 +331,8 @@ export const playMove = (move: Move) =>
     if (!base) throw new Error('the match server is not ready yet');
     const skin = equippedSkinFor(move);
     // The skin is only named here; the referee checks that it fits this move and that the player owns it (ADR 006).
-    const status = await submitMove(current.sessionId, skin ? { move, equippedSkin: skin } : { move }, base);
+    const round = state.round;
+    const status = await submitMove(current.sessionId, skin ? { move, round, equippedSkin: skin } : { move, round }, base);
     set({ myMove: move });
     applyStatus(status);
   });

@@ -1,11 +1,13 @@
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
-import type { MatchResult, Move } from '@rps-arena/shared/types';
+import { matchKey, type MatchResult, type Move } from '@rps-arena/shared/types';
 import type { AgsClient, JsonRecord, StatIncrement } from '../ags/agsClient.js';
 
 const HISTORY_LIMIT = 20;
 
 export interface HistoryEntry {
   sessionId: string;
+  // ADR 012: entries written before rounds existed have no round; they are round 1 of their session.
+  round: number;
   outcome: 'win' | 'loss' | 'draw';
   move: Move | null;
   opponentId: string | null;
@@ -27,12 +29,17 @@ export function historyEntryFor(result: MatchResult, userId: string): HistoryEnt
   const opponentId = Object.keys(result.moves).find((id) => id !== userId) ?? null;
   return {
     sessionId: result.sessionId,
+    round: result.round,
     outcome: result.winnerUserId === null ? 'draw' : result.winnerUserId === userId ? 'win' : 'loss',
     move: result.moves[userId] ?? null,
     opponentId,
     resolvedAt: result.resolvedAt,
   };
 }
+
+// Whether a stored history entry is this round of this session.
+const isRound = (entry: JsonRecord, result: MatchResult): boolean =>
+  entry.sessionId === result.sessionId && (typeof entry.round === 'number' ? entry.round : 1) === result.round;
 
 function entriesOf(history: JsonRecord | null): JsonRecord[] {
   const matches = history?.matches;
@@ -46,15 +53,17 @@ export function createProgression(ags: ProgressionAgs) {
   const historyKey = AGS_CONFIG.records.history;
 
   return {
-    // Idempotent per sessionId: an in-memory guard for this process, then each player's rps-history (durable, in AGS)
-    // is checked so a match already counted for that player is never counted again. Returns the players counted now.
+    // Idempotent per round (sessionId + round, ADR 012): an in-memory guard for this process, then each player's
+    // rps-history (durable, in AGS) is checked so a round already counted for that player is never counted again.
+    // Returns the players counted now.
     async apply(result: MatchResult): Promise<string[]> {
-      if (applied.has(result.sessionId)) return [];
-      applied.add(result.sessionId);
+      const key = matchKey(result.sessionId, result.round);
+      if (applied.has(key)) return [];
+      applied.add(key);
       try {
         const players = Object.keys(result.moves);
         const histories = await Promise.all(players.map((id) => ags.getPlayerRecord(id, historyKey)));
-        const pending = players.filter((_, i) => !entriesOf(histories[i] ?? null).some((m) => m.sessionId === result.sessionId));
+        const pending = players.filter((_, i) => !entriesOf(histories[i] ?? null).some((m) => isRound(m, result)));
         if (!pending.length) return [];
         await ags.incrementStats(statUpdatesFor(result).filter((u) => pending.includes(u.userId)));
         await Promise.all(
@@ -65,7 +74,7 @@ export function createProgression(ags: ProgressionAgs) {
         );
         return pending;
       } catch (err) {
-        applied.delete(result.sessionId);
+        applied.delete(key);
         throw err;
       }
     },

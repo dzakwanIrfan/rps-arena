@@ -2,7 +2,7 @@ import type { MatchResult } from '@rps-arena/shared/types';
 import { describe, expect, it } from 'vitest';
 import { IDLE, nextMatchState, type MatchEvent, type MatchState } from './matchMachine';
 
-const result: MatchResult = { sessionId: 's-1', moves: { a: 'rock', b: 'scissors' }, winnerUserId: 'a', resolvedAt: '2026-11-18T08:00:00Z' };
+const result: MatchResult = { sessionId: 's-1', round: 1, moves: { a: 'rock', b: 'scissors' }, winnerUserId: 'a', resolvedAt: '2026-11-18T08:00:00Z' };
 const run = (...events: MatchEvent[]): MatchState => events.reduce(nextMatchState, IDLE);
 
 describe('nextMatchState', () => {

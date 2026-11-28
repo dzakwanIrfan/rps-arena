@@ -1,8 +1,10 @@
+import { memberStatus } from '@rps-arena/shared/session-status';
 import { AgsError } from './agsError.js';
 import type { AgsFetch } from './agsFetch.js';
 
 export interface SessionMembers {
   template: string;
+  // status: status and statusV2 combined by memberStatus (packages/shared/src/session-status.ts).
   members: { userId: string; status: string }[];
 }
 
@@ -53,7 +55,9 @@ export function parseSessionMembers(body: unknown, endpoint: string): SessionMem
   }
   const members = body.members.map((m) => {
     if (!isRecord(m) || typeof m.id !== 'string' || typeof m.status !== 'string') throw shapeError(endpoint);
-    return { userId: m.id, status: m.status };
+    // AGS: status, statusV2, and previousStatus combined in one place (packages/shared/src/session-status.ts).
+    const text = (value: unknown) => (typeof value === 'string' ? value : null);
+    return { userId: m.id, status: memberStatus({ status: m.status, statusV2: text(m.statusV2), previousStatus: text(m.previousStatus) }) };
   });
   return { template: body.configuration.name, members };
 }

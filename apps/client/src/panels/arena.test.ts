@@ -50,7 +50,7 @@ describe('opponentStatus (UX-10)', () => {
 
 describe('verdictOf and nextStepFor', () => {
   it('reads the referee result from this player’s side', () => {
-    const result = { sessionId: 's1', moves: {}, winnerUserId: 'a', resolvedAt: '' };
+    const result = { sessionId: 's1', round: 1, moves: {}, winnerUserId: 'a', resolvedAt: '' };
     expect(verdictOf(result, 'a')).toBe('win');
     expect(verdictOf(result, 'b')).toBe('lose');
     expect(verdictOf({ ...result, winnerUserId: null }, 'a')).toBe('draw');

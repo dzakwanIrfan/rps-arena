@@ -29,8 +29,9 @@ afterAll(() => app.close());
 
 const duel = (...ids: string[]): SessionMembers => ({ template: 'rps-duel', members: ids.map((userId) => ({ userId, status: 'JOINED' })) });
 const auth = async (sub: string) => ({ authorization: `Bearer ${await signer.sign({ sub, namespace: NAMESPACE })}` });
-const move = async (sub: string, sessionId: string, payload: unknown) =>
-  app.inject({ method: 'POST', url: `/matches/${sessionId}/moves`, headers: await auth(sub), payload: payload as Record<string, unknown> });
+// Every move names its round (ADR 012); round 1 unless the test says otherwise. `round: undefined` drops the field.
+const move = async (sub: string, sessionId: string, payload: Record<string, unknown>) =>
+  app.inject({ method: 'POST', url: `/matches/${sessionId}/moves`, headers: await auth(sub), payload: { round: 1, ...payload } });
 const status = async (sub: string, sessionId: string) => app.inject({ method: 'GET', url: `/matches/${sessionId}`, headers: await auth(sub) });
 
 describe('match routes', () => {
@@ -43,6 +44,17 @@ describe('match routes', () => {
     session = duel('alice', 'bob');
     expect((await move('alice', 's-1', { move: 'lizard' })).statusCode).toBe(400);
     expect((await move('alice', 's-1', {})).statusCode).toBe(400);
+  });
+
+  it('requires the round in the body and refuses a move for another round (ADR 012)', async () => {
+    session = duel('alice', 'bob');
+    expect((await move('alice', 's-r', { move: 'rock', round: undefined })).statusCode).toBe(400);
+    expect((await move('alice', 's-r', { move: 'rock', round: 0 })).statusCode).toBe(400);
+    const ahead = await move('alice', 's-r', { move: 'rock', round: 2 });
+    expect(ahead.statusCode).toBe(409);
+    expect(ahead.json()).toMatchObject({ error: 'stale_round' });
+    const ok = await move('alice', 's-r', { move: 'rock' });
+    expect(ok.json()).toMatchObject({ round: 1, youMoved: true });
   });
 
   it('ignores a smuggled userId: the move belongs to the token owner', async () => {

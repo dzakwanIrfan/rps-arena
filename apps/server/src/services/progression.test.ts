@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { JsonRecord, StatIncrement } from '../ags/agsClient.js';
 import { createProgression, historyEntryFor, statUpdatesFor, type ProgressionAgs } from './progression.js';
 
-const win: MatchResult = { sessionId: 's-1', moves: { alice: 'rock', bob: 'scissors' }, winnerUserId: 'alice', resolvedAt: '2026-11-18T09:00:00Z' };
+const win: MatchResult = { sessionId: 's-1', round: 1, moves: { alice: 'rock', bob: 'scissors' }, winnerUserId: 'alice', resolvedAt: '2026-11-18T09:00:00Z' };
 const draw: MatchResult = { ...win, sessionId: 's-2', moves: { alice: 'paper', bob: 'paper' }, winnerUserId: null };
 
 function fakeAgs() {
@@ -36,7 +36,7 @@ describe('statUpdatesFor', () => {
 
 describe('progression', () => {
   it('writes each player a history entry from their own point of view', () => {
-    expect(historyEntryFor(win, 'bob')).toEqual({ sessionId: 's-1', outcome: 'loss', move: 'scissors', opponentId: 'alice', resolvedAt: win.resolvedAt });
+    expect(historyEntryFor(win, 'bob')).toEqual({ sessionId: 's-1', round: 1, outcome: 'loss', move: 'scissors', opponentId: 'alice', resolvedAt: win.resolvedAt });
   });
 
   it('counts a match once, even when apply runs again or in a new process', async () => {
@@ -45,6 +45,23 @@ describe('progression', () => {
     expect(await createProgression(ags).apply(win)).toEqual([]);
     expect(increments).toHaveLength(1);
     expect(records.get('alice/rps-history')).toMatchObject({ matches: [{ sessionId: 's-1', outcome: 'win' }] });
+  });
+
+  it('counts round 2 of the same session once, next to round 1 (ADR 012)', async () => {
+    const { ags, increments, records } = fakeAgs();
+    await createProgression(ags).apply(win);
+    expect(await createProgression(ags).apply({ ...win, round: 2 })).toEqual(['alice', 'bob']);
+    expect(await createProgression(ags).apply({ ...win, round: 2 })).toEqual([]);
+    expect(increments).toHaveLength(2);
+    expect(records.get('alice/rps-history')).toMatchObject({ matches: [{ sessionId: 's-1', round: 2 }, { sessionId: 's-1', round: 1 }] });
+  });
+
+  it('reads a history entry without a round as round 1 of its session', async () => {
+    const { ags, increments, records } = fakeAgs();
+    for (const id of ['alice', 'bob']) records.set(`${id}/rps-history`, { matches: [{ sessionId: 's-1', outcome: 'win' }] });
+    expect(await createProgression(ags).apply(win)).toEqual([]);
+    expect(await createProgression(ags).apply({ ...win, round: 2 })).toEqual(['alice', 'bob']);
+    expect(increments).toHaveLength(1);
   });
 
   it('keeps the newest entries first, up to 20', async () => {

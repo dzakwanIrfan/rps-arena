@@ -23,12 +23,13 @@ export function createAfterMatch({ ags, progression, economy, warn }: AfterMatch
     const telemetry: MatchResolvedPayload = {
       schema_version: TELEMETRY_SCHEMA_VERSION,
       sessionId: result.sessionId,
+      round: result.round,
       result: result.winnerUserId ? 'decisive' : 'draw',
       durationMs,
     };
     const effects = [
       // AGS: tells both players over Lobby; clients then fetch the result from the referee (polling is the fallback).
-      ...Object.keys(result.moves).map((userId) => ags.notifyUser(userId, AGS_CONFIG.lobbyTopics.matchResolved, JSON.stringify({ sessionId: result.sessionId }))),
+      ...Object.keys(result.moves).map((userId) => ags.notifyUser(userId, AGS_CONFIG.lobbyTopics.matchResolved, JSON.stringify({ sessionId: result.sessionId, round: result.round }))),
       ags.sendTelemetry([{ name: TELEMETRY_EVENTS.matchResolved, payload: { ...telemetry } }]),
       // AGS: stats are the event source; the leaderboard and achievements react to them without our code.
       // The win reward follows the same once-per-match guarantee as the stats.

@@ -1,6 +1,6 @@
 import { AGS_CONFIG } from '@rps-arena/shared/ags-config';
 import { RPS_WIN_REWARD } from '@rps-arena/shared/rules';
-import type { MatchResult } from '@rps-arena/shared/types';
+import { matchKey, type MatchResult } from '@rps-arena/shared/types';
 import type { AgsClient, EntitlementView } from '../ags/agsClient.js';
 import { HttpError } from '../errors.js';
 
@@ -21,16 +21,17 @@ export function createEconomy(ags: Pick<AgsClient, 'creditWallet' | 'userEntitle
       }
     },
 
-    // Pays the winner once. `newlyCounted` comes from progression: players whose rps-history did not have this match
-    // yet, which carries the same durable once-per-match guarantee to the wallet credit.
+    // Pays the winner of each round once. `newlyCounted` comes from progression: players whose rps-history did not
+    // have this round yet, which carries the same durable once-per-round guarantee to the wallet credit (ADR 012).
     async rewardWinner(result: MatchResult, newlyCounted: string[]): Promise<void> {
       const winner = result.winnerUserId;
-      if (!winner || !newlyCounted.includes(winner) || rewarded.has(result.sessionId)) return;
-      rewarded.add(result.sessionId);
+      const key = matchKey(result.sessionId, result.round);
+      if (!winner || !newlyCounted.includes(winner) || rewarded.has(key)) return;
+      rewarded.add(key);
       try {
-        await ags.creditWallet(winner, AGS_CONFIG.currencies.coin, RPS_WIN_REWARD, 'RPS Arena win', { sessionId: result.sessionId });
+        await ags.creditWallet(winner, AGS_CONFIG.currencies.coin, RPS_WIN_REWARD, 'RPS Arena win', { sessionId: result.sessionId, round: result.round });
       } catch (err) {
-        rewarded.delete(result.sessionId);
+        rewarded.delete(key);
         throw err;
       }
     },

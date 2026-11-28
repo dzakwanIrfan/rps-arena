@@ -5,8 +5,10 @@ export type Move = (typeof MOVES)[number];
 
 // SECURITY: only the backend builds this, after both moves are in; no move is visible before that.
 export interface MatchResult {
-  // AGS: game session ID, also the idempotency key for stat updates and wallet credit.
+  // AGS: game session ID. Together with `round` it is the idempotency key for stats, history, and the wallet credit.
   sessionId: string;
+  // ADR 012: the round within the session, from 1. A rematch is the next round of the same session.
+  round: number;
   // SECURITY: keyed by the userId from the token's `sub` claim, never from a request body.
   moves: Readonly<Record<string, Move>>;
   // null means a draw.
@@ -19,15 +21,23 @@ export interface MatchResult {
   resolvedAt: string;
 }
 
+// The idempotency key of one round (ADR 012), e.g. "5c1e…9a0d#2". Round 1 of a session from before rounds existed is
+// the same match as "<sessionId>#1".
+export const matchKey = (sessionId: string, round: number): string => `${sessionId}#${round}`;
+
 // Body of POST /matches/:sessionId/moves. The player's identity is never part of it; it comes from the token.
 export interface SubmitMoveRequest {
   move: Move;
+  // The round this move is for; the referee refuses any other round (409 stale_round).
+  round: number;
   equippedSkin?: string;
 }
 
 // Reply of GET /matches/:sessionId and of a submitted move.
 export interface MatchStatusResponse {
   sessionId: string;
+  // The round the referee is on now.
+  round: number;
   status: 'waiting' | 'resolved';
   youMoved: boolean;
   opponentMoved: boolean;
