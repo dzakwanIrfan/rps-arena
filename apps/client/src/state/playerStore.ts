@@ -127,6 +127,11 @@ export function createPlayerStore(deps: PlayerDeps) {
       set({ updating: false, reward: won ? { sessionId, status: paid ? 'received' : 'unconfirmed' } : null });
     },
 
+    // A profile the player just saved (ADR 011): shown at once, without another read.
+    setProfile(profile: ProfileSummary): void {
+      if (state.userId) set({ profile: { kind: 'ready', value: profile } });
+    },
+
     async refreshProgress(): Promise<void> {
       const userId = state.userId;
       if (!userId) return;

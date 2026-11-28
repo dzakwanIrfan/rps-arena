@@ -1,3 +1,4 @@
+import { defaultLook } from '@rps-arena/shared/profile';
 import { describe, expect, it, vi } from 'vitest';
 import { createPlayerStore, REFRESH_DELAYS_MS, type PlayerDeps, type ProgressData } from './playerStore';
 
@@ -5,7 +6,16 @@ const progressWith = (matches: number): ProgressData => ({ stats: { wins: 0, mat
 
 function deps(overrides: Partial<PlayerDeps> = {}): PlayerDeps {
   return {
-    profile: async () => ({ created: false, language: 'en' }),
+    profile: async (userId: string) => ({
+      created: false,
+      language: 'en',
+      timeZone: null,
+      publicId: 'TESTCODE',
+      look: defaultLook(userId),
+      lookChosen: false,
+      settings: null,
+      customAttributes: {},
+    }),
     wallet: async () => 90,
     inventory: async () => ({ offers: [], owned: [], loadout: {} }),
     progress: async () => progressWith(3),

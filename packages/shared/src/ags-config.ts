@@ -45,7 +45,8 @@ export const AGS_CONFIG = {
   // AGS: IAM platform IDs as registered under Admin Portal → Auth & Account Linking (ADR 008). `device` is the Device ID
   // login that creates a headless (guest) account; `discord` is linked to an existing account, never used to sign in.
   // upgradeCodeContext is the verification-code context IAM expects when a headless account becomes a full one.
-  identity: { devicePlatform: 'device', discordPlatform: 'discord', upgradeCodeContext: 'upgradeHeadlessAccount' },
+  // emailChangeCodeContext: the context of the code mailed to a new address before IAM switches the account to it.
+  identity: { devicePlatform: 'device', discordPlatform: 'discord', upgradeCodeContext: 'upgradeHeadlessAccount', emailChangeCodeContext: 'UpdateEmailAddress' },
   // AGS: freeform Lobby notification topic the backend sends when it resolves a match (no Admin Portal setup needed).
   // tableUpdate: rps-liars-table after any table change (payload {sessionId}); tableSettled: rps-table-treasurer once
   // a table's chips or refunds are paid (payload {sessionId}).

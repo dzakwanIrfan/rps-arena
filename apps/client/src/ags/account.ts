@@ -7,7 +7,7 @@ import { sdk } from './sdk';
 
 // Account identity and linking (ADR 008). Every call here runs with the player's own token on /users/me endpoints, so
 // the backend and rps-backend are not involved; data the game keeps is keyed by the game user ID (`sub`) regardless.
-const { devicePlatform, discordPlatform, upgradeCodeContext } = AGS_CONFIG.identity;
+const { devicePlatform, discordPlatform, upgradeCodeContext, emailChangeCodeContext } = AGS_CONFIG.identity;
 
 export type AccountKind = 'headless' | 'full';
 
@@ -47,6 +47,15 @@ export interface AccountIdentity {
   kind: AccountKind;
   email: string | null;
   linked: LinkedPlatform[];
+  // ADR 011: the account details every game on this account shares (IAM, publisher level).
+  displayName: string;
+  // AGS: set when the namespace enables unique display names; IAM may have generated it ("rpstester33f4269").
+  uniqueDisplayName: string | null;
+  // ISO 3166-1 alpha-2.
+  country: string | null;
+  // YYYY-MM-DD.
+  dateOfBirth: string | null;
+  emailVerified: boolean;
 }
 
 // VERIFY: IAM has no "headless" flag on the user (spec 7.44.2). A headless account is one without AccelByte
@@ -85,6 +94,12 @@ export async function loadIdentity(): Promise<AccountIdentity> {
     kind: accountKindOf(me),
     email: me.emailAddress || null,
     linked: (platforms.data.platforms ?? []).map((p) => linkedPlatform(p, storedDeviceId())),
+    displayName: me.displayName,
+    uniqueDisplayName: me.uniqueDisplayName ?? null,
+    country: me.country || null,
+    // AGS: IAM answers a timestamp ("2000-01-01T00:00:00Z"); the form and patchUserMe use the date only.
+    dateOfBirth: me.dateOfBirth ? me.dateOfBirth.slice(0, 10) : null,
+    emailVerified: me.emailVerified,
   };
 }
 
@@ -239,4 +254,83 @@ export async function unlinkPlatform(platformId: string): Promise<void> {
 export async function linkDiscord(): Promise<void> {
   const { code, redirectUri } = await authorizeWithDiscord();
   await UsersApi(sdk).postUserMePlatform_ByPlatformId_v3(discordPlatform, { ticket: code, redirectUri });
+}
+
+// --- Edit the account (ADR 011) -----------------------------------------------------------------------------------
+
+// AGS: the namespace can limit how often a field changes (docs: "Restrict account profile editing"): unlimited,
+// limited (one change per interval), or initial_only (set at sign-up, admins change it after). The player's own
+// status says which applies and, when limited, when the next change is allowed.
+export type EditField = 'display_name' | 'country' | 'dob' | 'username';
+// nextAt: epoch milliseconds of the next allowed change.
+export type EditRule = { kind: 'unlimited' } | { kind: 'locked' } | { kind: 'wait'; nextAt: number };
+
+// VERIFY: the SDK types nextAvailableEditTime as a number without a unit; remainingTimeInSeconds names its unit, so
+// the next allowed time is computed from it. Checked live 2026-11-28 only with every field "unlimited".
+export function editRuleOf(entry: { type: string; remainingTimeInSeconds?: number | null } | undefined, now = Date.now()): EditRule {
+  if (!entry || entry.type === 'unlimited') return { kind: 'unlimited' };
+  if (entry.type === 'initial_only') return { kind: 'locked' };
+  // limited: free now unless IAM says time remains.
+  const remaining = entry.remainingTimeInSeconds ?? 0;
+  return remaining > 0 ? { kind: 'wait', nextAt: now + remaining * 1000 } : { kind: 'unlimited' };
+}
+
+export async function loadEditRules(): Promise<Record<EditField, EditRule>> {
+  const { data } = await UsersApi(sdk).getUsersMeProfileStatus_v3();
+  const byField = new Map(data.status.map((s) => [s.field, s]));
+  return {
+    display_name: editRuleOf(byField.get('display_name')),
+    country: editRuleOf(byField.get('country')),
+    dob: editRuleOf(byField.get('dob')),
+    username: editRuleOf(byField.get('username')),
+  };
+}
+
+export interface IdentityPatch {
+  displayName?: string;
+  country?: string;
+  dateOfBirth?: string;
+}
+
+// AGS: one PATCH for any of the fields. With unique display names on, the name goes to both displayName and
+// uniqueDisplayName, the same way the upgrade does, so the two never drift apart.
+export async function updateIdentity(patch: IdentityPatch, r: Pick<UpgradeRules, 'uniqueDisplayName'>): Promise<void> {
+  await UsersV4Api(sdk).patchUserMe_v4({
+    ...(patch.displayName !== undefined ? { displayName: patch.displayName, ...(r.uniqueDisplayName ? { uniqueDisplayName: patch.displayName } : {}) } : {}),
+    ...(patch.country !== undefined ? { country: patch.country } : {}),
+    ...(patch.dateOfBirth !== undefined ? { dateOfBirth: patch.dateOfBirth } : {}),
+  });
+}
+
+// Checks a new display name before saving: namespace rules (and the profanity filter, when on), then, with unique
+// display names, that nobody else holds it. Answers the problem in words, or null when the name is fine.
+export async function checkDisplayName(name: string, r: Pick<UpgradeRules, 'uniqueDisplayName'>): Promise<string | null> {
+  const field = r.uniqueDisplayName ? 'uniqueDisplayName' : 'displayName';
+  const [rule, taken] = await Promise.all([validateField(field, name), r.uniqueDisplayName ? nameTaken('uniqueDisplayName', name) : Promise.resolve(false)]);
+  return rule ?? (taken ? 'Another player already uses that name. Try another one.' : null);
+}
+
+// The namespace's own rules for a field, in its words (Admin Portal input validation descriptions).
+export async function fieldHints(field: 'displayName' | 'password'): Promise<string[]> {
+  const { data } = await InputValidationsApi(sdk).getInputValidations_v3();
+  const description = data.data.find((v) => v.field === field)?.validation.description;
+  return (description?.message ?? []).map((line) => line.trim()).filter(Boolean);
+}
+
+// SECURITY: the passwords go straight to IAM over TLS and are never stored, logged, or kept in state after the call.
+export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
+  await UsersApi(sdk).updateUserMePassword_v3({ oldPassword, newPassword, languageTag: 'en' });
+}
+
+export async function checkPassword(password: string): Promise<string | null> {
+  return validateField('password', password);
+}
+
+// AGS: changing the email is two steps: a code mailed to the new address, then the code and address together.
+export async function requestEmailChangeCode(newEmail: string): Promise<void> {
+  await UsersApi(sdk).createUserMeCodeRequest_v3({ emailAddress: newEmail, context: emailChangeCodeContext });
+}
+
+export async function changeEmail(newEmail: string, code: string): Promise<void> {
+  await UsersV4Api(sdk).updateUserMeEmail_v4({ emailAddress: newEmail, code });
 }
