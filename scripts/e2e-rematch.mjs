@@ -93,6 +93,11 @@ run(async () => {
     const errors = [await a.evaluate(matchError), await b.evaluate(matchError)].filter(Boolean);
     report('pressing Play again together starts round 3 once, without an error', errors.length === 0, errors.join(' | '));
     await playDuel(results, a, b, { moveA: 'scissors', moveB: 'paper' });
+    // ADR 014: two rematches later, still exactly one set of music sources on each screen, and the clash was heard.
+    const bgm = [await a.evaluate(`${rowsExpr}['BGM instances']`), await b.evaluate(`${rowsExpr}['BGM instances']`)];
+    report('one music loop on each screen after two rematches ("BGM instances" 1)', bgm.every((v) => v === '1'), bgm.join(' / '));
+    const cues = [await a.evaluate(`${rowsExpr}['Last cue']`), await b.evaluate(`${rowsExpr}['Last cue']`)];
+    report('the round ended with its stinger or the reward chime', cues.every((c) => /-stinger$|^coin-chime$|^rematch-/.test(c)), cues.join(' / '));
 
     // 4. Nobody answers: the offer runs out after 15 s on both screens, and Play again opens again.
     await both(a, b, rematchIs('idle'), 'Play again open');

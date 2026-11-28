@@ -270,6 +270,18 @@ Waktu bake diukur di Sound board, bukan ditebak. Kalau satu potongan idle lebih 
 
 **Room:** IR derau meluruh 1,2 s, stereo. Setiap cue punya kirim room sendiri (`roomDb`), dan suara UI tetap kering.
 
+### 5.5 Catatan implementasi Fase 10 (2026-11-28)
+
+- **Director murni** (`audio/director.ts`) dipasang sekali dari `main.tsx` lewat `audio/installDirector.ts`, hanya untuk app. Galeri `#__ui` tidak ikut, sehingga klik di Sound board tidak menumpuk `ui-click`.
+- **Cue clash mengikuti beat yang tampil.**
+  - Sequencer tidak mengumumkan beat berdurasi 0, jadi director memutar semua cue yang jatuh tempo sampai `atMs` beat yang sedang tampil.
+  - Di mode reduced, yang terdengar hanya `impact-core` saat settle, lalu stinger di frame akhir.
+  - Skip dan clash yang langsung ke frame akhir (Arena tersembunyi atau tab di belakang) hanya memutar stinger.
+- **Terukur di duel nyata.** Jarak antar-cue mengikuti script: charge→impact 240 ms, impact→effect 100 ms, effect→stinger ±800 ms; `coin-chime` ±490 ms setelah stinger.
+- **"Last cue" setelah Skip.** Debug Drawer menampilkan `ui-click`, karena klik yang sama sampai ke listener `document` setelah handler React memutar stinger. Urutan Skip → stinger sekali diuji di `director.test.ts`.
+- **Chime rematch** menunggu clash berhenti memblokir, lalu berbunyi sekali per tawaran, juga dari tab di belakang.
+- **Layer musik** yang diminta sebelum klik pertama disimpan manager, lalu diterapkan saat pemutar dibuat.
+
 ## 6. Ducking dan variasi
 
 - Ducking pada `duck.gain`: `cancelScheduledValues(t)`, lalu `setValueAtTime(nilaiSekarang, t)`, lalu `setTargetAtTime(target, t, attack / 3)`. Pelepasan memakai `setTargetAtTime(1, tLepas, release / 3)`. `cancelAndHoldAtTime` tidak dipakai karena ketersediaannya terbatas (MDN).

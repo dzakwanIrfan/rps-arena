@@ -13,7 +13,8 @@ import { cx } from '../components/ui/cx';
 export function MuteToggle({ className, labelClassName }: { className?: string; labelClassName?: string }) {
   const { muted } = useAudio();
   return (
-    <PixelButton className={cx('sound-mute', className)} pressed={muted} icon={<SpeakerIcon muted={muted} />} onClick={() => setMuted(!muted)}>
+    // data-sfx="none": unmuting confirms itself with its own click (doc 04 section 3.5); muting stays silent.
+    <PixelButton className={cx('sound-mute', className)} data-sfx="none" pressed={muted} icon={<SpeakerIcon muted={muted} />} onClick={() => setMuted(!muted)}>
       <span className={labelClassName}>Mute</span>
     </PixelButton>
   );
@@ -48,7 +49,7 @@ export function SoundSettings({ idPrefix, firstRef }: { idPrefix: string; firstR
       <Level id={`${idPrefix}-music`} label="Music" value={s.music} onChange={setMusic} />
       <Level id={`${idPrefix}-effects`} label="Effects" value={s.effects} onChange={setEffects} />
       <div className="px-actions">
-        <PixelButton disabled={s.muted} onClick={() => void testSound()}>
+        <PixelButton data-sfx="none" disabled={s.muted} onClick={() => void testSound()}>
           Test sound
         </PixelButton>
       </div>

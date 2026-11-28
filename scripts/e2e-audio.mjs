@@ -8,8 +8,10 @@
 //      Escape closes it with focus back on its button;
 //   5. Mute is saved in this browser and is still on after signing out and in again; unmuting confirms with a click;
 //   6. the console stays clean throughout.
+//   7. the music (ADR 014, phase 10): one loop once signed in and baked, none after signing out, one again after
+//      signing in.
 // Chrome runs with --mute-audio (launchChrome's default): the context still runs, nothing reaches the speakers.
-// Usage: node scripts/e2e-audio.mjs   (needs `pnpm dev`)
+// Usage: node scripts/e2e-audio.mjs [--reduced-motion]   (needs `pnpm dev`)
 import { loadEnv, run, ScriptError } from './lib/ags.mjs';
 import { delay, launchChrome } from './lib/cdp.mjs';
 import { APP, openDevSignIn, openScreen, reportConsole, reporter, rowsExpr, signInDev, signOut } from './lib/e2e.mjs';
@@ -36,7 +38,8 @@ run(async () => {
   loadEnv();
   const results = reporter();
   const { report } = results;
-  const c = await launchChrome({ port: 9384 });
+  const reducedMotion = process.argv.includes('--reduced-motion');
+  const c = await launchChrome({ port: 9384, reducedMotion });
   const page = c.page;
   try {
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: COUNT_CONTEXTS });
@@ -55,7 +58,8 @@ run(async () => {
     const made = await page.evaluate(`window.__audioContexts`);
     report('the first click starts audio: "Audio" is running', state === 'running', `state: ${await page.evaluate(row('Audio'))}`);
     report('exactly one AudioContext', made === 1, `contexts: ${made}`);
-    report('no music yet in phase 8: "BGM instances" is 0', (await page.evaluate(row('BGM instances'))) === '0');
+    const music = await page.waitFor(`${row('BGM instances')} === '1' ? '1' : null`, { label: 'music started', timeoutMs: 20_000 }).catch(() => null);
+    report('the music starts once signed in and baked: "BGM instances" is 1', music === '1', `instances: ${await page.evaluate(row('BGM instances'))}, ${await page.evaluate(row('Music'))}`);
 
     // A previous run may have left this browser profile muted; a fresh profile never is, but start from a known state.
     await openScreen(page, 'account');
@@ -66,7 +70,7 @@ run(async () => {
     const cue = await page.waitFor(`${row('Last cue')} === 'hyoshigi-double' ? 'hyoshigi-double' : null`, { label: 'test sound played', timeoutMs: 5_000 }).catch(() => null);
     report('"Test sound" plays the hyoshigi cue', cue === 'hyoshigi-double', `last cue: ${await page.evaluate(row('Last cue'))}`);
     const bake = await page.evaluate(row('Bake time'));
-    report('both cues were baked from code, with the time measured', /ui-click [\d.]+ ms/.test(bake) && /hyoshigi-double [\d.]+ ms/.test(bake), bake);
+    report('every cue was baked from code, with the time measured', (bake.match(/[a-z-]+ [\d.]+ ms/g) ?? []).length === 19, bake);
 
     // 4. The status bar popover (1280 px wide: the settings button is shown from 600 px).
     await page.click('.statusbar__sound-settings', 'Sound settings');
@@ -90,6 +94,8 @@ run(async () => {
     report('Mute turns sound off in the drawer and on the status bar toggle', muted === true);
     await signOut(page);
     await signInDev(page, USER);
+    const again = await page.waitFor(`${row('BGM instances')} === '1' ? '1' : null`, { label: 'music again', timeoutMs: 20_000 }).catch(() => null);
+    report('one music loop again after signing in again', again === '1', `instances: ${await page.evaluate(row('BGM instances'))}`);
     const still = await page.evaluate(`${row('Muted')} === 'yes' && ${mute('.statusbar')}?.getAttribute('aria-pressed') === 'true'`);
     report('Mute is still on after signing out and in again', still === true, `muted: ${await page.evaluate(row('Muted'))}`);
     await openScreen(page, 'account');
@@ -106,5 +112,5 @@ run(async () => {
     await c.close();
   }
   if (results.failures) throw new ScriptError(`${results.failures} check(s) failed`);
-  console.log('\nAll audio checks passed.');
+  console.log(`\nAll audio checks passed${reducedMotion ? ' (reduced motion)' : ''}.`);
 });

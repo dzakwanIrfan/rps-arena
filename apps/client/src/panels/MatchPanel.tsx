@@ -525,6 +525,7 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
             key={move}
             type="button"
             className={cx('move-button', 'px-frame', myMove === move && 'is-selected')}
+            data-sfx="hover"
             disabled={busy || Boolean(myMove)}
             aria-pressed={myMove === move}
             onClick={() => void playMove(move)}

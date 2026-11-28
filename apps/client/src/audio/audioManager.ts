@@ -129,6 +129,8 @@ export function createAudioManager(env: AudioEnv): AudioManager {
   let bank: Bank | null = null;
   let bgm: Bgm | null = null;
   let musicBars = 0;
+  // The layers the game wants, kept while there is no player yet (before the first click) and applied when it exists.
+  const wantLayers: Record<MusicLayer, boolean> = { menu: true, duel: false };
   const musicStats: Partial<Record<MusicLayer, MusicStats>> = {};
   let lastCue: CueId | null = null;
   let listening = false;
@@ -146,7 +148,7 @@ export function createAudioManager(env: AudioEnv): AudioManager {
     music: settings.music,
     effects: settings.effects,
     bgmInstances: bgm?.instances() ?? 0,
-    layers: bgm?.layers() ?? { menu: true, duel: false },
+    layers: bgm?.layers() ?? { ...wantLayers },
     musicBars,
     lastCue,
     bakeMs: Object.fromEntries(Object.entries(bank?.stats() ?? {}).map(([id, st]) => [id, st.bakeMs])),
@@ -257,6 +259,7 @@ export function createAudioManager(env: AudioEnv): AudioManager {
       graph = createGraph(ctx);
       bank = createBank(ctx, env.now);
       bgm = createBgm(ctx, graph.music, env.setTimer);
+      for (const layer of MUSIC_LAYERS) bgm.setLayer(layer, wantLayers[layer]);
       ctx.addEventListener('statechange', sync);
     }
     state = 'unlocking';
@@ -409,6 +412,7 @@ export function createAudioManager(env: AudioEnv): AudioManager {
       return started;
     },
     setLayer(layer, on) {
+      wantLayers[layer] = on;
       bgm?.setLayer(layer, on);
       emit();
     },

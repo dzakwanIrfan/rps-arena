@@ -15,6 +15,7 @@ import './styles.css';
 import './styles/game.css';
 import './styles/profile.css';
 import { installFavicon } from './components/pixel-art/favicon';
+import { installDirector } from './audio/installDirector';
 import { applyTheme, initialTheme } from './theme';
 
 // Set the theme before the first paint so the page never flashes the wrong colours.
@@ -36,6 +37,8 @@ if (import.meta.env.DEV && window.location.hash === '#__ui') {
     ),
   );
 } else {
+  // ADR 014: game events make sound from here on (the gallery plays its sounds by hand).
+  installDirector();
   // AGS: StrictMode mounts effects twice in dev; the Phase 2 Lobby socket needs a cleanup or two connections open.
   reactRoot.render(
     <StrictMode>

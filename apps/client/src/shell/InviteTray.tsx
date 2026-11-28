@@ -74,6 +74,7 @@ export function InviteTray() {
                   <PixelButton
                     variant="primary"
                     disabled={busy || rematch.busy}
+                    data-sfx="hover"
                     aria-label={`Accept the rematch from ${rematchFrom}`}
                     onClick={() => {
                       goToScreen('arena');
