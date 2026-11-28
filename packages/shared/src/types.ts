@@ -43,6 +43,26 @@ export interface MatchStatusResponse {
   opponentMoved: boolean;
   // SECURITY: null until both moves are in, so the opponent's choice is never visible early.
   result: MatchResult | null;
+  // ADR 012: the rematch offer for the next round, seen from the caller's side.
+  rematch: RematchView;
+}
+
+export interface RematchView {
+  state: 'none' | 'offered_by_you' | 'offered_by_them' | 'closed';
+  // The round an accepted offer would start (round + 1).
+  forRound: number;
+  // Relative, not an epoch time: the browser and the referee clocks can drift. Null unless an offer is open.
+  expiresInMs: number | null;
+  // Why the last offer of this round ended, so both screens can say it once. Null before any offer.
+  ended: { reason: RematchEndReason; by: 'you' | 'them' | null } | null;
+}
+
+export type RematchEndReason = 'expired' | 'cancelled' | 'declined' | 'opponent_left';
+
+// Body of POST /matches/:sessionId/rematch. `round` is the round that just finished on the caller's screen.
+export interface RematchRequest {
+  round: number;
+  intent: 'request' | 'withdraw';
 }
 
 // Reply of the backend's GET /me: what the server learned from the verified player token.

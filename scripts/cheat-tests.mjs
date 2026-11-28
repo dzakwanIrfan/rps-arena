@@ -27,6 +27,8 @@ async function player(n) {
 }
 
 // ADR 012: every move names its round; round 1 unless the attempt says otherwise.
+const rematch = (p, sessionId, body) =>
+  request('POST', `${BACKEND}/matches/${sessionId}/rematch`, { headers: { ...bearer(p.token), ...json }, body: JSON.stringify(body) });
 const move = (p, sessionId, body) =>
   request('POST', `${BACKEND}/matches/${sessionId}/moves`, { headers: { ...bearer(p.token), ...json }, body: JSON.stringify({ round: 1, ...body }) });
 
@@ -86,6 +88,20 @@ run(async () => {
   const last = await move(p2, sessionId, { move: 'paper' });
   log(last.status === 200 ? 'OK' : 'FAIL', 'player 2 finishes the match without the skin', `backend ${last.status}`);
 
+  // 7 (ADR 012). Rematch: only the two players can ask, only for the round that just ended, and only both together
+  //    start the next round.
+  const outsiderAsk = await rematch(outsider, sessionId, { round: 1, intent: 'request' });
+  log(outsiderAsk.status === 403 && codeOf(outsiderAsk) === 'not_a_member' ? 'OK' : 'FAIL', 'outsider asks for a rematch', `backend ${outsiderAsk.status} ${codeOf(outsiderAsk)}`);
+  const forged = await rematch(p1, sessionId, { round: 5, intent: 'request' });
+  log(forged.status === 409 && codeOf(forged) === 'stale_round' ? 'OK' : 'FAIL', 'player 1 asks for a rematch after a forged round', `backend ${forged.status} ${codeOf(forged)}`);
+  const ask1 = await rematch(p1, sessionId, { round: 1, intent: 'request' });
+  const ask2 = await rematch(p1, sessionId, { round: 1, intent: 'request' });
+  log(ask2.status === 200 && ask2.data?.round === 1 && ask2.data?.rematch?.state === 'offered_by_you' ? 'OK' : 'FAIL', 'player 1 alone tries to start round 2 (asks twice)', `backend ${ask1.status}/${ask2.status}, round ${ask2.data?.round}, offer ${ask2.data?.rematch?.state}`);
+  const early = await move(p2, sessionId, { move: 'rock', round: 2 });
+  log(early.status === 409 && codeOf(early) === 'stale_round' ? 'OK' : 'FAIL', 'player 2 moves in round 2 before both agreed', `backend ${early.status} ${codeOf(early)}`);
+  const back = await rematch(p1, sessionId, { round: 1, intent: 'withdraw' });
+  log(back.status === 200 && back.data?.rematch?.ended?.reason === 'cancelled' ? 'OK' : 'FAIL', 'player 1 takes the offer back', `backend ${back.status} ${back.data?.rematch?.ended?.reason ?? '-'}`);
+
   // The refused skin is evidence in an admin record: the server can read it, the player can neither read nor edit it.
   await wait(1_500);
   const server = await serverToken();
@@ -123,6 +139,12 @@ run(async () => {
     });
     log(order.status >= 400 ? 'OK' : 'FAIL', 'order with a forged price (1 RPSC instead of 50)', `AGS ${order.status} ${codeOf(order)}`);
   }
+
+  // Leave the session before the revoke below: AGS keeps both players JOINED otherwise, and a backend restart forgets
+  // that the round ended, so the next sign-in would adopt it as an unfinished duel (seen in e2e-all, 2026-11-28).
+  const leaveSession = (p) => request('DELETE', `${ags}/session/v1/public/namespaces/${ns}/gamesessions/${sessionId}/leave`, { headers: bearer(p.token) });
+  const left = [await leaveSession(p1), await leaveSession(p2)].map((r) => r.status);
+  console.log(`[INFO] players 1 and 2 left the session (${left.join(', ')})`);
 
   // 6. Revoke the token, then use it: AGS checks revocation, the backend verifies the signature locally.
   const revoked = await revokeToken(p1.token);

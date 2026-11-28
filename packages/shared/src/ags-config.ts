@@ -50,7 +50,8 @@ export const AGS_CONFIG = {
   // AGS: freeform Lobby notification topic the backend sends when it resolves a match (no Admin Portal setup needed).
   // tableUpdate: rps-liars-table after any table change (payload {sessionId}); tableSettled: rps-table-treasurer once
   // a table's chips or refunds are paid (payload {sessionId}).
-  lobbyTopics: { matchResolved: 'rps_match_resolved', tableUpdate: 'rps_table_update', tableSettled: 'rps_table_settled' },
+  // rematchUpdate (ADR 012): the referee after any rematch change (payload {sessionId, round}); clients re-read the match.
+  lobbyTopics: { matchResolved: 'rps_match_resolved', rematchUpdate: 'rps_rematch_update', tableUpdate: 'rps_table_update', tableSettled: 'rps_table_settled' },
   // AGS Extend (ADR 009): app names in namespace dzakwan-rpsarena and the Async Messaging topic between two of them.
   extend: { houseRules: 'rps-house-rules', liarsTable: 'rps-liars-table', treasurer: 'rps-table-treasurer', tableEventsTopic: 'rps-table-events' },
 } as const;

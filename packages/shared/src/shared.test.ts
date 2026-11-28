@@ -27,7 +27,7 @@ describe('AGS_CONFIG', () => {
       },
       records: { history: 'rps-history', settings: 'rps-settings', integrity: 'rps-integrity' },
       identity: { devicePlatform: 'device', discordPlatform: 'discord', upgradeCodeContext: 'upgradeHeadlessAccount', emailChangeCodeContext: 'UpdateEmailAddress' },
-      lobbyTopics: { matchResolved: 'rps_match_resolved', tableUpdate: 'rps_table_update', tableSettled: 'rps_table_settled' },
+      lobbyTopics: { matchResolved: 'rps_match_resolved', rematchUpdate: 'rps_rematch_update', tableUpdate: 'rps_table_update', tableSettled: 'rps_table_settled' },
       extend: { houseRules: 'rps-house-rules', liarsTable: 'rps-liars-table', treasurer: 'rps-table-treasurer', tableEventsTopic: 'rps-table-events' },
     });
   });

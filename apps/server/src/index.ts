@@ -6,7 +6,7 @@ import { createServerTokenSource } from './ags/serverToken.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { remoteJwks } from './plugins/auth.js';
-import { createAfterMatch } from './services/afterMatch.js';
+import { createAfterMatch, createRematchEffects } from './services/afterMatch.js';
 import { createMatchService } from './services/match.js';
 import { createEconomy } from './services/economy.js';
 import { createProgression } from './services/progression.js';
@@ -28,6 +28,18 @@ const economy = createEconomy(ags);
 
 // Side effects after the referee decides (stats, reward, notifications, telemetry), shared with the AMS server.
 const afterMatch = createAfterMatch({ ags, progression, economy, warn: (err, msg) => app.log.warn({ err }, msg) });
+// ADR 012: Lobby notifications and telemetry for rematch offers.
+const rematchEffects = createRematchEffects({ ags, warn: (err, msg) => app.log.warn({ err }, msg) });
+const matches = createMatchService({
+  ags,
+  onResolved: (result, durationMs) => void afterMatch(result, durationMs),
+  verifyEquippedSkin: (userId, sku) => economy.assertOwnsSkin(userId, sku),
+  onRejected: (userId, code) => void progression.recordRejection(userId, code).catch((err: unknown) => app.log.warn({ err }, 'integrity record failed')),
+  onRematchEvent: rematchEffects,
+});
+// Finished sessions leave memory once nobody has asked about them for 15 minutes.
+const SWEEP_IDLE_MS = 15 * 60_000;
+setInterval(() => matches.sweep(SWEEP_IDLE_MS), 60_000).unref();
 
 const app = buildApp(
   { logger: true },
@@ -35,12 +47,7 @@ const app = buildApp(
     getKey: remoteJwks(config.baseUrl),
     namespace: config.namespace,
     revocation,
-    matches: createMatchService({
-      ags,
-      onResolved: (result, durationMs) => void afterMatch(result, durationMs),
-      verifyEquippedSkin: (userId, sku) => economy.assertOwnsSkin(userId, sku),
-      onRejected: (userId, code) => void progression.recordRejection(userId, code).catch((err: unknown) => app.log.warn({ err }, 'integrity record failed')),
-    }),
+    matches,
   },
 );
 

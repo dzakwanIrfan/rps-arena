@@ -7,6 +7,8 @@ export const TELEMETRY_EVENTS = {
   queueStarted: 'rps_queue_started',
   // Backend: the referee resolved a match.
   matchResolved: 'rps_match_resolved',
+  // Backend: a rematch offer ended (ADR 012), so the acceptance rate is measurable.
+  rematch: 'rps_rematch',
 } as const;
 
 export interface QueueStartedPayload {
@@ -20,4 +22,13 @@ export interface MatchResolvedPayload {
   round: number;
   result: 'decisive' | 'draw';
   durationMs: number;
+}
+
+export interface RematchPayload {
+  schema_version: number;
+  sessionId: string;
+  // The round the offer followed.
+  round: number;
+  outcome: 'started' | 'declined' | 'cancelled' | 'expired' | 'opponent_left';
+  waitedMs: number;
 }

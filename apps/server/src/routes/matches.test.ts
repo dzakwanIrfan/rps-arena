@@ -32,6 +32,8 @@ const auth = async (sub: string) => ({ authorization: `Bearer ${await signer.sig
 // Every move names its round (ADR 012); round 1 unless the test says otherwise. `round: undefined` drops the field.
 const move = async (sub: string, sessionId: string, payload: Record<string, unknown>) =>
   app.inject({ method: 'POST', url: `/matches/${sessionId}/moves`, headers: await auth(sub), payload: { round: 1, ...payload } });
+const rematch = async (sub: string, sessionId: string, payload: Record<string, unknown>) =>
+  app.inject({ method: 'POST', url: `/matches/${sessionId}/rematch`, headers: await auth(sub), payload });
 const status = async (sub: string, sessionId: string) => app.inject({ method: 'GET', url: `/matches/${sessionId}`, headers: await auth(sub) });
 
 describe('match routes', () => {
@@ -63,6 +65,23 @@ describe('match routes', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ youMoved: true, opponentMoved: false });
     expect((await status('bob', 's-2')).json()).toMatchObject({ youMoved: false, opponentMoved: true, result: null });
+  });
+
+  it('validates the rematch body (400) and runs a rematch through HTTP (ADR 012)', async () => {
+    session = duel('alice', 'bob');
+    expect((await rematch('alice', 's-m', { round: 1, intent: 'maybe' })).statusCode).toBe(400);
+    expect((await rematch('alice', 's-m', { round: 0, intent: 'request' })).statusCode).toBe(400);
+    expect((await rematch('alice', 's-m', { round: 1, intent: 'request', userId: 'bob' })).statusCode).toBe(409);
+    await move('alice', 's-m', { move: 'rock' });
+    await move('bob', 's-m', { move: 'scissors' });
+    const offered = await rematch('alice', 's-m', { round: 1, intent: 'request' });
+    expect(offered.json()).toMatchObject({ round: 1, rematch: { state: 'offered_by_you', forRound: 2, ended: null } });
+    const started = await rematch('bob', 's-m', { round: 1, intent: 'request' });
+    expect(started.json()).toMatchObject({ round: 2, status: 'waiting', result: null, rematch: { state: 'none' } });
+    await move('alice', 's-m', { move: 'paper', round: 2 });
+    const early = await status('bob', 's-m');
+    expect(early.json()).toMatchObject({ round: 2, opponentMoved: true, result: null });
+    expect(early.body).not.toContain('paper');
   });
 
   it('plays a full match without revealing the first move early', async () => {

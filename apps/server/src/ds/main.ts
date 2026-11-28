@@ -8,7 +8,7 @@ import { createRevocationList } from '../ags/revocationList.js';
 import { createServerTokenSource } from '../ags/serverToken.js';
 import { buildApp } from '../app.js';
 import { remoteJwks } from '../plugins/auth.js';
-import { createAfterMatch } from '../services/afterMatch.js';
+import { createAfterMatch, createRematchEffects } from '../services/afterMatch.js';
 import { createEconomy } from '../services/economy.js';
 import { createMatchService } from '../services/match.js';
 import { createProgression } from '../services/progression.js';
@@ -69,6 +69,10 @@ const app = buildApp(
       },
       verifyEquippedSkin: (userId, sku) => economy.assertOwnsSkin(userId, sku),
       onRejected: (userId, code) => void progression.recordRejection(userId, code).catch((err: unknown) => app.log.warn({ err }, 'integrity record failed')),
+      // ADR 012: this server still exits after one round (ds/lifecycle.ts), so it refuses new offers until rematch
+      // phase 4 gives its lifecycle a rematch window. Withdrawals are still answered.
+      allowRematch: false,
+      onRematchEvent: createRematchEffects({ ags, warn: (err, msg) => app.log.warn({ err }, msg) }),
     }),
   },
 );
