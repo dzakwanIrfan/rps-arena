@@ -28,8 +28,8 @@ export async function openDevSignIn(page) {
   await page.waitFor(textIncludes('Sign in (dev only)'), { label: 'dev sign-in form' });
 }
 
-export async function signInDev(page, n) {
-  await page.goto(APP);
+export async function signInDev(page, n, { url = APP } = {}) {
+  await page.goto(url);
   await openDevSignIn(page);
   await page.type('#dev-username', env(`AB_TEST_USER_${n}_USERNAME`));
   await page.type('#dev-password', env(`AB_TEST_USER_${n}_PASSWORD`));

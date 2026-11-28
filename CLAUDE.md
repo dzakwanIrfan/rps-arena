@@ -45,6 +45,7 @@ docs/                      progress.md, journal.md (milik user), adr/
 | Perintah | Kegunaan |
 | --- | --- |
 | `pnpm dev` | client di :5173 dan server di :3001 |
+| `pnpm play` | dua jendela game berdampingan, login otomatis sebagai test user 1 dan 2 (`--users 1,3`, `--debug`, `--reduced-motion`); menyalakan `pnpm dev` bila perlu; Ctrl+C sign out kedua akun |
 | `pnpm typecheck`, `pnpm test`, `pnpm lint` | wajib hijau sebelum checkpoint |
 | `pnpm check:env` | validasi `.env` tanpa menampilkan secret |
 | `pnpm smoke` | JWKS + token server `rps-backend` |

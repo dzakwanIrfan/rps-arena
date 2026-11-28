@@ -17,11 +17,24 @@ export function safeUrl(url) {
   }
 }
 
-export async function launchChrome({ port = 9334, width = 1280, height = 800, headless = true, reducedMotion = false } = {}) {
+export async function launchChrome({
+  port = 9334,
+  width = 1280,
+  height = 800,
+  headless = true,
+  reducedMotion = false,
+  x = null,
+  y = null,
+  emulateViewport = true,
+  url = 'about:blank',
+  profilePrefix = 'rps-e2e-',
+} = {}) {
   // A throwaway profile: no cookies or sessions from the user's real browser, deleted on close.
   // headless: false opens a visible window, for steps only a person may do (typing their own password).
   // reducedMotion: the page sees prefers-reduced-motion: reduce, so gameplay beats run at their reduced durations (ADR 010).
-  const profile = mkdtempSync(join(tmpdir(), 'rps-e2e-'));
+  // x, y: window position (two visible windows side by side). emulateViewport: false lets a visible window follow
+  // its real size when the person resizes it, instead of a fixed emulated viewport.
+  const profile = mkdtempSync(join(tmpdir(), profilePrefix));
   const proc = spawn(
     'google-chrome',
     [
@@ -31,9 +44,12 @@ export async function launchChrome({ port = 9334, width = 1280, height = 800, he
       '--no-first-run',
       '--no-default-browser-check',
       `--window-size=${width},${height}`,
-      'about:blank',
+      ...(x !== null && y !== null ? [`--window-position=${x},${y}`] : []),
+      url,
     ],
-    { stdio: 'ignore' },
+    // A visible window gets its own process group: Ctrl+C in the terminal then reaches only the script, which signs
+    // the player out before it closes Chrome (otherwise Chrome dies first and the tokens are never revoked).
+    { stdio: 'ignore', detached: !headless },
   );
   let target;
   for (let attempt = 0; attempt < 60 && !target; attempt++) {
@@ -49,11 +65,14 @@ export async function launchChrome({ port = 9334, width = 1280, height = 800, he
     proc.kill();
     throw new Error('Chrome DevTools endpoint did not come up');
   }
+  // Resolves when Chrome quits, for example when the person closes a visible window.
+  const exited = proc.exitCode !== null ? Promise.resolve() : new Promise((resolve) => proc.once('exit', resolve));
   const page = await Page.connect(target.webSocketDebuggerUrl);
-  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  if (emulateViewport) await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   if (reducedMotion) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   return {
     page,
+    exited,
     async close() {
       page.close();
       proc.kill();

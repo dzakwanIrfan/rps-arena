@@ -16,6 +16,7 @@
     "smoke": "node scripts/ags-smoke.mjs",
     "ags:setup": "apps/server/node_modules/.bin/tsx scripts/ags-setup.mjs",
     "e2e": "node scripts/e2e-all.mjs",
+    "play": "node scripts/play-two.mjs",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "extend:test": "node scripts/extend-test.mjs",
     "ams:package": "apps/server/node_modules/.bin/tsx scripts/ams-package.mjs",
