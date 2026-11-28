@@ -1,8 +1,19 @@
 import { MOVES } from '@rps-arena/shared/types';
 import { SKIN_SKUS, skinMove } from '@rps-arena/shared/skins';
 import { PixelCard } from '../components/ui/PixelCard';
-import { CardBackIcon, ChipIcon, CoinIcon, LockIcon, ConnectionIcon, InviteIcon, Logo, MoveIcon, PlatformIcon, ScreenIcon, TrophyIcon } from '../components/pixel-art/icons';
+import { CardBackIcon, ChipIcon, ClashSprite, CoinIcon, LockIcon, ConnectionIcon, InviteIcon, Logo, MoveIcon, PlatformIcon, ScreenIcon, TrophyIcon, type ClashPiece } from '../components/pixel-art/icons';
 import { SCREENS } from '../shell/screens';
+
+const CLASH_EFFECTS: [ClashPiece, string][] = [
+  ['slash', 'Slash across the paper'],
+  ['impact-star', 'Impact burst'],
+  ['ring-1', 'Shockwave ring, small'],
+  ['ring-2', 'Shockwave ring, medium'],
+  ['ring-3', 'Shockwave ring, large'],
+  ['spark-s', 'Metal spark, small'],
+  ['spark-l', 'Metal spark, large'],
+  ['shard', 'Stone shard'],
+];
 
 // Dev gallery section: every sprite at every scale it ships at, plus the palette-swap states, for design review.
 export function SpriteSheet() {
@@ -25,6 +36,70 @@ export function SpriteSheet() {
               <Logo variant="emblem" scale={4} />
             </div>
             <figcaption>Emblem: browser tab 1x, status bar 2x, 4x</figcaption>
+          </figure>
+        </div>
+      </PixelCard>
+
+      {/* ADR 013, R-23: the clash pieces of docs/rematch-clash-audio/03 section 7, approved by the user 2026-11-28. */}
+      <PixelCard titleId="g-clash-pieces" title="Clash pieces">
+        <div className="sheet">
+          <figure>
+            <div className="sheet__row">
+              <MoveIcon move="paper" scale={3} />
+              <MoveIcon move="paper" frame="cut-a" scale={3} />
+              <MoveIcon move="paper" frame="cut-b" scale={3} />
+            </div>
+            <figcaption>Paper, then its two halves after the slash</figcaption>
+          </figure>
+          <figure>
+            <div className="sheet__row">
+              <MoveIcon move="scissors" scale={3} />
+              <MoveIcon move="scissors" frame="closed" scale={3} />
+              <MoveIcon move="scissors" frame="broken" scale={3} />
+            </div>
+            <figcaption>Scissors: open, closed for the cut, broken by the rock</figcaption>
+          </figure>
+          <figure>
+            <div className="sheet__row">
+              <MoveIcon move="rock" scale={3} />
+              <MoveIcon move="rock" frame="sealed" scale={3} />
+              <ClashSprite piece="ofuda" scale={3} />
+            </div>
+            <figcaption>Rock, then sealed by two ofuda strips (abstract brush marks, no characters)</figcaption>
+          </figure>
+          <figure>
+            <div className="sheet__row">
+              <MoveIcon move="paper" skin="skin-paper-map" frame="cut-a" scale={3} />
+              <MoveIcon move="scissors" skin="skin-scissors-garden" frame="broken" scale={3} />
+              <MoveIcon move="rock" skin="skin-rock-gold" frame="sealed" scale={3} />
+              <MoveIcon move="scissors" frame="broken" lose scale={3} />
+            </div>
+            <figcaption>Frames keep the skin palette (map, garden, gold); the last one lost (ash)</figcaption>
+          </figure>
+          {CLASH_EFFECTS.map(([piece, caption]) => (
+            <figure key={piece}>
+              <div className="sheet__row">
+                <ClashSprite piece={piece} scale={1} />
+                <ClashSprite piece={piece} scale={2} />
+                <ClashSprite piece={piece} scale={3} />
+              </div>
+              <figcaption>{caption}, 1x 2x 3x</figcaption>
+            </figure>
+          ))}
+          <figure>
+            <div className="sheet__row">
+              {/* The stroke takes the stamp's colour: sage for a win, ash for a loss, ochre for a draw. */}
+              <span style={{ color: 'var(--sage-ink)' }}>
+                <ClashSprite piece="ink-swash" scale={2} />
+              </span>
+              <span style={{ color: 'var(--ash-ink)' }}>
+                <ClashSprite piece="ink-swash" scale={2} />
+              </span>
+              <span style={{ color: 'var(--ochre-ink)' }}>
+                <ClashSprite piece="ink-swash" scale={2} />
+              </span>
+            </div>
+            <figcaption>Brush stroke under the verdict stamp: win, loss, draw</figcaption>
           </figure>
         </div>
       </PixelCard>

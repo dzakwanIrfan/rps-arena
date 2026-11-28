@@ -50,3 +50,51 @@ describe('buildWordmark', () => {
     expect(() => buildWordmark('t', [{ text: 'X', scale: 1, role: 'f' }])).toThrow('no glyph for "X"');
   });
 });
+
+// ADR 013: the clash pieces at the sizes docs/rematch-clash-audio/03 section 7 promises.
+describe('clash pieces', () => {
+  it('match the documented sizes', async () => {
+    const s = await import('./sprites');
+    const size = (sprite: { w: number; h: number }) => `${sprite.w}x${sprite.h}`;
+    expect({
+      paperCutA: size(s.PAPER_CUT_A),
+      paperCutB: size(s.PAPER_CUT_B),
+      scissorsClosed: size(s.SCISSORS_CLOSED),
+      scissorsBroken: size(s.SCISSORS_BROKEN),
+      rockSealed: size(s.ROCK_SEALED),
+      ofuda: size(s.OFUDA),
+      slash: size(s.SLASH),
+      sparkS: size(s.SPARK_S),
+      sparkL: size(s.SPARK_L),
+      shard: size(s.SHARD),
+      rings: [s.RING_1, s.RING_2, s.RING_3].map(size),
+      impactStar: size(s.IMPACT_STAR),
+      inkSwash: size(s.INK_SWASH),
+    }).toEqual({
+      paperCutA: '16x16',
+      paperCutB: '16x16',
+      scissorsClosed: '16x16',
+      scissorsBroken: '16x16',
+      rockSealed: '16x16',
+      ofuda: '6x16',
+      slash: '20x20',
+      sparkS: '3x3',
+      sparkL: '5x5',
+      shard: '3x3',
+      rings: ['16x16', '24x24', '32x32'],
+      impactStar: '12x12',
+      inkSwash: '48x6',
+    });
+  });
+
+  it('splits paper into two pieces that cover the whole sheet between them', async () => {
+    const { PAPER, PAPER_CUT_A, PAPER_CUT_B } = await import('./sprites');
+    PAPER.rows.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        const a = PAPER_CUT_A.rows[y]![x];
+        const b = PAPER_CUT_B.rows[y]![x];
+        expect(ch === '.' ? a === '.' && b === '.' : a !== '.' || b !== '.').toBe(true);
+      }),
+    );
+  });
+});

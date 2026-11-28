@@ -212,6 +212,15 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   | Chip meja (`CHIP`, `px-chip`: terracotta, shade, takik paper; 12×12) | chip taruhan Liar's Table di Player Pod; sengaja beda dari koin RPSC ochre (disetujui user 2026-11-27) |
   | Punggung kartu (`CARD_BACK`, `px-card-back`: terracotta-shade, pola wajik terracotta, bingkai paper; 12×16) | klaim lawan yang sudah dikirim tetapi belum terbuka |
   | Gembok (`LOCK`, `px-lock`: steel, stone-shade, stone-hi; 10×12) | kursi itu sudah mengunci move, tanpa menunjukkan isinya |
+  | Kertas terbelah (`PAPER_CUT_A`/`B`, palet move; 16×16) | clash: kertas yang ditebas gunting; garis potongnya searah tebasan (ADR 013, disetujui user 2026-11-28 untuk semua baris clash di bawah) |
+  | Gunting merapat / patah (`SCISSORS_CLOSED`, `SCISSORS_BROKEN`, palet move; 16×16) | clash: gunting saat memotong, dan setelah dihantam batu |
+  | Batu tersegel (`ROCK_SEALED`, palet move + `px-rock-sealed` agar pita tetap kertas; 16×16) | clash: batu yang dibungkus kertas |
+  | Ofuda (`OFUDA`, `px-ofuda`: paper, coretan outline; 6×16) | clash: pita jimat kertas dengan coretan abstrak, tanpa aksara |
+  | Tebasan (`SLASH`, `px-slash`: steel, paper; 20×20) | clash: garis tebasan di atas kertas |
+  | Bintang benturan (`IMPACT_STAR`, `px-impact`: paper, ochre-hi; 12×12) | clash: titik tumbukan |
+  | Cincin kejut (`RING_1..3`, `px-ring`: paper; 16, 24, 32) | clash: gelombang kejut keluar (hantaman) atau ke dalam (segel) |
+  | Percik dan serpih (`SPARK_S/L`, `px-spark`: ochre-hi, steel; `SHARD`, `px-shard`: stone) | clash: percik logam dan serpih batu |
+  | Sapuan kuas (`INK_SWASH`, `px-ink`: warna stempel; 48×6) | garis kuas di bawah stempel verdict |
   | Monitor (`PLATFORM_DEVICE`, `px-platform-device`, stone) | sign-in Device ID: perangkat tempat guest tersimpan |
   | Gelembung chat (`PLATFORM_CHAT`, `px-platform-discord`, sage seperti Friends) | sign-in Discord: aplikasi chat. Gambar orisinal; logo merek pihak ketiga tidak digambar ulang atau diwarnai ulang |
   | Kartu ID (cadangan) | sign-in platform lain yang belum punya gambar |

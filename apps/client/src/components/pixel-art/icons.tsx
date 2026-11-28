@@ -7,6 +7,21 @@ import { skinArtFor } from './skins';
 import type { Sprite } from './sprite';
 import {
   CARD_BACK,
+  IMPACT_STAR,
+  INK_SWASH,
+  OFUDA,
+  PAPER_CUT_A,
+  PAPER_CUT_B,
+  RING_1,
+  RING_2,
+  RING_3,
+  ROCK_SEALED,
+  SCISSORS_BROKEN,
+  SCISSORS_CLOSED,
+  SHARD,
+  SLASH,
+  SPARK_L,
+  SPARK_S,
   CHIP,
   COIN,
   LOCK,
@@ -33,18 +48,64 @@ type Scale = PixelSpriteProps['scale'];
 
 const MOVE_SPRITES: Record<Move, Sprite> = { rock: ROCK, paper: PAPER, scissors: SCISSORS };
 
+// ADR 013: what a move looks like after a clash (docs/rematch-clash-audio/03 section 6). Each frame keeps the move's
+// colour roles, so a palette-swap skin repaints it too.
+export type MoveFrame = 'cut-a' | 'cut-b' | 'closed' | 'broken' | 'sealed';
+const MOVE_FRAMES: Record<Move, Partial<Record<MoveFrame, Sprite>>> = {
+  paper: { 'cut-a': PAPER_CUT_A, 'cut-b': PAPER_CUT_B },
+  scissors: { closed: SCISSORS_CLOSED, broken: SCISSORS_BROKEN },
+  rock: { sealed: ROCK_SEALED },
+};
+
 // A move, optionally wearing a skin (ADR 006): its own drawing or the move's drawing in another palette. A skin for
-// another move is ignored. Losing fades any skin to ash; the "You lose" text carries the meaning.
-export function MoveIcon({ move, skin, lose = false, scale = 3, title }: { move: Move; skin?: string | null; lose?: boolean; scale?: Scale; title?: string }) {
+// another move is ignored. Losing fades any skin to ash; the "You lose" text carries the meaning. A clash frame
+// (ADR 013) replaces the drawing for skins that repaint the move; skins with a drawing of their own keep it (the
+// clash shows their result with overlays instead, 03 section 6.5).
+export function MoveIcon({
+  move,
+  skin,
+  lose = false,
+  scale = 3,
+  title,
+  frame,
+}: {
+  move: Move;
+  skin?: string | null;
+  lose?: boolean;
+  scale?: Scale;
+  title?: string;
+  frame?: MoveFrame;
+}) {
   const art = skinArtFor(move, skin);
+  const framed = frame && !art?.sprite ? MOVE_FRAMES[move][frame] : undefined;
   return (
     <PixelSprite
-      sprite={art?.sprite ?? MOVE_SPRITES[move]}
+      sprite={art?.sprite ?? framed ?? MOVE_SPRITES[move]}
       scale={scale}
       title={title}
-      className={cx(`px-${move}`, art?.className, lose && 'px-lose')}
+      className={cx(`px-${move}`, art?.className, framed === ROCK_SEALED && 'px-rock-sealed', lose && 'px-lose')}
     />
   );
+}
+
+// ADR 013: the pieces a clash throws around: always decorative (the verdict says what happened in words).
+const CLASH_PIECES = {
+  ofuda: { sprite: OFUDA, className: 'px-ofuda' },
+  slash: { sprite: SLASH, className: 'px-slash' },
+  'spark-s': { sprite: SPARK_S, className: 'px-spark' },
+  'spark-l': { sprite: SPARK_L, className: 'px-spark' },
+  shard: { sprite: SHARD, className: 'px-shard' },
+  'ring-1': { sprite: RING_1, className: 'px-ring' },
+  'ring-2': { sprite: RING_2, className: 'px-ring' },
+  'ring-3': { sprite: RING_3, className: 'px-ring' },
+  'impact-star': { sprite: IMPACT_STAR, className: 'px-impact' },
+  'ink-swash': { sprite: INK_SWASH, className: 'px-ink' },
+} as const;
+
+export type ClashPiece = keyof typeof CLASH_PIECES;
+
+export function ClashSprite({ piece, scale = 3, className }: { piece: ClashPiece; scale?: Scale; className?: string }) {
+  return <PixelSprite sprite={CLASH_PIECES[piece].sprite} scale={scale} className={cx(CLASH_PIECES[piece].className, className)} />;
 }
 
 const SCREEN_SPRITES: Record<ScreenId, Sprite> = {

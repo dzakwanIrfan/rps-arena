@@ -193,3 +193,50 @@
   --px-s: var(--mat-stone-shade);
   --px-h: var(--mat-stone-hi);
 }
+
+/* ---- ADR 013: clash pieces (docs/rematch-clash-audio/03 section 7). Materials from the table above only. ---- */
+
+/* The sealed rock keeps its paper bands whatever skin repaints the stone (two classes beat one skin class). */
+.px-sprite.px-rock-sealed {
+  --px-h: var(--mat-paper);
+}
+
+/* Ofuda: a paper strip; the brush marks are the outline role, so they read as ink. */
+.px-ofuda {
+  --px-f: var(--mat-paper);
+  --px-s: var(--mat-paper-line);
+}
+
+/* The slash: a steel edge with a paper-bright core. */
+.px-slash {
+  --px-f: var(--mat-steel);
+  --px-h: var(--mat-paper);
+}
+
+/* Metal sparks: an ochre-hot centre, steel tips. */
+.px-spark {
+  --px-f: var(--mat-ochre-hi);
+  --px-h: var(--mat-steel);
+}
+
+.px-shard {
+  --px-f: var(--mat-stone);
+  --px-s: var(--mat-stone-shade);
+}
+
+/* The shockwave ring: a paper band inside the dark outline. */
+.px-ring {
+  --px-f: var(--mat-paper);
+}
+
+/* The impact burst: paper rays with ochre-hot tips. */
+.px-impact {
+  --px-f: var(--mat-paper);
+  --px-h: var(--mat-ochre-hi);
+}
+
+/* The brush stroke under the verdict stamp takes the stamp's own colour (sage, ash, or ochre ink, by verdict), so it
+   reads in both themes and never adds a colour of its own. */
+.px-ink {
+  --px-f: currentColor;
+}
