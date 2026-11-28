@@ -283,6 +283,12 @@ Angka di laporan hanya angka yang benar-benar diukur. Yang belum diukur ditulis 
 - **Sprite baru** `SPEAKER` dan `SPEAKER_OFF` disetujui di `#__ui` (R-23). Bentuknya berbeda (gelombang suara dan tanda silang), tidak hanya warnanya, mengikuti preseden `SIGNAL_ONLINE` / `SIGNAL_OFFLINE`.
 - **Batas tinggi status bar 56 px dan lebar 320 px.** Fase 8 mengukur overflow di 320 px. Kalau overflow, fallback-nya berurutan: gap 4 px di bawah 360 px, lalu tombol Mute pindah ke header kartu Arena di bawah 360 px.
 
+**Catatan implementasi Fase 8 (2026-11-28):** fallback overflow di atas terpakai.
+- Dengan "Sound settings" di samping tombol Log, status bar meluber 24–61 px di lebar 768, dan Mute berlabel membuat nama pemain terlipat menjadi dua baris (bar 57 px).
+- Karena itu tombol "Sound settings" baru tampil mulai 960 px (layout rail, tempat Log pindah ke rail), dan Mute hanya berupa ikon di bawah 960 px.
+- Terukur sesudahnya: 56 px tanpa overflow di 320, 375, 768, 960, dan 1280 pada kedua tema.
+- Aturan "cue saat unlock": cue yang diminta oleh klik yang sama dengan klik pembuka audio ("Test sound", unmute) disimpan, lalu diputar begitu context `running`.
+
 ### 8.2 Keyboard dan aksesibilitas
 
 - Semua kontrol adalah `<button>` dan `<input type="range">` native, dengan cincin fokus `--ink`.

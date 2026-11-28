@@ -317,6 +317,38 @@ export const SIGNAL_OFFLINE = defineSprite('signal-offline', [
   '............',
 ]);
 
+// Sound on (doc 04 section 8.1): a speaker cone with two sound waves. Same 12 px grid and colours as the signal bars.
+export const SPEAKER = defineSprite('speaker', [
+  '............',
+  '.....oo.....',
+  '....ofo...s.',
+  '...offo.s..s',
+  'ooooffo..s.s',
+  'offfffo..s.s',
+  'offfffo..s.s',
+  'ooooffo..s.s',
+  '...offo.s..s',
+  '....ofo...s.',
+  '.....oo.....',
+  '............',
+]);
+
+// Sound off: the same cone, the waves replaced by a cross, so the state differs in shape and not only in colour.
+export const SPEAKER_OFF = defineSprite('speaker-off', [
+  '............',
+  '.....oo.....',
+  '....ofo.....',
+  '...offo.....',
+  'ooooffo.s..s',
+  'offfffo..ss.',
+  'offfffo..ss.',
+  'ooooffo.s..s',
+  '...offo.....',
+  '....ofo.....',
+  '.....oo.....',
+  '............',
+]);
+
 export const ENVELOPE = defineSprite('envelope', [
   '................',
   '................',
@@ -701,6 +733,8 @@ export const ALL_SPRITES = [
   SIGNAL_ONLINE,
   SIGNAL_CONNECTING,
   SIGNAL_OFFLINE,
+  SPEAKER,
+  SPEAKER_OFF,
   ENVELOPE,
   PLATFORM_DEVICE,
   PLATFORM_CHAT,

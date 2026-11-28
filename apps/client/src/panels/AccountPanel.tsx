@@ -3,6 +3,7 @@ import { defaultLook, type Look } from '@rps-arena/shared/profile';
 import { savePrivateSettings } from '../ags/profile';
 import { PixelCard } from '../components/ui/PixelCard';
 import { SignOutButton } from '../shell/SignOutButton';
+import { MuteToggle, SoundSettings } from '../shell/SoundControl';
 import { ThemeToggle } from '../shell/ThemeToggle';
 import { valueOf } from '../state/load';
 import { usePlayer } from '../state/player';
@@ -70,6 +71,14 @@ export function AccountPanel() {
         <div className="px-actions">
           <ThemeToggle key={themeKey} onChange={(theme) => void savePrivateSettings({ theme }).catch(() => undefined)} />
         </div>
+      </PixelCard>
+
+      <PixelCard titleId="sound-title" title="Sound" level={3}>
+        <p className="status-line">Every sound is made in your browser, so nothing is downloaded. These levels stay in this browser.</p>
+        <div className="px-actions">
+          <MuteToggle />
+        </div>
+        <SoundSettings idPrefix="account" />
       </PixelCard>
 
       <PixelCard titleId="session-title" title="Session" level={3}>

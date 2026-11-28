@@ -412,3 +412,144 @@ summary.title__dev-title {
     max-width: 960px;
   }
 }
+
+/* ---- Sound control (ADR 014, doc 04 section 8). Shell surface: MOTION 1, so nothing here animates. ---- */
+.statusbar__sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statusbar .sound-mute,
+.statusbar__sound-settings {
+  min-height: 40px;
+  padding: 6px 10px;
+}
+
+/* Below the rail layout: quick mute only (icon-only on phones; the word stays for screen readers), and the levels are
+   on the Account screen. Measured: with "Sound settings" next to the Log button the bar overflowed by 24-61 px at
+   768 px, so the popover starts at 960 px, where Log moves to the rail (doc 04 section 8.1 fallback). */
+@media (max-width: 959px) {
+  .statusbar__sound-settings {
+    display: none;
+  }
+
+  /* The word "Mute" next to the icon pushed the player's name onto two lines at 768 px (57 px bar). */
+  .statusbar__mute-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* A native popover in the top layer, pinned under the status bar on the right. No elevation shadow: that stays for
+   the Arena card and PixelModal (ui-design.md section 4). */
+.sound-popover {
+  position: fixed;
+  inset: calc(var(--statusbar-h) + 8px) 16px auto auto;
+  width: min(320px, calc(100vw - 32px));
+  margin: 0;
+  padding: 16px;
+  color: var(--ink);
+  background: var(--raised);
+  border: 0;
+}
+
+.sound-settings {
+  display: grid;
+  gap: 12px;
+}
+
+.sound-settings .px-actions {
+  margin-top: 4px;
+}
+
+.sound-settings__note {
+  margin: 0;
+}
+
+.sound-level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.sound-level__value {
+  min-width: 4ch;
+  padding-bottom: 12px;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  text-align: right;
+}
+
+/* A pixel range: a framed sunken track and a square ink thumb (9.17:1 / 10.81:1 on --sunken; the --edge frame 3.91:1 /
+   3.26:1 on the popover's --raised). */
+.sound-level .field input[type='range'] {
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.sound-level input[type='range']::-webkit-slider-runnable-track {
+  height: 12px;
+  background: var(--sunken);
+  box-shadow:
+    0 -3px 0 0 var(--edge),
+    0 3px 0 0 var(--edge),
+    -3px 0 0 0 var(--edge),
+    3px 0 0 0 var(--edge);
+}
+
+.sound-level input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 24px;
+  margin-top: -6px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 0;
+}
+
+.sound-level input[type='range']::-moz-range-track {
+  height: 12px;
+  background: var(--sunken);
+  border: 3px solid var(--edge);
+}
+
+.sound-level input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 24px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 0;
+}
+
+@media (forced-colors: active) {
+  .sound-popover {
+    border: 3px solid CanvasText;
+  }
+
+  .sound-level input[type='range']::-webkit-slider-runnable-track {
+    background: Canvas;
+    box-shadow: none;
+    border: 3px solid CanvasText;
+  }
+
+  .sound-level input[type='range']::-webkit-slider-thumb {
+    margin-top: -9px;
+    background: CanvasText;
+  }
+
+  .sound-level input[type='range']::-moz-range-thumb {
+    background: CanvasText;
+  }
+}

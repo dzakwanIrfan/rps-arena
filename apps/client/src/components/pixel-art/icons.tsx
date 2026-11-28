@@ -39,6 +39,8 @@ import {
   SCISSORS,
   SIGNAL_CONNECTING,
   SIGNAL_OFFLINE,
+  SPEAKER,
+  SPEAKER_OFF,
   SIGNAL_ONLINE,
   TROPHY,
 } from './sprites';
@@ -127,6 +129,9 @@ export const TrophyIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite spr
 export const ChipIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={CHIP} scale={scale} className="px-chip" />;
 export const CardBackIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={CARD_BACK} scale={scale} className="px-card-back" />;
 export const LockIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={LOCK} scale={scale} className="px-lock" />;
+// Sound on and off (ADR 014). Always inside a labelled button, so decorative.
+export const SpeakerIcon = ({ muted, scale = 2 }: { muted: boolean; scale?: Scale }) =>
+  muted ? <PixelSprite sprite={SPEAKER_OFF} scale={scale} className="px-speaker-off" /> : <PixelSprite sprite={SPEAKER} scale={scale} className="px-speaker" />;
 export const InviteIcon = ({ scale = 2 }: { scale?: Scale }) => <PixelSprite sprite={ENVELOPE} scale={scale} className="px-envelope" />;
 
 export function ConnectionIcon({ kind, scale = 2 }: { kind: Connection['kind']; scale?: Scale }) {

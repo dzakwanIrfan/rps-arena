@@ -1,0 +1,371 @@
+import { createBank, type Bank } from './bank';
+import { CUES, type CueId } from './cues';
+import { clampLevel, loadSettings, saveSettings, type AudioSettings, type SettingsStorage } from './settings';
+import { fromDb } from './synth/measure';
+
+// ADR 014: the one place that owns the AudioContext (doc 04 section 3). No context exists before the player's first
+// activation (click, tap, or key), so Chrome never logs its autoplay warning and the E2E scripts, which fail on any
+// console warning, stay green. Components never hold audio objects: they read snapshot() through useAudio().
+
+export type AudioState = 'locked' | 'unlocking' | 'running' | 'suspended' | 'interrupted' | 'closed';
+
+export interface AudioSnapshot {
+  state: AudioState;
+  muted: boolean;
+  music: number;
+  effects: number;
+  // Music sources playing (phase 9); doc 04 section 3.4 requires exactly 1 once music exists.
+  bgmInstances: number;
+  lastCue: CueId | null;
+  bakeMs: Partial<Record<CueId, number>>;
+}
+
+type Listener = () => void;
+
+interface EventTargetLike {
+  addEventListener(type: string, listener: (event: Event) => void, options?: AddEventListenerOptions | boolean): void;
+  removeEventListener(type: string, listener: (event: Event) => void, options?: EventListenerOptions | boolean): void;
+}
+
+export interface AudioEnv {
+  createContext: () => AudioContext;
+  // Where activation events are heard (window), and the document for visibility. Null outside a browser.
+  target: EventTargetLike | null;
+  doc: (EventTargetLike & { visibilityState: DocumentVisibilityState }) | null;
+  storage: SettingsStorage | undefined;
+  now: () => number;
+  random: () => number;
+  idle: (task: () => void) => void;
+  setTimer: (task: () => void, ms: number) => unknown;
+  // True when the browser already allows audio without a new gesture: sticky activation after a hot reload, or an
+  // autoplay policy of "allowed". Both APIs are only used when present.
+  canStartWithoutGesture: () => boolean;
+  // Sticky activation, when the browser exposes it (navigator.userActivation.hasBeenActive).
+  hasBeenActive: () => boolean | null;
+}
+
+// MDN, user activation: keydown (not Escape), mousedown, pointerdown with a mouse, pointerup other than a mouse,
+// touchend. click comes after one of those, so the activation is already sticky by then.
+const ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const;
+const MAX_VOICES = 12;
+const REPEAT_WINDOW_MS = 40;
+const ROOM_SEND_DB = -18;
+
+function isActivation(event: Event): boolean {
+  if (event.type === 'keydown') return (event as KeyboardEvent).key !== 'Escape';
+  if (event.type === 'pointerdown') return (event as PointerEvent).pointerType === 'mouse';
+  if (event.type === 'pointerup') return (event as PointerEvent).pointerType !== 'mouse';
+  return true;
+}
+
+interface Graph {
+  master: GainNode;
+  sfx: GainNode;
+  room: GainNode;
+  music: GainNode;
+  musicVisible: GainNode;
+  duck: GainNode;
+}
+
+export interface AudioManager {
+  snapshot(): AudioSnapshot;
+  subscribe(listener: Listener): () => void;
+  // Plays a cue now; returns false when it did not (locked, muted, or a repeat within 40 ms).
+  play(id: CueId): boolean;
+  // Lowers the music by `db` for `ms`; overlapping ducks keep the deepest (doc 04 section 6).
+  duck(db: number, ms: number): void;
+  setMuted(muted: boolean): void;
+  setMusic(level: number): void;
+  setEffects(level: number): void;
+  close(): void;
+}
+
+export function createAudioManager(env: AudioEnv): AudioManager {
+  let settings: AudioSettings = loadSettings(env.storage);
+  let state: AudioState = 'locked';
+  let ctx: AudioContext | null = null;
+  let graph: Graph | null = null;
+  let bank: Bank | null = null;
+  let lastCue: CueId | null = null;
+  let listening = false;
+  // A cue asked for by the very click that unlocks audio (Test sound, unmute) plays once the context runs.
+  let pending: CueId | null = null;
+  const listeners = new Set<Listener>();
+  const voices: { source: AudioBufferSourceNode; gain: GainNode }[] = [];
+  const lastPlayed = new Map<CueId, number>();
+  const turn = new Map<CueId, number>();
+  const ducks = new Set<{ db: number }>();
+
+  const build = (): AudioSnapshot => ({
+    state,
+    muted: settings.muted,
+    music: settings.music,
+    effects: settings.effects,
+    bgmInstances: 0,
+    lastCue,
+    bakeMs: bank?.timings() ?? {},
+  });
+  let snap = build();
+  const emit = () => {
+    snap = build();
+    for (const listener of listeners) listener();
+  };
+
+  // Every level change is scheduled on the AudioParam (MDN Web Audio best practices), never set directly while
+  // sound plays: setTargetAtTime glides without a click.
+  const glide = (param: AudioParam, value: number, tauSeconds: number) => {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(param.value, t);
+    param.setTargetAtTime(value, t, tauSeconds);
+  };
+
+  const createGraph = (c: AudioContext): Graph => {
+    const gain = (value: number) => {
+      const node = c.createGain();
+      node.gain.value = value;
+      return node;
+    };
+    const master = gain(settings.muted ? 0 : 1);
+    const warm = c.createBiquadFilter();
+    warm.type = 'lowpass';
+    warm.frequency.value = 7000;
+    const limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 4;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+    master.connect(warm);
+    warm.connect(limiter);
+    limiter.connect(c.destination);
+
+    const sfx = gain(settings.effects);
+    sfx.connect(master);
+    // The shared room (doc 04 section 3.2). The impulse response arrives in phase 9; an empty convolver is silent.
+    const room = gain(fromDb(ROOM_SEND_DB));
+    const convolver = c.createConvolver();
+    room.connect(convolver);
+    convolver.connect(master);
+
+    const music = gain(settings.music);
+    const musicLowpass = c.createBiquadFilter();
+    musicLowpass.type = 'lowpass';
+    musicLowpass.frequency.value = 6500;
+    const musicVisible = gain(env.doc?.visibilityState === 'hidden' ? 0 : 1);
+    const duck = gain(1);
+    music.connect(musicLowpass);
+    musicLowpass.connect(musicVisible);
+    musicVisible.connect(duck);
+    duck.connect(master);
+    return { master, sfx, room, music, musicVisible, duck };
+  };
+
+  const listen = (on: boolean) => {
+    if (!env.target || listening === on) return;
+    listening = on;
+    for (const type of ACTIVATION_EVENTS) {
+      if (on) env.target.addEventListener(type, onActivation, { capture: true });
+      else env.target.removeEventListener(type, onActivation, { capture: true });
+    }
+  };
+
+  const sync = () => {
+    if (!ctx || state === 'closed') return;
+    const next = ctx.state as string;
+    if (next === 'running') {
+      if (state !== 'running') {
+        state = 'running';
+        listen(false);
+        emit();
+        const queued = pending;
+        pending = null;
+        if (queued) manager.play(queued);
+        bank?.bakeAll(env.idle, emit);
+      }
+    } else if (next === 'suspended' || next === 'interrupted') {
+      // Stopped by the browser or the OS: the next activation resumes it.
+      state = next;
+      listen(true);
+      emit();
+    }
+  };
+
+  const unlock = () => {
+    if (state === 'running' || state === 'closed' || state === 'unlocking') return;
+    if (!ctx) {
+      ctx = env.createContext();
+      graph = createGraph(ctx);
+      bank = createBank(ctx, env.now);
+      ctx.addEventListener('statechange', sync);
+    }
+    state = 'unlocking';
+    emit();
+    if ((ctx.state as string) === 'running') sync();
+    else
+      ctx.resume().then(sync, () => {
+        state = 'suspended';
+        listen(true);
+        emit();
+      });
+  };
+
+  function onActivation(event: Event) {
+    // SECURITY-adjacent: a script-made event is not a gesture, and creating the context from one is exactly what
+    // logs the autoplay warning.
+    if (!event.isTrusted) return;
+    // Sticky activation, when the browser reports it, settles the question; otherwise only the event types that grant
+    // activation may create the context.
+    if (env.hasBeenActive() !== true && !isActivation(event)) return;
+    unlock();
+  }
+
+  const onVisibility = () => {
+    if (!graph || !env.doc) return;
+    // Music fades out in about 300 ms and back in about 600 ms; the sources keep running silently so the layers stay
+    // in phase (doc 04 section 3.3 rule 7). Effects keep playing, so a rematch offer is heard from a background tab.
+    if (env.doc.visibilityState === 'hidden') glide(graph.musicVisible.gain, 0, 0.1);
+    else glide(graph.musicVisible.gain, 1, 0.2);
+  };
+
+  const applyDucks = (releaseSeconds: number) => {
+    if (!graph) return;
+    const deepest = Math.min(0, ...[...ducks].map((d) => d.db));
+    glide(graph.duck.gain, fromDb(deepest), deepest < 0 ? 0.01 : releaseSeconds / 3);
+  };
+
+  const store = (next: AudioSettings) => {
+    settings = next;
+    saveSettings(env.storage, settings);
+  };
+
+  const manager: AudioManager = {
+    snapshot: () => snap,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    play(id) {
+      if (settings.muted) return false;
+      if (state === 'unlocking') pending = id;
+      if (state !== 'running' || !ctx || !graph || !bank) return false;
+      const now = env.now();
+      const previous = lastPlayed.get(id);
+      if (previous !== undefined && now - previous < REPEAT_WINDOW_MS) return false;
+      lastPlayed.set(id, now);
+
+      const recipe = CUES[id];
+      const variants = bank.variants(id);
+      const index = turn.get(id) ?? 0;
+      turn.set(id, index + 1);
+      const buffer = variants[index % variants.length];
+      if (!buffer) return false;
+
+      // The oldest voice gives way, so a burst of sounds never piles up past 12.
+      while (voices.length >= MAX_VOICES) {
+        const oldest = voices.shift();
+        oldest?.source.stop();
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.detune.value = (env.random() * 2 - 1) * recipe.detuneCents;
+      const gain = ctx.createGain();
+      gain.gain.value = fromDb(recipe.levelDb + (env.random() * 2 - 1) * recipe.gainJitterDb);
+      source.connect(gain);
+      gain.connect(graph.sfx);
+      const voice = { source, gain };
+      voices.push(voice);
+      source.addEventListener('ended', () => {
+        const at = voices.indexOf(voice);
+        if (at !== -1) voices.splice(at, 1);
+        gain.disconnect();
+      });
+      source.start();
+      lastCue = id;
+      if (recipe.duck) manager.duck(recipe.duck.db, recipe.duck.ms);
+      emit();
+      return true;
+    },
+    duck(db, ms) {
+      if (!graph) return;
+      const entry = { db };
+      ducks.add(entry);
+      applyDucks(0.2);
+      env.setTimer(() => {
+        ducks.delete(entry);
+        applyDucks(0.6);
+      }, ms);
+    },
+    setMuted(muted) {
+      if (muted === settings.muted) return;
+      store({ ...settings, muted });
+      if (graph) glide(graph.master.gain, muted ? 0 : 1, 0.01);
+      emit();
+      // Unmuting confirms itself with one click (doc 04 section 3.5).
+      if (!muted) manager.play('ui-click');
+    },
+    setMusic(level) {
+      store({ ...settings, music: clampLevel(level) });
+      if (graph) glide(graph.music.gain, settings.music, 0.03);
+      emit();
+    },
+    setEffects(level) {
+      store({ ...settings, effects: clampLevel(level) });
+      if (graph) glide(graph.sfx.gain, settings.effects, 0.03);
+      emit();
+    },
+    close() {
+      if (state === 'closed') return;
+      listen(false);
+      env.doc?.removeEventListener('visibilitychange', onVisibility);
+      state = 'closed';
+      void ctx?.close().catch(() => undefined);
+      emit();
+    },
+  };
+
+  env.doc?.addEventListener('visibilitychange', onVisibility);
+  if (env.target && env.canStartWithoutGesture()) unlock();
+  else listen(true);
+  return manager;
+}
+
+// ---- The app's one manager ----
+
+interface NavigatorAudio {
+  userActivation?: { hasBeenActive: boolean };
+  // Experimental (MDN); only used when present.
+  getAutoplayPolicy?: (kind: 'audiocontext') => 'allowed' | 'allowed-muted' | 'disallowed';
+}
+
+function browserEnv(): AudioEnv {
+  const inBrowser = typeof window !== 'undefined';
+  const nav: NavigatorAudio | undefined = typeof navigator !== 'undefined' ? (navigator as NavigatorAudio) : undefined;
+  return {
+    createContext: () => new AudioContext({ latencyHint: 'interactive' }),
+    target: inBrowser ? window : null,
+    doc: inBrowser ? document : null,
+    storage: inBrowser ? (() => {
+      try {
+        return window.localStorage;
+      } catch {
+        return undefined;
+      }
+    })() : undefined,
+    now: () => performance.now(),
+    random: Math.random,
+    idle: (task) => {
+      if (inBrowser && 'requestIdleCallback' in window) window.requestIdleCallback(() => task(), { timeout: 500 });
+      else setTimeout(task, 16);
+    },
+    setTimer: (task, ms) => setTimeout(task, ms),
+    canStartWithoutGesture: () => nav?.userActivation?.hasBeenActive === true || nav?.getAutoplayPolicy?.('audiocontext') === 'allowed',
+    hasBeenActive: () => (nav?.userActivation ? nav.userActivation.hasBeenActive : null),
+  };
+}
+
+export const audio: AudioManager = createAudioManager(browserEnv());
+
+// A hot reload makes a new manager; close the old one, or its context would keep playing next to the new one.
+if (import.meta.hot) import.meta.hot.dispose(() => audio.close());

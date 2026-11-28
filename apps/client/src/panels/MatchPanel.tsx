@@ -14,6 +14,8 @@ import { PixelCard } from '../components/ui/PixelCard';
 import { PixelModal } from '../components/ui/PixelModal';
 import { RowList } from '../components/ui/RowList';
 import { ScoreRow } from '../components/ui/ScoreRow';
+import { percent, useAudio } from '../audio/useAudio';
+import type { AudioSnapshot } from '../audio/audioManager';
 import { formatDuration, useNow } from '../lib/time';
 import {
   cancelQuickMatch,
@@ -175,6 +177,7 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
   const now = useNow(open && atTable && table.view?.phaseDeadline ? 1_000 : null);
   const deadline = table.view?.phaseDeadline ?? null;
   const stage = useTableStage();
+  const sound = useAudio();
   const notes: string[] = [];
   if (!connected) notes.push('Lobby WebSocket is down; session and matchmaking notifications wait for the reconnect.');
   if (match.phase === 'in_session' && referee.kind === 'waiting') notes.push('AMS is assigning a dedicated server to this duel; the moves open once it answers.');
@@ -197,6 +200,14 @@ function ArenaDebug({ opponent, atTable, table, connected }: { opponent: ReturnT
         {atTable ? <ScoreRow label="Beat" value={stage.beat ? `${stage.beat.kind}${stage.beat.hand ? ` (hand ${stage.beat.hand})` : ''}${stage.blocked ? ', blocking' : ''}` : 'idle'} /> : null}
         {atTable ? <ScoreRow label="Queued beats" value={String(stage.queued)} /> : null}
         {atTable && stage.beat?.mismatch ? <ScoreRow label="Replay mismatch" value="chips jumped to the referee's chipsAfter" /> : null}
+        {/* ADR 014 (doc 04 section 9.2): the sound state, read by e2e-audio. */}
+        <ScoreRow label="Audio" value={sound.state} />
+        <ScoreRow label="Muted" value={sound.muted ? 'yes' : 'no'} />
+        <ScoreRow label="Music" value={percent(sound.music)} />
+        <ScoreRow label="Effects" value={percent(sound.effects)} />
+        <ScoreRow label="BGM instances" value={String(sound.bgmInstances)} />
+        <ScoreRow label="Last cue" value={sound.lastCue ?? 'none'} />
+        <ScoreRow label="Bake time" value={bakeText(sound.bakeMs)} />
       </dl>
       {atTable && table.error ? <p className="debug-drawer__raw">{table.error}</p> : null}
       {notes.map((note) => (
@@ -530,6 +541,12 @@ function MovePicker({ myMove, busy }: { myMove: Move | null; busy: boolean }) {
 // The clash, the referee's stamp, both moves in words, and what the round earned: the reward shows as received only
 // after the wallet really grew (state/player.ts), never assumed (R-38). Both skins come from the referee's result
 // (ADR 006), so both screens draw the same thing, and nothing about a skin exists before the round is decided.
+// Measured bake time per cue (doc 04 section 5.3), or "not baked yet" before the first click.
+function bakeText(bake: AudioSnapshot['bakeMs']): string {
+  const entries = Object.entries(bake);
+  return entries.length ? entries.map(([id, ms]) => `${id} ${ms} ms`).join(', ') : 'not baked yet';
+}
+
 export function VerdictCard({
   me,
   result,

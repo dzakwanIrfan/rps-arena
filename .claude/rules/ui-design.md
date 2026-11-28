@@ -221,6 +221,7 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   | Cincin kejut (`RING_1..3`, `px-ring`: paper; 16, 24, 32) | clash: gelombang kejut keluar (hantaman) atau ke dalam (segel) |
   | Percik dan serpih (`SPARK_S/L`, `px-spark`: ochre-hi, steel; `SHARD`, `px-shard`: stone) | clash: percik logam dan serpih batu |
   | Sapuan kuas (`INK_SWASH`, `px-ink`: warna stempel; 48×6) | garis kuas di bawah stempel verdict |
+  | Speaker (`SPEAKER`, `px-speaker`: stone-hi, gelombang sage; `SPEAKER_OFF`, `px-speaker-off`: ash, silang ash-shade; 12×12) | tombol Mute (ADR 014); bentuknya berubah (gelombang vs silang), tidak hanya warnanya, seperti sinyal online/offline. Disetujui user 2026-11-28 |
   | Monitor (`PLATFORM_DEVICE`, `px-platform-device`, stone) | sign-in Device ID: perangkat tempat guest tersimpan |
   | Gelembung chat (`PLATFORM_CHAT`, `px-platform-discord`, sage seperti Friends) | sign-in Discord: aplikasi chat. Gambar orisinal; logo merek pihak ketiga tidak digambar ulang atau diwarnai ulang |
   | Kartu ID (cadangan) | sign-in platform lain yang belum punya gambar |
@@ -252,6 +253,7 @@ Berlaku di kartu Arena saat match berjalan atau selesai. Durasi hanya berasal da
   - `h1` berisi emblem persegi (`LOGO_EMBLEM`, selalu tampil) dan wordmark `LOGO_BAR` (disembunyikan di bawah 600 px), dengan teks tersembunyi "RPS Arena";
   - badge Lobby, badge Match (disembunyikan di layar Arena), badge Undangan (hanya bila ada), badge Wallet;
   - chip pemain dengan teks "Signed in as …";
+  - kontrol suara (ADR 014): toggle "Mute" di semua lebar (ikon saja di bawah 960 px, kata tetap untuk pembaca layar), dan mulai 960 px tombol "Sound settings" yang membuka popover native (range Music dan Effects, "Test sound"); di bawah 960 px level suara ada di kartu "Sound" layar Account;
   - tombol "Log" khusus di bawah 960 px.
 
 | Lebar | Susunan |
@@ -366,6 +368,7 @@ Daftar lengkapnya ada di `UX_AUDIT.md` bagian 9. Teks atau selector hanya boleh 
   - score-row Debug Drawer "Round", "Rematch", "Opponent presence"; kursi duel memakai pip "Disconnected" untuk lawan yang kursinya masih dipesan;
   - kartu hasil memakai `key` per ronde, jadi `[data-role="opponent-move"]` ronde sebelumnya hilang begitu ronde baru dimulai.
 - **Clash** (ADR 013): `.clash-stage[data-clash="playing|done"][data-clash-kind="slash|smash|seal|recoil"][data-clash-winner="you|them|none"][data-clash-beat]` (dekoratif, `aria-hidden`); helper `waitClashIdle` dipanggil `playDuel` setelah verdict dibaca; tombol "Skip" (`[data-clash-controls="skip"]` saat ada kontrol rematch) menggantikan kontrol hasil selama clash. Caption hasil tidak lagi menggambar sprite (`.verdict__sprite`), karena panggung yang menggambarnya: skin lawan dibaca `e2e-skins` dari `.clash-actor--them .clash-actor__face svg` (kelas palet skin), sedangkan `data-skin` tetap di `[data-role="opponent-move"]`.
+- **Audio** (ADR 014, `scripts/e2e-audio.mjs`, test user 3): score-row Debug Drawer "Audio" (`locked|unlocking|running|suspended|interrupted|closed`), "Muted" (`yes|no`), "Music", "Effects" (`50%`), "BGM instances", "Last cue", "Bake time"; toggle `.sound-mute` dengan label "Mute" + `aria-pressed`; `.statusbar__sound-settings` "Sound settings" membuka `.sound-popover` (fokus ke `#hud-music`, Escape menutup dan fokus kembali); kartu Account "Sound" dengan `#account-music`, `#account-effects`, tombol "Test sound". `launchChrome` memakai `--mute-audio` secara default.
 - **Uji kebocoran move** membaca `[data-role="match-status"]` dan `[data-role="opponent-move"]`. Elemen `opponent-move` hanya dirender setelah match selesai. Jangan pindahkan pesan move keluar dari kedua elemen itu.
 
 ## 11. Verifikasi setiap perubahan UI

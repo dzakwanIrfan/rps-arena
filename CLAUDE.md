@@ -28,6 +28,7 @@ Di produksi, backend DS-lite menjadi dedicated server di AMS (diklaim Session le
 ```text
 apps/client/src/ags/       sdk.ts, auth.ts, lobby.ts, session.ts, matchmaking.ts, progression.ts, commerce.ts, telemetry.ts
 apps/client/src/panels/    satu panel UI per pilar: Account, Social, Match, Progress, Store, Log
+apps/client/src/audio/     audioManager.ts (satu-satunya pemegang AudioContext), settings.ts, cues.ts, bank.ts, synth/ (DSP murni), useAudio.ts (ADR 014)
 apps/client/src/components/ ui/ (primitif Pixel*), pixel-art/ (sprite SVG); plus shell/, state/, styles/ (UI v2, dibuat bertahap)
 apps/server/src/ags/       serverToken.ts, agsFetch.ts, wrapper per layanan
 apps/server/src/plugins/   auth.ts (verifikasi JWT pemain)
@@ -45,9 +46,10 @@ docs/                      progress.md, journal.md (milik user), adr/
 | Perintah | Kegunaan |
 | --- | --- |
 | `pnpm dev` | client di :5173 dan server di :3001 |
-| `pnpm play` | dua jendela game, login otomatis sebagai test user 1 dan 2; satu layar dibagi dua tepat, dua monitor satu jendela per monitor (`--layout auto\|split\|monitors\|manual`, `--users 1,3`, `--debug`, `--reduced-motion`); menyalakan `pnpm dev` bila perlu; Ctrl+C sign out kedua akun |
+| `pnpm play` | dua jendela game, login otomatis sebagai test user 1 dan 2; satu layar dibagi dua tepat, dua monitor satu jendela per monitor (`--layout auto\|split\|monitors\|manual`, `--users 1,3`, `--debug`, `--reduced-motion`, `--audio 1\|2\|both\|none`, default jendela 1 saja yang bersuara); menyalakan `pnpm dev` bila perlu; Ctrl+C sign out kedua akun |
 | `pnpm typecheck`, `pnpm test`, `pnpm lint` | wajib hijau sebelum checkpoint |
 | `node scripts/e2e-profile.mjs` | profil sebagai test user 3: look, display name, form keamanan tanpa submit, kode teman; selalu mengembalikan nilai awal |
+| `node scripts/e2e-audio.mjs` | audio sebagai test user 3: tanpa AudioContext sebelum klik, `running` setelah klik pertama, Test sound, popover, Mute tersimpan, nol file audio |
 | `pnpm check:env` | validasi `.env` tanpa menampilkan secret |
 | `pnpm smoke` | JWKS + token server `rps-backend` |
 | `pnpm smoke --user 1` | siklus token test user: login, refresh, `/users/me`, revoke |

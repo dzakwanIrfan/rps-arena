@@ -1,6 +1,7 @@
 import { resolveMatch } from '@rps-arena/shared/rules';
 import type { MatchResult, Move } from '@rps-arena/shared/types';
 import type { Beat } from '../components/game/sequencer';
+import { mulberry32 } from '../audio/synth/prng';
 import type { MotionDurations } from '../lib/motion';
 
 // ADR 013: the classic duel's clash as data (docs/rematch-clash-audio/03 §5-6). Pure, so the order and the time budget
@@ -122,22 +123,10 @@ export function seedFrom(text: string): number {
   return h >>> 0;
 }
 
-// mulberry32: a small seeded generator, enough for a few particles.
-function random(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 // What flies out of the blow (03 §6): paper flecks from a cut, metal sparks and stone chips from a smash, the clashing
 // material from a draw, nothing from a seal (it presses inward). At most 10, so the stage stays readable.
 export function clashParticles(kind: ClashKind, defender: Move, seed: number): ClashParticle[] {
-  const next = random(seed);
+  const next = mulberry32(seed);
   const burst = (piece: ParticlePiece, count: number, spread: number, rise: number): ClashParticle[] =>
     Array.from({ length: count }, (_, i) => {
       // Spread around a half circle that opens upward, with jitter; whole pixels only.

@@ -10,6 +10,7 @@ import { useLobby } from '../useLobby';
 import { currentRematch } from '../match/matchStore';
 import { useMatch } from '../useMatch';
 import type { ScreenId } from './screens';
+import { SoundControl } from './SoundControl';
 
 const lobbyLabel = (c: Connection): string =>
   c.kind === 'connected' ? 'Online' : c.kind === 'connecting' ? 'Connecting' : c.kind === 'reconnecting' ? `Reconnecting (${c.attempt})` : 'Offline';
@@ -75,6 +76,7 @@ export function StatusBar({ screen }: { screen: ScreenId }) {
           {coins}
           <span className="statusbar__narrow-hide"> RPSC</span>
         </a>
+        <SoundControl />
         <a className="px-btn px-frame px-btn--secondary statusbar__log" href="#log">
           Log
         </a>

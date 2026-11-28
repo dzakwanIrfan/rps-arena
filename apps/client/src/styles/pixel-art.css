@@ -134,6 +134,17 @@
   --px-s: var(--mat-ash);
 }
 
+.px-speaker {
+  --px-f: var(--mat-stone-hi);
+  --px-s: var(--mat-sage);
+}
+
+/* Muted: the cone turns ash and the cross takes the offline signal's colour. */
+.px-speaker-off {
+  --px-f: var(--mat-ash);
+  --px-s: var(--mat-ash-shade);
+}
+
 .px-platform-device {
   --px-f: var(--mat-stone-hi);
   --px-s: var(--mat-stone);

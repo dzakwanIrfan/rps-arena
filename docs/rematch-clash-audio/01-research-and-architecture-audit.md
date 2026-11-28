@@ -247,9 +247,9 @@ Intinya: E2E proyek ini ketat terhadap console warning dan membaca DOM sejak fra
 | --- | --- | --- |
 | ~~Field `status` (v1) ikut menjadi DISCONNECTED saat Lobby lawan putus, atau hanya `statusV2`~~ **Terjawab 2026-11-28:** tab B ditutup → 5 s dan 20 s: `status` LEFT, `statusV2` DISCONNECTED, `previousStatus` CONNECTED; 70 s: `statusV2` DROPPED. Hanya `statusV2` yang membedakan terputus dari pergi | probe CDP + `ags-call.mjs --as user:1` | 1 (selesai) |
 | Nama topic `messageSessionNotif` untuk perubahan member game session di environment ini | Amati layar Log saat lawan keluar dan terputus | 3 |
-| Teks peringatan Chrome saat AudioContext dibuat sebelum gesture, dan apakah terekam sebagai `Log.entryAdded` warning | Probe headless tanpa klik, baca `page.problems` | 8 |
-| Headless Chrome di mesin ini punya output audio, dan `--mute-audio` tetap membiarkan context `running` | `e2e-audio` | 8 |
-| Nilai flag `--autoplay-policy=document-user-activation-required` meniru default desktop | Probe dengan dan tanpa flag | 8 |
+| ~~Teks peringatan Chrome saat AudioContext dibuat sebelum gesture, dan apakah terekam sebagai `Log.entryAdded` warning~~ **Terjawab 2026-11-28:** membuat context saja tidak memicu warning (state `suspended`). `start()` atau `resume()` sebelum gesture mencatat `log.warning` "The AudioContext was not allowed to start. It must be resumed (or created) after a user gesture on the page.", dan `page.problems` menangkapnya | Probe headless tanpa klik, baca `page.problems` | 8 (selesai) |
+| ~~Headless Chrome di mesin ini punya output audio, dan `--mute-audio` tetap membiarkan context `running`~~ **Terjawab 2026-11-28:** dengan `--mute-audio`, context berstatus `running` setelah klik CDP pertama, dan `e2e-audio` lulus | `e2e-audio` | 8 (selesai) |
+| ~~Nilai flag `--autoplay-policy=document-user-activation-required` meniru default desktop~~ **Terjawab 2026-11-28:** tidak perlu. Headless tanpa flag sudah menahan context sebelum gesture (`suspended`), dan klik CDP membuatnya `running`; hasilnya sama dengan flag. `navigator.getAutoplayPolicy` tidak tersedia | Probe dengan dan tanpa flag | 8 (selesai) |
 | `fetch(..., { keepalive: true })` lintas origin dengan preflight (untuk DS AMS) | Probe saat fase AMS | 4 |
 
 ### 7.3 Yang tidak tersedia di sesi riset ini

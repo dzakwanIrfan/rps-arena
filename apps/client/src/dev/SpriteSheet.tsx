@@ -1,7 +1,8 @@
 import { MOVES } from '@rps-arena/shared/types';
 import { SKIN_SKUS, skinMove } from '@rps-arena/shared/skins';
 import { PixelCard } from '../components/ui/PixelCard';
-import { CardBackIcon, ChipIcon, ClashSprite, CoinIcon, LockIcon, ConnectionIcon, InviteIcon, Logo, MoveIcon, PlatformIcon, ScreenIcon, TrophyIcon, type ClashPiece } from '../components/pixel-art/icons';
+import { CardBackIcon, ChipIcon, ClashSprite, CoinIcon, LockIcon, ConnectionIcon, InviteIcon, Logo, MoveIcon, PlatformIcon, ScreenIcon, SpeakerIcon, TrophyIcon, type ClashPiece } from '../components/pixel-art/icons';
+import { MuteToggle } from '../shell/SoundControl';
 import { SCREENS } from '../shell/screens';
 
 const CLASH_EFFECTS: [ClashPiece, string][] = [
@@ -36,6 +37,34 @@ export function SpriteSheet() {
               <Logo variant="emblem" scale={4} />
             </div>
             <figcaption>Emblem: browser tab 1x, status bar 2x, 4x</figcaption>
+          </figure>
+        </div>
+      </PixelCard>
+
+      {/* ADR 014, R-23: the speaker for the sound control (docs/rematch-clash-audio/04 section 8.1), approved by the user 2026-11-28. */}
+      <PixelCard titleId="g-sound-pieces" title="Sound control">
+        <div className="sheet">
+          <figure>
+            <div className="sheet__row">
+              <SpeakerIcon muted={false} scale={1} />
+              <SpeakerIcon muted={false} />
+              <SpeakerIcon muted={false} scale={3} />
+            </div>
+            <figcaption>Sound on: a speaker with two waves (sage, like the online signal)</figcaption>
+          </figure>
+          <figure>
+            <div className="sheet__row">
+              <SpeakerIcon muted scale={1} />
+              <SpeakerIcon muted />
+              <SpeakerIcon muted scale={3} />
+            </div>
+            <figcaption>Muted: the cone in ash, a cross instead of the waves (the shape changes, not only the colour)</figcaption>
+          </figure>
+          <figure>
+            <div className="sheet__row">
+              <MuteToggle />
+            </div>
+            <figcaption>The live Mute toggle as it sits in the status bar and the Account card; pressing it here mutes the app</figcaption>
           </figure>
         </div>
       </PixelCard>

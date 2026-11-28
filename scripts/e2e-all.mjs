@@ -17,6 +17,7 @@ const STEPS = [
   ['cheat attempts', 'cheat-tests.mjs'],
   ['guest account, publisher vs game user ID, sign-ins', 'e2e-account.mjs'],
   ['profile: look, display name, security forms, friend codes (user 3)', 'e2e-profile.mjs'], // BLOCKED until Device ID login is active
+  ['audio: unlock on the first click, settings, no audio files (user 3)', 'e2e-audio.mjs'],
 ];
 
 // Scripts that import names from packages/shared/src/ags-config.ts run through tsx, like `pnpm ags:setup`.

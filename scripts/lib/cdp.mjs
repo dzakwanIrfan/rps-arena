@@ -29,10 +29,13 @@ export async function launchChrome({
   url = 'about:blank',
   profilePrefix = 'rps-e2e-',
   extraArgs = [],
+  muteAudio = true,
 } = {}) {
   // A throwaway profile: no cookies or sessions from the user's real browser, deleted on close.
   // headless: false opens a visible window, for steps only a person may do (typing their own password).
   // reducedMotion: the page sees prefers-reduced-motion: reduce, so gameplay beats run at their reduced durations (ADR 010).
+  // muteAudio (ADR 014): the game makes sound after the first click; scripts run silent unless a caller (pnpm play
+  // --audio) wants to hear a window. The AudioContext still runs, so the audio state is the same as with sound.
   // x, y: window position (two visible windows side by side). emulateViewport: false lets a visible window follow
   // its real size when the person resizes it, instead of a fixed emulated viewport.
   const profile = mkdtempSync(join(tmpdir(), profilePrefix));
@@ -46,6 +49,7 @@ export async function launchChrome({
       '--no-default-browser-check',
       `--window-size=${width},${height}`,
       ...(x !== null && y !== null ? [`--window-position=${x},${y}`] : []),
+      ...(muteAudio ? ['--mute-audio'] : []),
       ...extraArgs,
       url,
     ],
@@ -246,6 +250,15 @@ export class Page {
   /** Closes the tab like a user would: runs beforeunload/unload handlers, unlike killing the browser. */
   async closeTab() {
     await this.send('Page.close').catch(() => undefined);
+  }
+
+  /** Presses one key on the focused element, as a keyboard would (trusted). */
+  async press(key) {
+    const codes = { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39, Tab: 9 };
+    if (!(key in codes)) throw new Error(`press: unknown key ${key}`);
+    for (const type of ['keyDown', 'keyUp']) {
+      await this.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: codes[key] });
+    }
   }
 
   async pressEnter() {
