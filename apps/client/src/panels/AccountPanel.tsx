@@ -13,6 +13,7 @@ import { AccountLinking } from './AccountLinking';
 import { IdentityEditor } from './profile/IdentityEditor';
 import { LookEditor } from './profile/LookEditor';
 import { PlayerCard } from './profile/PlayerCard';
+import { SecurityEditor } from './profile/SecurityEditor';
 
 // The player's profile (ADR 011): the card others see, the look, and the account. The card previews the look being
 // edited, so a change shows before it is saved. Token and backend diagnostics live on the Log screen (UX-22).
@@ -59,6 +60,8 @@ export function AccountPanel() {
       )}
 
       <IdentityEditor userId={userId} />
+
+      <SecurityEditor />
 
       <AccountLinking />
 

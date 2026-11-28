@@ -91,6 +91,24 @@ run(async () => {
     const bar = await page.waitFor(`(document.querySelector('.statusbar__player')?.textContent ?? '').includes(${JSON.stringify(temp)})`, { label: 'status bar name', timeoutMs: 15_000 }).catch(() => false);
     report('the status bar shows the new name', Boolean(bar), await page.evaluate(`document.querySelector('.statusbar__player')?.textContent ?? ''`));
 
+    // 5. Security forms, never submitted: a submit would change the test account's credentials or send real email.
+    report('a full account has the Security card', await page.waitFor(`!!document.querySelector('[data-security-editor]')`, { label: 'security card', timeoutMs: 15_000 }).then(() => true, () => false));
+    await page.click('[data-security-editor] button', 'Change password');
+    await page.type('#security-current-password', 'not-the-real-one');
+    await page.type('#security-new-password', 'abc');
+    const weak = await page.waitFor(`document.querySelector('#security-new-password-error')?.textContent ?? null`, { label: 'weak password flagged', timeoutMs: 15_000 }).catch(() => null);
+    report('a new password that breaks the namespace rules is flagged', Boolean(weak), weak ?? '');
+    await page.type('#security-again-password', 'abd');
+    const mismatch = await page.evaluate(`document.querySelector('#security-again-password-error')?.textContent ?? ''`);
+    const submitOff = await page.evaluate(`[...document.querySelectorAll('[data-security-editor] button[type="submit"]')].every((b) => b.disabled)`);
+    report('a mismatched confirmation is flagged and the change stays off', mismatch.includes('not the same') && submitOff, mismatch);
+    await page.click('[data-security-editor] button', 'Cancel');
+    await page.click('[data-security-editor] button', 'Change email');
+    await page.type('#security-new-email', 'not-an-address');
+    report('an invalid email address cannot request a code', await page.evaluate(`[...document.querySelectorAll('[data-security-editor] button')].find((b) => b.textContent.includes('Send code'))?.disabled === true`));
+    await page.click('[data-security-editor] button', 'Cancel');
+    report('cancel closes the security forms', await page.evaluate(`!document.querySelector('[data-security-editor] form')`));
+
     reportConsole(results, [['user 3', page]]);
   } finally {
     // 5. Put the original name and look back, whatever happened above.

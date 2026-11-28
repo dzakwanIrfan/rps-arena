@@ -17,10 +17,13 @@ function set(next: Load<AccountIdentity>): void {
   for (const listener of listeners) listener();
 }
 
-export async function reloadIdentity(): Promise<void> {
+// keep: a re-read of the same account (after an edit, link, or upgrade) keeps showing the current details until
+// the new ones arrive, so the Account cards do not blink away on every save (ADR 011). A new user always starts
+// from LOADING, so the previous account's details never show for the next one.
+export async function reloadIdentity({ keep = true }: { keep?: boolean } = {}): Promise<void> {
   const mine = ++generation;
   if (!userId) return set(LOADING);
-  set(LOADING);
+  if (!keep || state.kind !== 'ready') set(LOADING);
   try {
     const identity = await loadIdentity();
     if (mine === generation) set({ kind: 'ready', value: identity });
@@ -34,7 +37,7 @@ function syncUser(): void {
   const next = auth.kind === 'signed-in' ? auth.session.userId : null;
   if (next === userId) return;
   userId = next;
-  void reloadIdentity();
+  void reloadIdentity({ keep: false });
 }
 
 // Signed in before this module loaded (the shell mounts after sign-in), so sync once now, then on every change.
