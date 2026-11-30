@@ -26,6 +26,7 @@ Checklist untuk menyelesaikan M5 New Engineer Program. Tracker: Notion → datab
 | [Config, Batas, Ongkos](https://claude.ai/artifact/GjcNA9Sy4d7tipsEomtcVP) | M5.2: config bawaan app baru, empat jenis config dan kapan berlaku, jebakan start vs deploy, tabel batas, rumus replica per VM, tagihan bulanan `rps-resolver`, stop vs delete, pesan error CSM, 9 drift |
 | [Dari Helper ke ags](https://claude.ai/artifact/4B4kxzCX6zNWbJML3UYQF3) | M5.3: siklus hidup `rps-resolver` dalam 10 perintah dengan request dari `--dry-run`, shortcut vs `ags csm`, tabel perintah lama ke baru, login, 7 drift |
 | [Extend SDK MCP](https://claude.ai/artifact/1mjKNwAackGeYz36NXYMZR) | M5.4: panggilan nyata `search-symbols`/`describe-symbols` ke server hosted, isi index, banding dengan AGS API MCP, cara pasang, 5 jebakan |
+| [Walkthrough kode Extend](m5-extend-walkthrough/README.md) | Do: penjelasan kode tiga app Liar's Table file per file (Override `rps-house-rules`, Service Extension `rps-liars-table`, Event Handler `rps-table-treasurer`), primer syntax Go, test, jalan lokal, sisi client |
 
 Link file di dalam artifact terkunci ke commit:
 
