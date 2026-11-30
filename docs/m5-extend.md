@@ -14,7 +14,7 @@ Checklist untuk menyelesaikan M5 New Engineer Program. Tracker: Notion → datab
 | M5.3 | Learn | `ags extend`, pengganti `extend-helper-cli` | materi siap 2026-11-26 |
 | M5.4 | Learn | Extend SDK MCP server | materi siap 2026-11-26 |
 | M5 Do | Do | Clone template Go Service Extension, tambah satu endpoint yang membaca stat, deploy dengan `ags extend`, panggil. Lalu Event Handler yang bereaksi ke stat update. Baca `extend-challenge-suite`. Stop kedua app | kode siap 2026-11-27 lewat Liar's Table (ADR 009, bagian "Do lewat Liar's Table"); deploy menunggu langkah user |
-| M5 Prove | Prove | Kedua app ter-deploy dan berjalan, plus daftar jebakan yang ditemui, ditambahkan ke KBOF | |
+| M5 Prove | Prove | Kedua app ter-deploy dan berjalan, plus daftar jebakan yang ditemui, ditambahkan ke KBOF | draft Confluence "5. Extend" (space AI, id 5271224349) terisi 2026-11-29: video demo, 14 screenshot Admin Portal, 9 jebakan; `e2e-table` 17/17. Menunggu publish oleh user |
 | Meet | Meet | Tim Extend: apa yang paling sering salah dilakukan pelanggan | |
 
 ## Materi
@@ -89,6 +89,8 @@ Jebakan yang ditemui (bahan Prove):
 - App yang gagal saat start tetap bisa tampil `deployment-running`. Yang menentukan adalah jumlah replica siap dan log aplikasi.
 - Deploy baru ditolak (`deployment-in-progress`) selama deployment lama masih crash loop. Stop app dulu.
 - App yang crash loop karena database: ping NoSQL di-reset, padahal tunnel dari mesin dev berhasil (Meet pertanyaan 7).
+- Stream "Live app logs" di Admin Portal menjawab 404 (`csm/v4/.../logs`) di environment ini (2026-11-29). `ags extend logs stream --app <name>` berhasil.
+- Bagian "Environment Configuration" di halaman detail app menampilkan beberapa karakter awal nilai secret. Jangan sertakan bagian itu di screenshot.
 
 Yang masih menunggu user: Docker, membuat tiga app, NoSQL (atau mode `memory` sementara), topic dan subscription, permission, `pnpm ags:setup --apply`. Setelah uji, ketiga app dan cluster NoSQL di-stop.
 
