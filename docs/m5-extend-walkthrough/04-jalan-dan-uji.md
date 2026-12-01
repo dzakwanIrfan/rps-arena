@@ -140,7 +140,8 @@ Dari [m5-extend.md](../m5-extend.md) dan checklist Phase 11:
 | app crash loop tapi status `deployment-running` | lihat jumlah replica siap dan log, bukan badge |
 | deploy baru ditolak `deployment-in-progress` | stop app yang crash loop dulu |
 | `connection reset by peer` ke NoSQL | masalah jaringan platform (diperbaiki SRE). `ConnectWithRetry` mencegah crash loop selama database belum siap |
-| "Live app logs" di Admin Portal 404 | pakai `ags extend logs stream --app <nama>` |
+| "Live app logs" di Admin Portal 404 atau toast "No running pods available" | toast muncul untuk setiap 404; baca `errorCode` di DevTools (`20024` tidak ada pod `Running`, `13102` app tidak ditemukan), lalu bandingkan dengan `ags extend logs stream --app <nama>`. Per 2026-11-30, AP memanggil host apex sehingga ditolak `20030 subdomain mismatch` walaupun pod Running. Pakai CLI |
+| Logs dibuka tepat setelah start app | tombol Start sudah aktif selama `deployment-in-progress` walaupun pod belum ada; tunggu status running |
 | "Environment Configuration" menampilkan awal nilai secret | jangan ikutkan di screenshot |
 
 ---

@@ -90,7 +90,15 @@ Jebakan yang ditemui (bahan Prove):
 - App yang gagal saat start tetap bisa tampil `deployment-running`. Yang menentukan adalah jumlah replica siap dan log aplikasi.
 - Deploy baru ditolak (`deployment-in-progress`) selama deployment lama masih crash loop. Stop app dulu.
 - App yang crash loop karena database: ping NoSQL di-reset, padahal tunnel dari mesin dev berhasil (Meet pertanyaan 7).
-- Stream "Live app logs" di Admin Portal menjawab 404 (`csm/v4/.../logs`) di environment ini (2026-11-29). `ags extend logs stream --app <name>` berhasil.
+- Stream "Live app logs" di Admin Portal menjawab 404 (`csm/v4/.../logs`) di environment ini (2026-11-29). `ags extend logs stream --app <name>` berhasil. Sejak 2026-11-30 gejalanya berupa toast "No running pods available". Admin Portal menampilkan toast itu untuk setiap 404 (`AppLogsTab.tsx`). CSM sendiri membedakan dua kasus lewat `errorCode` di body: `20024` (tidak ada pod ber-phase `Running` dengan label `extend.accelbyte.io/game`/`app` dan container `service`) dan `13102` (app tidak ditemukan). Lihat `errorCode` dan `x-ab-traceid` di DevTools → Network → request `logs?`. Badge "Replica 1 of 3" dan `rolloutReadyReplicas` berasal dari data rollout yang disimpan, bukan status pod live. Hasil pengecekan 2026-11-30:
+  - Pod `rps-table-treasurer` sudah `Running` sejak 06:33:37 UTC. `ags extend logs stream --follow` dengan parameter yang sama persis seperti AP (`follow=true&tailLines=100&pods=1`) berhasil pada 06:52 UTC, sedangkan Retry di AP tetap memunculkan toast.
+  - Akar masalah (DevTools, 06:55 UTC, trace `661f06395dc54fbbaee084a59248c6d2`):
+    - AP memanggil host apex `https://internal.gamingservices.accelbyte.io/csm/v4/...`. Pemanggilnya `useAppLogStream.ts` lewat `fetch(joinBaseAndPath(globalVar.JUSTICE_BASE_URL, path))`.
+    - Auth filter `go-restful-plugins` (`validateSubdomainAgainstNamespace`) membandingkan subdomain host (`internal`) dengan namespace token (`dzakwan`), lalu menjawab 404 `20030 "data not found: subdomain mismatch"`. Toast menerjemahkan 404 itu menjadi "No running pods".
+    - Panggilan SDK lain di AP tidak terkena karena URL-nya ditulis ulang ke subdomain namespace (`prependUrlWithNamespace` dan `doesEndpointNeedNamespaceSubDomain` di `urlHelper.ts`). `fetch` untuk log stream melewati jalur itu.
+    - CLI memakai host `dzakwan-rpsarena.` yang cocok dengan token-nya, jadi berhasil.
+  - Laporan: workflow "Extend - Report an issue" di #help-ags-extend (Meet pertanyaan 8). Dikonfirmasi bug oleh Extend team pada 2026-11-30, ticket [CG-6560](https://accelbyte.atlassian.net/jira/browse/CG-6560) (P2). Sampai fix ter-deploy, pakai `ags extend logs stream`.
+  - Jebakan terpisah: setelah `start-app`, tombol Start di tab Logs sudah aktif selama status `deployment-in-progress` (`STREAMABLE_STATUSES` berasumsi rolling update), padahal pod belum ada. Tunggu sampai status running sebelum membuka Logs.
 - Bagian "Environment Configuration" di halaman detail app menampilkan beberapa karakter awal nilai secret. Jangan sertakan bagian itu di screenshot.
 
 Yang masih menunggu user: Docker, membuat tiga app, NoSQL (atau mode `memory` sementara), topic dan subscription, permission, `pnpm ags:setup --apply`. Setelah uji, ketiga app dan cluster NoSQL di-stop.
@@ -106,6 +114,7 @@ Hal yang tidak bisa diverifikasi dari docs, README, atau kode saat materi disusu
 5. Apakah `deploy-app` langsung menyalakan app, atau tetap perlu `start-app`?
 6. Apakah reward bawaan achievement (event `achievementRewardClaimed`) cukup untuk bonus koin, tanpa Event Handler?
 7. Kenapa app Extend di `dzakwan-rpsarena` mendapat `connection reset by peer` saat ping ke cluster NoSQL Trial `extend-nosql-dzakwan-internal` (2026-11-27)? `DOCDB_*` dari CSM sudah terpasang, dan URI memakai TLS dengan CA bundle dari CSM. Apakah cluster baru butuh waktu atau langkah jaringan tambahan sebelum bisa dijangkau app?
+8. Kenapa "Live app logs" di Admin Portal studio menjawab 404 ("No running pods available") sementara `ags extend logs stream` dengan parameter yang sama berhasil di menit yang sama (2026-11-29 dan 2026-11-30)? Laporan dikirim lewat workflow "Extend - Report an issue" di #help-ags-extend.
 
 ## Catatan
 
