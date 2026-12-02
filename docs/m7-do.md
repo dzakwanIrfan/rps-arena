@@ -62,13 +62,21 @@ Query yang sama dengan `[1m]` dan step `1m`, rentang 13:34–13:50.
 
 ### Q3 · Apakah itu IP proxy (Loki)
 
+`<IP_PROXY>` adalah placeholder. Kalau tidak diganti, hasilnya "No data". Cari dulu IP-nya (Instant, 14:00 UTC):
+
+```logql
+topk(3, sum by (ip) (count_over_time({environment_name="starbreeze-justice-pd3", service="justice-iam-service"} |= "too many request from IP address" | regexp `IP address (?P<ip>[0-9a-fA-F.:]+),` [30m])))
+```
+
+IP teratas (sekitar 203 ribu lockout, sekitar 35 kali IP kedua) adalah IP proxy. Tempel IP itu di Explore untuk menggantikan `<IP_PROXY>` dan biarkan komanya. Jangan simpan IP-nya ke file.
+
 ```logql
 sum(count_over_time({environment_name="starbreeze-justice-pd3", service="justice-iam-service"} |= "too many request from IP address <IP_PROXY>," [30m]))
 /
 sum(count_over_time({environment_name="starbreeze-justice-pd3", service="justice-iam-service"} |= "too many request from IP address" [30m]))
 ```
 
-Setelan: Range, step `30m`, 13:00–23:00.
+Setelan: Range, step `30m`, 13:00–23:00. Rentang ini membaca sekitar 25 GiB dan lambat. Untuk cek cepat, pakai Instant pada 14:00 (hasilnya sekitar 0,9 atau lebih).
 
 **Yang akan kamu lihat:** di dalam dua jendela, IP proxy menyumbang 92–97% lockout. Setelah 19:00 porsinya praktis nol. Artinya lockout untuk IP proxy berhenti sekitar 18:50, dua jam **sebelum** whitelist. Di luar jendela, ada 23–57 IP lain yang terkunci setiap 30 menit sepanjang hari; ini normal.
 
