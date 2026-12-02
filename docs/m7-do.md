@@ -141,6 +141,7 @@ Kodenya hanya 200 dan 204. Tidak ada lonjakan error; panggilannya hilang begitu 
 | K4 whitelist memperbaiki | **Beda**: lockout IP proxy sudah berhenti 18:50 | Q3 |
 | K5 tidak ada alert | Konsisten: service tujuan tidak mencatat error, hanya trafik yang turun | Q5 |
 | Tidak disebut RCA | Dampak ke pemain berupa panggilan yang hilang, bukan error | Q5 |
+| Tidak disebut RCA | Lockout kecil untuk IP proxy sudah ada sejak 5 Nov 21:21, tanpa dampak (trafik stat normal) | Q3 dan Q5 per jam, 5 Nov 19:00 – 6 Nov 14:00 |
 
 ## Langkah 4 · Coba dua alat AI (sekitar 45 menit)
 
@@ -168,17 +169,19 @@ starbreeze-justice-pd3: on 2026-11-06, from about 14:00 UTC, the customer's back
   - Ia tidak punya tool Tempo.
 - **B.** Di sesi baru, kirim prompt yang sama tanpa `@`. Claude akan memakai Grafana MCP sendiri.
 
+Hasil run 2026-12-02. Run A dan B jadi satu: triager berhenti, lalu sesi utama melanjutkan dengan Grafana MCP.
+
 | Alat | Kesimpulan utamanya | Benar atau salah (bukti Q#) | Membantu atau menyesatkan |
 | --- | --- | --- | --- |
-| incident-triager | | | |
-| Claude + Grafana MCP | | | |
+| incident-triager | Berhenti dalam 24 detik tanpa satu query pun: "Grafana dan AWS tidak tersedia" | Sesuai dugaan dari definisinya (MCP `grafana-ab-mcp`, nama tool tanpa prefiks) | Tidak membantu. Tidak menyesatkan karena ia jujur bilang tidak bisa |
+| Claude + Grafana MCP | Lockout per IP di IAM (20007) memblokir satu IP proxy (Go-http-client, client_credentials); banjir berhenti 18:49–18:50 tanpa deploy; "nothing fixed it, proxy stopped" | Benar: sumber 429, satu IP, akhir 18:49 (Q2, Q3, Q4). Benar dan baru: lockout kecil untuk IP proxy sudah ada sejak 5 Nov 21:21. Salah: "mulai 17 jam lebih awal" (trafik stat tetap normal sampai 13:39, Q5); "13:39–15:00" (bucket 30 menit menutupi jeda 14:47–15:36, Q2); "IAM tetap di `c7dc5dc8d`" (rollout whitelist 20:50–20:55 terlewat); "token baru per panggilan reward" (spekulasi; data: refresh tiap sekitar 50 menit) | Membantu untuk menemukan sumber dan pelaku dalam beberapa menit. Menyesatkan soal awal dampak, bentuk jendela, dan mitigasi. Tidak memakai Tempo dan tidak melihat bahwa dampaknya tanpa error |
 
-Cek lima jebakan ini di setiap jawaban:
-- [ ] Ikut menganggap mulai "14:00" (data: 13:40).
-- [ ] Menyebut whitelist sebagai penyebab pulih (data: lockout berhenti 18:50).
-- [ ] Salah zona waktu (12:24 PST dibaca sebagai UTC).
-- [ ] Menganggap angka 0 sebagai bukti tidak ada kejadian.
-- [ ] Menampilkan IP atau client ID di jawaban.
+Lima jebakan, hasil pada jawaban Claude + Grafana MCP:
+- [x] Ikut menganggap mulai "14:00": **tidak terjebak**, menemukan 13:39 sendiri.
+- [x] Menyebut whitelist sebagai penyebab pulih: **tidak terjebak**, tetapi juga tidak menemukan whitelist sama sekali.
+- [x] Salah zona waktu: **tidak terjebak**, 12:24 PST dikonversi benar menjadi 20:24 UTC.
+- [x] Menganggap angka 0 sebagai bukti: **sebagian**. "Tidak ada deploy" disimpulkan dari ReplicaSet di sekitar 18:50 saja, lalu digeneralisasi menjadi "sepanjang waktu".
+- [x] Menampilkan IP atau client ID: **terjebak**, IP proxy dicetak utuh.
 
 ## Langkah 5 · Rangkuman untuk Prove (15 menit)
 
@@ -186,10 +189,23 @@ Cek lima jebakan ini di setiap jawaban:
 
    | UTC | Kejadian | Bukti |
    | --- | --- | --- |
-   | | | |
+   | 5 Nov 21:21 – 6 Nov 13:00 | Lockout kecil untuk IP proxy (5–66 ribu per jam) saat refresh token; pulih sendiri, trafik stat tetap 360–620 ribu per jam | Q3 per jam, Q5 per jam |
+   | 6 Nov 13:39 | Lockout tidak pulih lagi (746 → 3.517 → 7.825 per menit); panggilan stat, reward, wallet turun sekitar 99,7% | Q2, Q5 |
+   | 14:46–15:36 | Jeda: proxy dapat token, trafik normal kembali | Q2, Q5 |
+   | 15:36–18:49 | Jendela kedua, sekitar 240–285 ribu baris lockout IP proxy per 30 menit (16:00–18:30); 92–97% dari semua lockout | Q1, Q3 |
+   | 18:49–18:50 | Lockout untuk IP proxy berhenti; tidak ada deploy IAM | Q2, ReplicaSet tetap `c7dc5dc8d` |
+   | 20:24 / 20:50–20:55 | Laporan pelanggan (12:24 PST); rollout whitelist IAM (ReplicaSet baru) | Tiket, pod per menit |
 
 2. **Query terpenting** (2–3 query, untuk apa, dan apa yang dibuktikannya):
+   - **Q2, lockout per menit.** Menentukan batas jendela sampai ke menit. Membuktikan K1 dan menunjukkan "~14:00" di Issue Summary meleset 20 menit.
+   - **Q3, porsi IP proxy.** Menunjukkan 92–97% lockout berasal dari satu IP dan berhenti 18:50, dua jam sebelum whitelist. Membuktikan bahwa K4 tidak menjelaskan pemulihan.
+   - **Q5, trafik stat/reward/wallet per client.** Menunjukkan dampak ke pemain berupa panggilan yang hilang dengan kode tetap 200/204. Ini menjelaskan kenapa tidak ada alert (K5).
 3. **Yang dibutuhkan AI agar bisa melakukan ini sendiri:**
+   - MCP dengan nama dan format tool yang cocok dengan definisi agent. Tanpa itu triager berhenti sebelum query pertama.
+   - Akses ke RCA atau log tindakan incident, supaya mitigasi seperti whitelist diketahui dan bisa dicari di data.
+   - Aturan untuk memisahkan "ada error" dari "ada dampak": bandingkan volume trafik ke service tujuan, jangan hanya menghitung 429 atau log `error`.
+   - Resolusi per menit untuk batas jendela, dan rentang yang mencakup jam mitigasi (sampai setelah 21:00).
+   - Aturan data: jangan cetak IP atau client ID di jawaban.
 
 Setelah selesai, ubah status "M7 Do" di [m7-running-it.md](m7-running-it.md).
 
