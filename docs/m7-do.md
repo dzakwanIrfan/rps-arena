@@ -101,6 +101,14 @@ Kesimpulannya: 429 dibuat oleh IAM, bukan oleh gateway. Handler token tidak semp
 
 ### Q5 · Dampak ke pemain (Loki, access log)
 
+`<CLIENT_ID>` adalah placeholder. Cari dulu client ID server Starbreeze (Instant, 13:30 UTC, sebelum lockout):
+
+```logql
+topk(3, sum by (cid) (count_over_time({environment_name="starbreeze-justice-pd3", logType="access", namespace="justice", service=~"justice-social-service|justice-platform-service"} | json cid="attributes.clientId", op="attributes.operation" | op=~"bulkIncUserStatItem_1|creditUserWallet|fulfillRewards" [30m])))
+```
+
+Ambil baris teratas (sekitar 332 ribu panggilan; baris lain jauh lebih kecil). Tempel di Explore untuk menggantikan `<CLIENT_ID>`, dan jangan simpan nilainya ke file.
+
 ```logql
 sum by (op, code) (count_over_time({environment_name="starbreeze-justice-pd3", logType="access", namespace="justice", service=~"justice-social-service|justice-platform-service"} |= "<CLIENT_ID>" | json op="attributes.operation", code="attributes.resCode" [10m]))
 ```
