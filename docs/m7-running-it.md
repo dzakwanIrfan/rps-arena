@@ -13,7 +13,7 @@ Checklist untuk menyelesaikan M7 New Engineer Program. Tracker: Notion → datab
 | M7.2 | Learn | Incident Management Handbook: Sev 1/2/3, tiga peran, status ASP, Log Incident Action, milestone `/sm-incident-milestone`, Incident Summary vs Issue Summary vs RCA | materi siap 2026-12-01 (Bab 4) |
 | M7.3 | Learn | Kerja LiveOps sehari-hari (pengganti "LiveOps Process Onboarding" yang tidak ada), jalur alert (Grafana → JSM Ops → Slack, rule di Git), triage Alert Trace Analyzer | materi siap 2026-12-01 (Bab 5-6) |
 | M7 Do | Do | Bangun ulang incident tertutup di Grafana (Loki + Tempo + Mimir); bandingkan dengan RCA; coba `ab-eng:incident-triager` dan Grafana MCP | selesai 2026-12-02 (tabel AI dan Prove terisi; triager gagal tanpa query, Claude + Grafana MCP dinilai): [m7-do.md](m7-do.md), incident ASP-13456 (429 token IAM, 6 Nov 2026). Shadow shift diganti observasi pasif (opsional). Semua query sudah diverifikasi lewat Grafana MCP. `incident-triager` ada di plugin `ab-eng@ab-internal-marketplace` (Bitbucket) |
-| M7 Prove | Prove | Timeline + query + "apa yang AI butuhkan" | draft di hub, bagian Rangkuman dan Bab 7 |
+| M7 Prove | Prove | Timeline + query + "apa yang AI butuhkan" | draft Confluence [07. The Incident Rebuilt (ASP-13456)](https://accelbyte.atlassian.net/wiki/spaces/AI/pages/5275582487) (English, 2026-12-02), di folder yang sama dengan M5/M6. Menunggu publish oleh user |
 | Meet | Meet | LiveOps | dilewati (keputusan user 2026-12-02: tanpa menghubungi karyawan lain) |
 
 ## Materi
