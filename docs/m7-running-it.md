@@ -12,16 +12,16 @@ Checklist untuk menyelesaikan M7 New Engineer Program. Tracker: Notion → datab
 | M7.1 | Learn | LGTM stack: label Loki, structured metadata, `game_namespace` (hanya access log di Loki) dan `union_namespace` (hanya metric Extend), retensi, sampling trace, scrape interval | materi siap 2026-12-01 (Bab 2) |
 | M7.2 | Learn | Incident Management Handbook: Sev 1/2/3, tiga peran, status ASP, Log Incident Action, milestone `/sm-incident-milestone`, Incident Summary vs Issue Summary vs RCA | materi siap 2026-12-01 (Bab 4) |
 | M7.3 | Learn | Kerja LiveOps sehari-hari (pengganti "LiveOps Process Onboarding" yang tidak ada), jalur alert (Grafana → JSM Ops → Slack, rule di Git), triage Alert Trace Analyzer | materi siap 2026-12-01 (Bab 5-6) |
-| M7 Do | Do | Shadow shift LiveOps; bangun ulang incident tertutup di Grafana (Loki + Tempo + Mimir); bandingkan dengan RCA; coba `ab-eng:incident-triager` dan Grafana MCP | panduan siap 2026-12-02: [m7-do.md](m7-do.md), incident ASP-13456 (429 token IAM, 6 Nov 2026), semua query sudah diverifikasi lewat Grafana MCP. `incident-triager` ada di plugin `ab-eng@ab-internal-marketplace` (Bitbucket) |
+| M7 Do | Do | Bangun ulang incident tertutup di Grafana (Loki + Tempo + Mimir); bandingkan dengan RCA; coba `ab-eng:incident-triager` dan Grafana MCP | panduan ringkas 2026-12-02: [m7-do.md](m7-do.md), incident ASP-13456 (429 token IAM, 6 Nov 2026). Shadow shift diganti observasi pasif (opsional). Semua query sudah diverifikasi lewat Grafana MCP. `incident-triager` ada di plugin `ab-eng@ab-internal-marketplace` (Bitbucket) |
 | M7 Prove | Prove | Timeline + query + "apa yang AI butuhkan" | draft di hub, bagian Rangkuman dan Bab 7 |
-| Meet | Meet | LiveOps | |
+| Meet | Meet | LiveOps | dilewati (keputusan user 2026-12-02: tanpa menghubungi karyawan lain) |
 
 ## Materi
 
 | Artifact | Isi |
 | --- | --- |
 | [Membangun Ulang Satu Incident](https://claude.ai/artifact/XsRngcYCJPfAmQzS6M62ET) | **Mulai di sini.** Satu cerita (sekitar 25 menit, versi 2): incident deploy Dreamhaven 14 Juli 2026 dibangun ulang dari Grafana, proses incident, alert LiveOps, dan perbandingan klaim post-mortem (hasil investigasi AI) dengan data. Tabel rangkuman = jawaban Prove |
-| [m7-do.md](m7-do.md) | Panduan kerja Do untuk incident ASP-13456: langkah 0-6 (persiapan, shadow shift, klaim RCA, Q1-Q7 di Grafana, perbandingan, uji dua alat AI, rangkuman Prove). Tabel diisi langsung di file ini; hasil verifikasi dilipat di `<details>` |
+| [m7-do.md](m7-do.md) | Panduan Do ringkas untuk incident ASP-13456: baca RCA, lima query Grafana dengan hasil yang diharapkan, RCA vs data, uji dua alat AI, rangkuman Prove |
 
 ## Contoh berjalan
 
@@ -53,7 +53,7 @@ File monorepo yang dipakai (di bawah `observability/internal-observability-lgtm/
 
 Confluence (dibaca 2026-12-01): space IMH: Live Incident Response Steps (2959638917), Roles (2959639228), Incident Severity Decision Tree (3622731814), New Incident Workflow (3628073056), Incident Communicator Onboarding and FAQ (2958953050), Logging Incident Action (4163895299), Incident Milestones (3429662835), LiveOps Process: Alert Trace Analyzer Triage (5205458961), How to connect Claude Code to our Grafana instances via MCP (4941774919), Incident Summary Guidelines (2989129845), How to Become LiveOps (3125641228). Space IM: LiveOps Alert Routing (3636297922), LiveOps 2025 End of Year Onboarding Recap (4433379360).
 
-## Meet: pertanyaan untuk LiveOps
+## Pertanyaan terbuka (tidak wajib, tidak ditanyakan)
 
 1. Post-mortem menulis "Severity: P2". Di handbook, P2 hanya prioritas alert (warning); severity incident adalah Sev 1/2/3 (Sev 2 = P1). Apakah incident ini tercatat di ASP, dan dengan severity apa?
 2. Timeline post-mortem meleset sekitar 50 menit dari data pod. Apakah koreksi seperti ini dikirim ke penulisnya, dan lewat jalur apa? (Tidak ada yang ditulis ke Confluence dari sini.)
