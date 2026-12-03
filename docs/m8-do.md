@@ -38,14 +38,88 @@ git remote -v    # harus justice-play-automation-test, bukan ags-pseudo-monorepo
 
 Branch ini dibuat di repo QA (`justice-play-automation-test`), bukan di monorepo.
 
-## Langkah 1 · Siapkan namespace QA di Admin Portal (20 menit, kamu yang klik)
+## Langkah 1 · Siapkan namespace QA di Admin Portal (15 menit, kamu yang klik)
 
-1. Di studio `dzakwan`, buat game namespace baru, misalnya `dzakwan-m8qa`.
-2. Di game namespace itu, aktifkan login method **Device ID**. Suite `matchmaking_v2` login dengan device ID (`matchmaking_cross_platform_test.go:84`).
-3. Buat IAM client untuk game namespace itu: tipe **Public**, dengan grant password dan device login. Catat client ID-nya. Secret tidak perlu.
-4. Catat dua URL dari address bar Admin Portal:
-   - URL studio, misalnya `https://dzakwan.internal.gamingservices.accelbyte.io`. Ini `BASE_URL`.
-   - URL game, misalnya `https://dzakwan-m8qa.internal.gamingservices.accelbyte.io`. Ini `SUBDOMAIN_URL`.
+Game namespace QA yang dipakai: `dzakwan-m8qa` (tampil sebagai **m8qa** di Admin Portal).
+
+### 1.1 · Pastikan kamu di namespace yang benar
+
+1. Buka `https://dzakwan.internal.gamingservices.accelbyte.io/admin/`.
+2. Lihat kotak namespace di kiri atas sidebar. Harus tertulis **m8qa**. Kalau bukan, klik kotak itu dan pilih **m8qa**.
+3. Cek address bar: harus berisi `/admin/namespaces/dzakwan-m8qa/`.
+
+Semua langkah 1.2 dan 1.3 dilakukan di namespace ini, bukan di `dzakwan-rpsarena`.
+
+### 1.2 · Aktifkan login Device ID
+
+Suite `matchmaking_v2` membuat user yang login dengan device ID (`matchmaking_cross_platform_test.go:84`). Tanpa langkah ini, spec itu gagal.
+
+1. Di sidebar, buka **FOUNDATIONS** > **3rd Party Integrations** > **Auth & Account Linking**.
+2. Klik **+ Add New**. Halaman **Select login provider** terbuka.
+3. Pilih tab **Device** (atau tetap di tab **All**), lalu klik kartu **Device** (label "In-game login", "AGS handled").
+4. Dialog **Set Up Device login provider** muncul. Isi:
+
+   | Field | Isi | Keterangan |
+   | --- | --- | --- |
+   | **Platform ID** | biarkan `device` | Diisi otomatis, tidak bisa diubah |
+   | **Redirect URI** | `http://127.0.0.1` | Ketik persis. Ini nilai default yang dipakai dokumentasi AGS |
+
+5. Klik **Add & Activate**, bukan **Add**. **Add** hanya membuat provider tanpa mengaktifkannya.
+6. Hasil yang diharapkan: kamu kembali ke halaman **Auth & Account Linking**, dan ada baris **Device** dengan status aktif.
+
+Kalau terlanjur klik **Add**: klik baris **Device**, nyalakan toggle **Status** di bagian atas dialog, lalu klik **Save**.
+
+Kenapa `http://127.0.0.1` aman: login device tidak memakai redirect browser. Game hanya mengirim device ID ke IAM dan langsung menerima token. Field ini tetap wajib diisi di form, jadi dokumentasi memakai alamat lokal. Fixture QA bahkan mendaftarkan `device` dengan Redirect URI kosong lewat API (`fixture/fixtures/native_platforms.go:163`).
+
+### 1.3 · Buat IAM client untuk test
+
+Test user login lewat client ini (password dan device ID).
+
+1. Di sidebar, buka **FOUNDATIONS** > **Identity & Access** > **IAM Clients**.
+2. Klik **Create New**. Jendela **What is this client for?** muncul.
+3. Pilih template **Player Sign-in**, lalu klik **Continue**. Template ini membuat client **Public** (tanpa secret) dan tanpa permission tambahan. Itu yang dibutuhkan: izin test user datang dari akun user itu sendiri.
+4. Halaman **New IAM Client** terbuka. Di bagian **Basic Info**:
+
+   | Field | Isi |
+   | --- | --- |
+   | **Client Name** | `m8qa-sanity` |
+   | **Description** | `QA sanity suite M8` (opsional) |
+
+5. Di bagian **Client Settings**:
+
+   | Field | Isi |
+   | --- | --- |
+   | **Redirect URI** | pilih **Localhost** (menjadi `http://127.0.0.1`), tanpa port |
+   | **Platform** | kosongkan |
+
+6. Jangan buka **Advanced Configurations**. Biarkan scope dan masa berlaku token default.
+7. Klik **Create**.
+8. Kembali di daftar **IAM Clients**, klik **View** pada `m8qa-sanity`. Salin **Client ID** (32 karakter hex). Ini `GAME_CLIENT_ID` di `.env`. `GAME_CLIENT_SECRET` dibiarkan kosong karena client-nya Public.
+
+Cek opsional lewat CLI (read-only):
+
+```bash
+ags iam clients list --namespace dzakwan-m8qa --format json --no-input
+```
+
+Hasil yang diharapkan: ada client dengan `clientName` `m8qa-sanity` dan `oauthClientType` `Public`.
+
+### 1.4 · Catat dua URL
+
+| Key `.env` | Nilai | Dari mana |
+| --- | --- | --- |
+| `BASE_URL` | `https://dzakwan.internal.gamingservices.accelbyte.io` | URL studio, sama dengan address bar Admin Portal |
+| `SUBDOMAIN_URL` | `https://dzakwan-m8qa.internal.gamingservices.accelbyte.io` | URL game namespace QA |
+
+Cek keduanya hidup (tanpa login):
+
+```bash
+for u in https://dzakwan.internal.gamingservices.accelbyte.io https://dzakwan-m8qa.internal.gamingservices.accelbyte.io; do
+  printf "%s -> " $u; curl -s -o /dev/null -w "%{http_code}\n" $u/iam/version
+done
+```
+
+Hasil yang diharapkan: dua baris `200` (sudah dicek 2026-12-03).
 
 Kenapa dua URL: di Shared Cloud, client Admin Portal terdaftar di URL studio. Login admin lewat URL game ditolak dengan errorCode 20030 "subdomain mismatch" (komentar `adminPortalBaseURL` di `api/test_client.go:1311-1320`).
 
@@ -247,3 +321,4 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 - `accelbyte-go-sdk` v0.89.0: `services-api/pkg/service/iam/auth.go:784-806` (`OAuth20Service.Logout` me-revoke lewat `/iam/v3/oauth/revoke`; `TestClient.Logout` tidak memakainya).
 - `web/justice-adminportal-website` `cb8ee8b`: `modules/ap-global-ui/src/LogoutPage.tsx`, `modules/ap-global-shared/src/session-premium/sessionUtilsPremium.ts:48-116`, `modules-sdk/ap-sdk-iam/src/custom/clients/IamOAuthClient.ts:34-66`.
 - Jira AFT-535 (dibaca 2026-12-03).
+- Docs publik AGS (`ags-docs/accelbyte-documentation`): `docs/docs-ags/modules/01-foundations/identity-access/03-authentication/14-setup-device-id-as-an-identity-provider.md` (Device ID provider) dan `docs/docs-ags/modules/01-foundations/identity-access/04-authorization/03-manage-access-control-for-applications.md:74-213` (membuat IAM client).
