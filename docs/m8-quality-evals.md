@@ -81,6 +81,8 @@ Cara menjalankan test Cloud Save tanpa mengubah monorepo: salin repo ke folder s
 
 ## Catatan
 
+- (`qa/integration-tests`) Di Admin Portal Shared Cloud internal (dicek 2026-12-03), `APP_SECURITY_CLIENT_ID` ditulis di HTML `/admin/` sebagai `window.__ENV__`, tidak lagi di asset JS. `tools/purge-test-users/clientid.go` hanya memindai asset JS, jadi kemungkinan gagal menemukan client ID di build ini. `docs/m8-do.md` langkah 2 mengecek HTML dulu.
+
 - Do (riset 2026-12-03): tiket AFT terbuka yang cocok hanya AFT-535. AFT-247 sudah tertangani PR #427, AFT-260 Done, semua item AFT-261 sudah berlabel di repo; tiket aktif lain dikerjakan Faiz. Akar masalah AFT-535: `TestClient.Logout()` memanggil `POST /iam/v3/logout`, yang hanya me-revoke token kalau `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (default `false`, tidak di-override di `infra/deployments`). Logout UI Admin Portal juga hanya memanggil endpoint ini. Revoke eksplisit (`POST /iam/v3/oauth/revoke` dengan client penerbit) ditolak IAM dalam 1-2 detik (cache revocation 1 detik).
 
 - `mutation-audit` di `qa/integration-tests` bukan mutation testing. Skill ini mengklasifikasi wrapper API yang mengubah singleton namespace (misalnya grup `GCloudsavePlugin`: `UpdatePluginConfig`, `DeletePluginConfig`) supaya `run-cycle` tidak menjadwalkan suite yang bentrok.

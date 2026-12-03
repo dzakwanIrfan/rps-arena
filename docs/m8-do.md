@@ -125,16 +125,19 @@ Kenapa dua URL: di Shared Cloud, client Admin Portal terdaftar di URL studio. Lo
 
 ## Langkah 2 · Ambil `ADMIN_PORTAL_CLIENT_ID` (5 menit)
 
-Ini client ID publik milik Admin Portal, bukan client yang kamu buat. Nilainya tertulis di file JS Admin Portal (cara yang sama dengan `tools/purge-test-users/clientid.go:21`):
+Ini client ID publik milik Admin Portal, bukan client yang kamu buat. Siapa pun yang membuka halaman login Admin Portal menerima nilai ini, jadi bukan secret.
+
+Di build Admin Portal Shared Cloud sekarang (dicek 2026-12-03), nilainya ditulis langsung di HTML halaman `/admin/` sebagai `window.__ENV__`. Build lama menaruhnya di file JS, dan tool `tools/purge-test-users/clientid.go` di repo QA masih hanya memindai file JS. Perintah ini mengecek keduanya:
 
 ```bash
 B=https://dzakwan.internal.gamingservices.accelbyte.io   # BASE_URL kamu
-for a in $(curl -s $B/admin/ | grep -oE '/admin/assets/[^"]+\.js'); do
-  curl -s $B$a | grep -oE 'APP_SECURITY_CLIENT_ID:"[0-9a-f]{32}"'
-done | sort -u
+{ curl -s $B/admin/ | grep -oE 'APP_SECURITY_CLIENT_ID":"[0-9a-f]{32}"'
+  for a in $(curl -s $B/admin/ | grep -oE '/admin/assets/[^"]+\.js'); do
+    curl -s $B$a | grep -oE 'APP_SECURITY_CLIENT_ID:"[0-9a-f]{32}"'
+  done; } | sort -u
 ```
 
-Hasil yang diharapkan: satu baris `APP_SECURITY_CLIENT_ID:"<32 karakter hex>"`.
+Hasil yang diharapkan: satu baris `APP_SECURITY_CLIENT_ID":"<32 karakter hex>"`. Ambil 32 karakter di dalam tanda kutip terakhir.
 
 Tanpa nilai ini, login admin jatuh ke game client. Akibatnya kamu masuk antrean login pemain (10244 "game max ccu reached") dan endpoint admin menolak token-nya (20013) (`api/test_client.go:1388-1400`).
 
