@@ -1,0 +1,226 @@
+# M8 Do · sanity suite + AFT-535
+
+Tugas Do dari program: *Run the sanity suite against your dev namespace. Take one open AFT QA-automation ticket (a flaky or failing nightly case) or add one missing test case. Break the code on purpose and watch the test go red.*
+
+Rencana yang dipilih (2026-12-03):
+
+- **Sanity suite** dijalankan ke game namespace baru khusus QA di studio `dzakwan` (Shared Cloud internal), supaya `dzakwan-rpsarena` tetap bersih.
+- **Tiket: AFT-535.** Test ABQA-TC-6972 (`admin_portal_logout_test.go`) gagal: setelah admin logout, token lama masih diterima. Tiket lain yang dicek sudah selesai di repo (AFT-247 lewat PR #427, AFT-260 Done, semua item AFT-261 sudah berlabel).
+- Semua langkah bisa dikerjakan sendiri. Total sekitar 3 jam, sebagian besar menunggu test.
+
+Repo kerja: `~/projects/ags-pseudo-monorepo/qa/integration-tests` (master `e91a6bb`). Semua path di bawah relatif ke folder itu, kecuali disebut lain.
+
+## Aturan
+
+- Password dan secret hanya kamu ketik sendiri di file `.env` repo QA. Jangan tempel ke chat Claude, tiket, atau PR. `.env` sudah di-gitignore (`.gitignore:55`).
+- Jangan isi `FIXTURE_STATE_FILE`. Tanpa itu, test membaca `.env` saja. Kalau diisi, state milik environment lain bisa diam-diam mengganti namespace target (`model/config.go:341-361`).
+- Satu suite per run, `RUNNER_COUNT=1`, `RETRY_COUNT=1`. Shared Cloud membatasi sekitar 30 user online per namespace dan 500 request per menit per user.
+
+---
+
+## Langkah 0 · Persiapan (10 menit)
+
+```bash
+cd ~/projects/ags-pseudo-monorepo/qa/integration-tests
+git checkout master && git pull
+git checkout -b AFT-535-admin-logout-revocation
+docker info >/dev/null && echo docker-ok
+```
+
+## Langkah 1 · Siapkan namespace QA di Admin Portal (20 menit, kamu yang klik)
+
+1. Di studio `dzakwan`, buat game namespace baru, misalnya `dzakwan-m8qa`.
+2. Di game namespace itu, aktifkan login method **Device ID**. Suite `matchmaking_v2` login dengan device ID (`matchmaking_cross_platform_test.go:84`).
+3. Buat IAM client untuk game namespace itu: tipe **Public**, dengan grant password dan device login. Catat client ID-nya. Secret tidak perlu.
+4. Catat dua URL dari address bar Admin Portal:
+   - URL studio, misalnya `https://dzakwan.internal.gamingservices.accelbyte.io`. Ini `BASE_URL`.
+   - URL game, misalnya `https://dzakwan-m8qa.internal.gamingservices.accelbyte.io`. Ini `SUBDOMAIN_URL`.
+
+Kenapa dua URL: di Shared Cloud, client Admin Portal terdaftar di URL studio. Login admin lewat URL game ditolak dengan errorCode 20030 "subdomain mismatch" (komentar `adminPortalBaseURL` di `api/test_client.go:1311-1320`).
+
+## Langkah 2 · Ambil `ADMIN_PORTAL_CLIENT_ID` (5 menit)
+
+Ini client ID publik milik Admin Portal, bukan client yang kamu buat. Nilainya tertulis di file JS Admin Portal (cara yang sama dengan `tools/purge-test-users/clientid.go:21`):
+
+```bash
+B=https://dzakwan.internal.gamingservices.accelbyte.io   # BASE_URL kamu
+for a in $(curl -s $B/admin/ | grep -oE '/admin/assets/[^"]+\.js'); do
+  curl -s $B$a | grep -oE 'APP_SECURITY_CLIENT_ID:"[0-9a-f]{32}"'
+done | sort -u
+```
+
+Hasil yang diharapkan: satu baris `APP_SECURITY_CLIENT_ID:"<32 karakter hex>"`.
+
+Tanpa nilai ini, login admin jatuh ke game client. Akibatnya kamu masuk antrean login pemain (10244 "game max ccu reached") dan endpoint admin menolak token-nya (20013) (`api/test_client.go:1388-1400`).
+
+## Langkah 3 · Tulis `.env` (5 menit)
+
+Buat file `.env` di folder repo QA dan isi sendiri. Satu `KEY=value` per baris, tanpa tanda kutip, karena `docker --env-file` membaca tanda kutip apa adanya.
+
+```
+IS_SHARED_CLOUD_ENVIRONMENT=true
+BASE_URL=https://dzakwan.internal.gamingservices.accelbyte.io
+SUBDOMAIN_URL=https://dzakwan-m8qa.internal.gamingservices.accelbyte.io
+GAME_NAMESPACE=dzakwan-m8qa
+PUBLISHER_NAMESPACE=dzakwan
+ADMIN_USERNAME=<email admin kamu>
+ADMIN_PASSWORD=<password kamu>
+ADMIN_PORTAL_CLIENT_ID=<hasil langkah 2>
+GAME_CLIENT_ID=<client langkah 1.3>
+GAME_CLIENT_SECRET=
+```
+
+## Langkah 4 · Jalankan sanity suite (sekitar 1,5 jam)
+
+```bash
+make build    # sekali: image Docker justice-play-automation-test:latest
+```
+
+Jalankan satu suite per perintah, dari yang paling kecil:
+
+```bash
+TEST_DIRECTORY=sanity/chat  LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/lobby LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/party LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/game_session LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/matchmaking_v2 LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/session_configuration LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+```
+
+Hal yang perlu diperhatikan:
+
+- Tulis `LABEL_FILTER="!AMS"` persis seperti itu. `session_configuration` hanya melewati pengecekan fleet kalau filternya sama persis dengan string ini. String lain, misalnya `"!AMS && !P2P"`, membuatnya mencari fleet AMS lalu gagal.
+- Lewati `sanity/mpv2_with_ams` (butuh `FLEET_ID`; dengan `!AMS` jumlah spec-nya 0 dan target `make` gagal) dan `sanity/p2p` (butuh TURN server).
+- Setiap suite membuat session template, ruleset, dan match pool sendiri dengan nama acak. Kamu tidak perlu menyiapkan apa pun.
+
+Hasil yang diharapkan, dari baseline tim QA di Shared Cloud (`CHANGELOG.md:1729-1736`):
+
+| Suite | Spec | Hasil yang diharapkan |
+| --- | --- | --- |
+| chat | 2 | lulus |
+| lobby | 5 | lulus |
+| party | 57 | lulus |
+| game_session | 39 | lulus, mungkin 1 gagal karena timeout notifikasi WebSocket 60 detik |
+| matchmaking_v2 | 47 | lulus, mungkin 2 gagal dan 1 flaky, sebab yang sama |
+| session_configuration | 24 | lulus (spec AMS dilewati) |
+
+Membaca kegagalan:
+
+```bash
+jq -r '.[]|.SpecReports[]|select(.State=="failed" or .State=="panicked")|"\(.ContainerHierarchyTexts|join(" > ")) > \(.LeafNodeText)\n  \(.Failure.Location.FileName):\(.Failure.Location.LineNumber)\n  \(.Failure.Message)"' reports/report-*.json
+```
+
+Kalau pesan kegagalan memuat `112112` (Lobby menolak koneksi karena batas CCU) atau `10244` (antrean login penuh), itu batas Shared Cloud, bukan bug. Tunggu sekitar 1 jam atau jalankan suite berikutnya dulu.
+
+Setelah setiap run, Makefile menghapus test user yang dibuat lewat `make cleanup-test-users` (daftarnya dicatat di `state/test-users/<TEST_RUN_ID>/`).
+
+## Langkah 5 · AFT-535 (sekitar 45 menit)
+
+### 5a · Reproduksi
+
+```bash
+TEST_DIRECTORY=abqa/foundation/iam FOCUS_FILE=admin_portal_logout_test.go \
+  LABEL_FILTER="ABQA-TC-6972" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+```
+
+Suite IAM bisa boot tanpa fixture. Tanpa `FIXTURE_STATE_FILE`, login fixture game-admin di `BeforeSuite` dilewati (`iam_suite_test.go:222-226`).
+
+Catat di langkah mana test gagal. Ada dua kemungkinan:
+
+1. **Gagal di "Step 1 - Logging in".** Test login dengan `api.LoginAdminTestClient(testConfig)`, yang memakai `testConfig.BaseUrl`. Di Shared Cloud nilai itu adalah URL game, jadi client Admin Portal ditolak dengan 20030. Perbaikannya: pakai `api.LoginStudioAdminTestClient(testConfig)`. Fungsi ini login dengan client Admin Portal ke URL studio di Shared Cloud, dan ke `BaseUrl` biasa di environment lain (`api/test_client.go:1358-1366`). Ubah baris 35, lalu jalankan ulang.
+2. **Gagal di langkah terakhir** dengan pesan "the token used before logout should be revoked and rejected after logout". Ini gejala yang sama dengan tiket (di ab-dev).
+
+### 5b · Penyebabnya (sudah dicek di kode)
+
+Test memanggil `logoutClient.Logout()`. Fungsi itu memanggil `POST /iam/v3/logout` (`api/test_client.go:1252-1255`).
+
+Di IAM, endpoint itu hanya menghapus cookie `access_token` dan `refresh_token`. Ia baru memasukkan token ke revocation list kalau `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (`core/justice-iam-service/pkg/oauth/api/v3handlers.go:10050`). Default flag itu `false` (`main.go:126`, `deployment/k8s/kustomize-manifest/configmap.service.yaml:281`). Tidak ada overlay di `infra/deployments` yang mengubahnya.
+
+Jadi access token lama tetap valid sampai kedaluwarsa (default 3600 detik). Test menunggu 10 detik, mendapat 200 terus, lalu gagal.
+
+Tiga hipotesis di tiket dan jawabannya:
+
+| Hipotesis tiket | Jawaban dari kode |
+| --- | --- |
+| 1. Revocation butuh lebih dari 10 detik | Salah. IAM memuat ulang revocation list dari Redis setiap 1 detik (`server/server.go:453-456`). Token yang benar-benar di-revoke ditolak dalam 1-2 detik. |
+| 2. Token divalidasi lokal sebagai JWT sampai kedaluwarsa | Sebagian benar. IAM mengecek tanda tangan JWT secara lokal, tapi juga mengecek revocation list di setiap request (`pkg/apicommon/apicommon.go:416-447`). Masalahnya, token ini tidak pernah masuk ke list itu. |
+| 3. Perlu revoke eksplisit | Benar. `POST /iam/v3/oauth/revoke` dengan Basic auth dari client yang menerbitkan token memasukkan token ke revocation list (`v3handlers.go:506-622`). Kalau client-nya beda, IAM menjawab 400 `invalid_grant` dan tidak me-revoke apa pun. |
+
+Test ini meniru UI dengan benar. Menu My Account > Logout di Admin Portal memanggil `LogoutPage` → `clearCurrentSessionAndRedirectToLogin` → `doLogout`, yang juga hanya `POST /iam/v3/logout` (`web/justice-adminportal-website/modules/ap-global-shared/src/session-premium/sessionUtilsPremium.ts:48-66`). Yang salah adalah ekspektasinya: dengan konfigurasi default, logout produk memang tidak me-revoke access token.
+
+Ini sama dengan yang kamu kenal dari RPS Arena. [revocationList.ts](../apps/server/src/ags/revocationList.ts) hanya menolak token yang sudah masuk revocation list. Token yang tidak pernah di-revoke tetap lolos.
+
+### 5c · Perbaikan test (rekomendasi)
+
+Buat test memeriksa dua hal yang benar-benar terjadi, dengan langkah yang jelas:
+
+1. Logout seperti UI: `logoutClient.Logout()` tidak error, dan token repository lokal kosong. Ini sudah ada di test.
+2. Revoke token yang tadi ditangkap secara eksplisit: `logoutClient.RevokeUsersToken(capturedAccessToken)`. Wrapper ini sudah ada (`api/iam.go:280-286`) dan memanggil `POST /iam/v3/oauth/revoke` dengan client Admin Portal, client yang sama yang menerbitkan token. Admin Portal sendiri me-revoke dengan cara yang sama, Basic auth `clientId:` dengan secret kosong (`modules-sdk/ap-sdk-iam/src/custom/clients/IamOAuthClient.ts:52-66`).
+3. Ekspektasi `Eventually(..., "10s", "1s").Should(Equal(http.StatusUnauthorized))` tetap ada. Sekarang ia lulus dalam 1-2 detik.
+4. Perbarui komentar di atas `Describe`: logout UI hanya menghapus cookie kecuali `REVOKE_TOKEN_ON_LOGOUT_ENABLED` aktif, jadi revocation token diperiksa lewat revoke eksplisit.
+
+Perubahan ini tidak menambah wrapper baru, jadi `mutation-audit` tidak terpengaruh. `RevokeUsersToken` me-revoke satu token milik akun test, bukan singleton namespace.
+
+Jalankan ulang perintah 5a. Hasil yang diharapkan: `Ran 1 of N Specs ... 1 Passed`.
+
+Kalau kamu memilih tidak mengubah semantik test, alternatifnya adalah menulis temuan 5b sebagai komentar di AFT-535 dan membiarkan keputusan ke pemilik tiket. Komentar tiket tidak memerlukan rapat atau pesan langsung ke siapa pun.
+
+## Langkah 6 · Rusak dengan sengaja (15 menit)
+
+Tujuannya membuktikan bahwa assertion 401 benar-benar bisa menangkap token yang tidak di-revoke.
+
+1. Beri komentar pada baris `RevokeUsersToken(...)` yang kamu tambahkan.
+2. Jalankan ulang perintah 5a.
+3. Hasil yang diharapkan: gagal setelah 10 detik, di `admin_portal_logout_test.go` pada baris `Eventually`, dengan pesan "the token used before logout should be revoked and rejected after logout" dan `Expected <int>: 200 to equal <int>: 401`. Ini persis gejala tiket.
+4. Kembalikan baris tadi, jalankan lagi, pastikan lulus.
+
+Catat ketiga hasil (lulus → merah → lulus) beserta waktunya. Itu bahan Prove.
+
+Satu percobaan tambahan yang berguna untuk tiket: ganti revoke dengan client yang berbeda, misalnya buat `TestClient` dengan game client lalu panggil `RevokeUsersToken` dari situ. Hasil yang diharapkan: error 400 `invalid_grant` "the token is not issued by the client", dan probe tetap 200.
+
+## Langkah 7 · PR (20 menit)
+
+```bash
+make lint   # catatan: check-mutation-matrix sudah gagal di master e91a6bb
+            # (15 wrapper dari PR #424 belum diklasifikasi), bukan karena perubahanmu
+git add tests/abqa/foundation/iam/admin_portal_logout_test.go
+git commit -m "fix(iam): revoke the captured token in the admin logout test (AFT-535)"
+git push -u origin AFT-535-admin-logout-revocation
+```
+
+Deskripsi PR:
+
+- **Problem**: ABQA-TC-6972 gagal karena `POST /iam/v3/logout` tidak me-revoke access token kecuali `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (default `false`). Sertakan path:baris dari 5b.
+- **Change**: login lewat `LoginStudioAdminTestClient` (kalau 5a.1 terjadi), revoke eksplisit, dan komentar yang diperbarui.
+- **How I proved the test can fail**: tanpa revoke eksplisit, test merah setelah 10 detik dengan 200 ≠ 401. Dengan revoke, lulus dalam sekitar 2 detik. Sebutkan environment-nya (Shared Cloud internal, namespace QA pribadi).
+
+PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prove M8.
+
+## Langkah 8 · Bersihkan (10 menit)
+
+- `make cleanup-test-users` tanpa argumen menampilkan run yang belum dibersihkan. Jalankan dengan `TEST_RUN_ID=<id>` untuk run yang tersisa.
+- Sisa di namespace QA setelah sanity: 3 session template `testPartySanity-FRIENDS_OF_*`, stat `play-auto-mmr`, dan extra platform `accelbyte` di konfigurasi matchmaking. Hapus lewat Admin Portal, atau hapus namespace `dzakwan-m8qa` sekalian kalau tidak dipakai lagi.
+- Jangan commit `.env` dan folder `reports/`.
+
+## Catatan hasil
+
+| Item | Hasil |
+| --- | --- |
+| chat | |
+| lobby | |
+| party | |
+| game_session | |
+| matchmaking_v2 | |
+| session_configuration | |
+| ABQA-TC-6972 sebelum perbaikan (langkah gagal, pesan) | |
+| ABQA-TC-6972 setelah perbaikan (waktu sampai 401) | |
+| Revoke dimatikan (merah) | |
+| PR | |
+
+## Sumber
+
+- `qa/integration-tests` `e91a6bb`: `tests/abqa/foundation/iam/admin_portal_logout_test.go`, `tests/abqa/foundation/iam/iam_suite_test.go:222-226`, `api/test_client.go:1244-1261, 1279-1366, 1374-1400`, `api/iam.go:280-286`, `model/config.go:245-255, 341-361`, `Makefile` (target `test-by-directory`, `cleanup-test-users`), `CHANGELOG.md:1729-1736`.
+- `core/justice-iam-service` `ea6a1248e`: `pkg/oauth/api/v3api.go:156, 1100`, `pkg/oauth/api/v3handlers.go:506-622, 10018-10060`, `pkg/apicommon/apicommon.go:416-447`, `server/server.go:453-456`, `main.go:126, 1952-1957`.
+- `accelbyte-go-sdk` v0.89.0: `services-api/pkg/service/iam/auth.go:784-806` (`OAuth20Service.Logout` me-revoke lewat `/iam/v3/oauth/revoke`; `TestClient.Logout` tidak memakainya).
+- `web/justice-adminportal-website` `cb8ee8b`: `modules/ap-global-ui/src/LogoutPage.tsx`, `modules/ap-global-shared/src/session-premium/sessionUtilsPremium.ts:48-116`, `modules-sdk/ap-sdk-iam/src/custom/clients/IamOAuthClient.ts:34-66`.
+- Jira AFT-535 (dibaca 2026-12-03).

@@ -23,8 +23,8 @@ Materi Learn v2 (2026-12-03): satu pelajaran per sub-poin program, dua halaman. 
 | M8.2a | promptfoo | Anatomi config, `agent-provider.mjs`, tiga jenis assertion, ATRI-01, ambang A/B | siap (tidak dijalankan; contoh mini provider `echo` ditolak izin sesi) |
 | M8.2b | Red-team setup in `ags-assistant` | `purpose`/plugins/strategies, generate → eval → summarize, serangan vs pertahanan di kode | siap (tidak dijalankan: butuh model, config rusak) |
 | M8.2c | AI Plugin regression harness | `ab-external-marketplace/evals`, case AFT-206, container Codex read-only, evidence dan routing terpisah | siap (run nyata: 20 test evidence adapter PASS) |
-| Do | Do | Sanity suite, satu test QA, rusak kode sampai merah | belum |
-| Prove | Prove | PR test yang di-merge + catatan cara membuktikan test bisa gagal | belum |
+| Do | Do | Sanity suite ke namespace QA baru di studio `dzakwan`; tiket AFT-535 (ABQA-TC-6972 admin logout); rusak test sampai merah | panduan siap 2026-12-03: [m8-do.md](m8-do.md). Belum dikerjakan |
+| Prove | Prove | PR test yang di-merge + catatan cara membuktikan test bisa gagal | belum (PR AFT-535, langkah 7 panduan) |
 | Meet | Meet | QA engineer di product team | dilewati (keputusan user 2026-12-02: tanpa menghubungi karyawan lain) |
 
 ## Materi
@@ -80,6 +80,8 @@ Cara menjalankan test Cloud Save tanpa mengubah monorepo: salin repo ke folder s
 7. (CSM) `TestDeleteClusterIntegrationTestSuite/TestDeleteCluster_Success_WithIntegrations` gagal konsisten di dua run lokal (`delete_cluster_integration_test.go:231-232`: resource dan integration masih ada setelah saga). Lima test lain di suite yang sama lulus. Tidak diselidiki lebih jauh.
 
 ## Catatan
+
+- Do (riset 2026-12-03): tiket AFT terbuka yang cocok hanya AFT-535. AFT-247 sudah tertangani PR #427, AFT-260 Done, semua item AFT-261 sudah berlabel di repo; tiket aktif lain dikerjakan Faiz. Akar masalah AFT-535: `TestClient.Logout()` memanggil `POST /iam/v3/logout`, yang hanya me-revoke token kalau `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (default `false`, tidak di-override di `infra/deployments`). Logout UI Admin Portal juga hanya memanggil endpoint ini. Revoke eksplisit (`POST /iam/v3/oauth/revoke` dengan client penerbit) ditolak IAM dalam 1-2 detik (cache revocation 1 detik).
 
 - `mutation-audit` di `qa/integration-tests` bukan mutation testing. Skill ini mengklasifikasi wrapper API yang mengubah singleton namespace (misalnya grup `GCloudsavePlugin`: `UpdatePluginConfig`, `DeletePluginConfig`) supaya `run-cycle` tidak menjadwalkan suite yang bentrok.
 - 8 suite memanggil `util.RefuseIfParallel()` (device_ban, gdpr, login_allowlist, login_queue, steam_multi_app_ids, lobby di abqa, sanity, smoke). `docs/HOWTO-QA-AUTOMATION.md:1219` masih menulis "Start with 2-4 runners", bertentangan dengan penjelasan di atasnya.
