@@ -162,7 +162,10 @@ GAME_CLIENT_SECRET=
 
 ```bash
 make build    # sekali: image Docker justice-play-automation-test:latest
+mkdir -p state storage builds reports   # sekali: folder yang di-mount ke container
 ```
+
+`mkdir -p state` wajib di clone baru. Target `test-by-directory` me-mount `state/` (tempat ledger test user) tapi tidak membuatnya. Hanya target `test` dan `compile-tests` yang membuatnya (`Makefile:256-258, 282-285`). Tanpa folder ini Docker berhenti dengan `bind source path does not exist: .../state/` dan `Error 125`. Isi `state/` sudah di-gitignore.
 
 Jalankan satu suite per perintah, dari yang paling kecil. Tempel **satu baris**, tunggu sampai selesai dan baca hasilnya, baru baris berikutnya:
 
