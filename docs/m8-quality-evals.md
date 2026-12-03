@@ -6,27 +6,42 @@ Checklist untuk menyelesaikan M8 New Engineer Program. Tracker: Notion → datab
 
 ## Status
 
-| Item | Tipe | Isi | Status |
+Materi Learn v2 (2026-12-03): satu pelajaran per sub-poin program, dua halaman. Versi 1 (satu cerita Cloud Save) diganti atas permintaan user.
+
+| Kode | Sub-poin program | Pelajaran | Status |
 | --- | --- | --- | --- |
-| M8.1 | Learn | Level test: unit + integration (testify, `docker-compose-test.yaml`, testcontainers di CSM), `extend-system-test`, `qa/integration-tests` (Ginkgo + Gomega di atas Go SDK, fixture, label, `RUNNER_COUNT=1`, skill `mutation-audit`), Playwright + QMetry, mutation testing | materi siap 2026-12-02 (bab 1-7) |
-| M8.2 | Learn | Eval fitur AI: tiga gaya eval di `ags-assistant` (Jest offline, promptfoo, playbook), `ATRI-01`, grader, ambang A/B, red team; harness AI plugin `ab-external-marketplace` | materi siap 2026-12-02 (bab 8-9) |
-| M8 Do | Do | Jalankan suite QA ke namespace dev, ambil atau tambah satu test, rusak kode dan lihat test merah | belum |
-| M8 Prove | Prove | PR test yang di-merge, dengan catatan cara membuktikan test bisa gagal | belum |
+| M8.1a | Unit tests | Cloud Save `MergeJSONValue`, testify, `make ci-unit` sebagai gate PR, satu mutasi yang membuat test merah | siap 2026-12-03 (run nyata) |
+| M8.1b | Integration tests | Cloud Save + MongoDB, `docker-compose-test.yaml`, `make ci-test` nightly report-only | siap (run nyata: 4 PASS dengan MongoDB lokal, FAIL setelah 15 detik tanpa MongoDB) |
+| M8.1c | testcontainers | Custom Service Manager, `//go:build integration`, `postgres.RunContainer`, `ryuk`; core service tidak memakainya | siap (run nyata: 5 PASS, 1 FAIL) |
+| M8.1d | `extend-system-test` | Runner sendiri, `TestCaseAppDeployment`, concurrency 5, credential lokal vs SSM | siap (tidak dijalankan: butuh credential dan berbiaya) |
+| M8.1e | Ginkgo over the Go SDK | Spec → wrapper `api/` → SDK, ABQA-TC-10315, konstruksi Ginkgo, sanity suite | siap (run nyata: `-ginkgo.dry-run`, 1 dari 43 spec) |
+| M8.1f | `RUNNER_COUNT=1` | `--procs`, AFT-153, `RefuseIfParallel` (8 suite), tiga level paralelisme | siap |
+| M8.1g | Fixtures | Interface `Fixture`, `statistics.go`, `was_existing`, state file, ledger test user | siap (tidak dijalankan: membuat resource di namespace) |
+| M8.1h | `mutation-audit` skill | Generator, registry, matrix, `suite-conflicts.sh`, `PublishDraftStore` → `GStore` | siap (run nyata: `--check` FAILED, `--audit` 15 kandidat baru) |
+| M8.1i | Playwright | Projects + storageState, page object `AdminGameRecordsPage`, JES-TC-3796 | siap (tidak dijalankan: akun dari Vault) |
+| M8.1j | QMetry | TC/TR, master vs clone, `run-cycle` langkah 1-8, regex kunci TC, satu PUT per TC | siap (tidak dijalankan: `QMETRY_API_KEY`) |
+| M8.2a | promptfoo | Anatomi config, `agent-provider.mjs`, tiga jenis assertion, ATRI-01, ambang A/B | siap (tidak dijalankan; contoh mini provider `echo` ditolak izin sesi) |
+| M8.2b | Red-team setup in `ags-assistant` | `purpose`/plugins/strategies, generate → eval → summarize, serangan vs pertahanan di kode | siap (tidak dijalankan: butuh model, config rusak) |
+| M8.2c | AI Plugin regression harness | `ab-external-marketplace/evals`, case AFT-206, container Codex read-only, evidence dan routing terpisah | siap (run nyata: 20 test evidence adapter PASS) |
+| Do | Do | Sanity suite, satu test QA, rusak kode sampai merah | belum |
+| Prove | Prove | PR test yang di-merge + catatan cara membuktikan test bisa gagal | belum |
 | Meet | Meet | QA engineer di product team | dilewati (keputusan user 2026-12-02: tanpa menghubungi karyawan lain) |
 
 ## Materi
 
 | Artifact | Isi |
 | --- | --- |
-| [Satu Fitur, Enam Test](https://claude.ai/artifact/EoRyWBfPoidMXk1q9zG4SP) | **Mulai di sini.** Satu cerita (sekitar 25 menit): fitur merge Cloud Save diikuti dari unit test sampai Playwright, mutation testing yang dijalankan sungguhan, lalu eval promptfoo untuk agent alert triage. Tabel rangkuman di akhir memetakan level test ke apa yang ditangkap dan apa yang lolos |
+| [Hub M8](https://claude.ai/artifact/EoRyWBfPoidMXk1q9zG4SP) | **Mulai di sini.** Tabel teks program → pelajaran, tautan ke dua halaman |
+| [M8.1 Testing levels](https://claude.ai/artifact/EoRyWBfPoidMXk1q9zG4SP) → `m8-1.html` | 10 pelajaran, M8.1a-M8.1j |
+| [M8.2 Evals for AI features](https://claude.ai/artifact/EoRyWBfPoidMXk1q9zG4SP) → `m8-2.html` | 3 pelajaran, M8.2a-M8.2c |
 
-## Contoh berjalan
+## Contoh per level (dipakai di pelajaran)
 
 Fungsi `MergeJSONValue` di `core/justice-cloudsave-service/pkg/utils/recordutils.go` (merge record lama dan baru untuk endpoint append).
 
 | Level | File | Jalan kapan | Memblokir PR |
 | --- | --- | --- | --- |
-| Unit | `pkg/utils/recordutils_test.go` (9 test, testify) | PR, `make test-unit` | Ya |
+| Unit | `pkg/utils/recordutils_test.go` (9 test, testify) | PR, `make ci-unit` (laptop: `make test-unit`) | Ya |
 | Integration | `pkg/storage/mongodb/game_record_test.go` (MongoDB dari `docker-compose-test.yaml`) | nightly, `make ci-test`, report-only | Tidak |
 | testcontainers | `extend/custom-service-manager/modules/common/tests/suite.go` | `make test-integration` | Tidak |
 | Extend system | `extend/extend-system-test/tests/scenario/overridablefeature/overridable.go:92-162` | runner sendiri, GitLab | Tidak |
@@ -47,6 +62,7 @@ Mutation testing manual (salinan repo Cloud Save, 2026-12-02): 10 mutasi di `Mer
 | `extend/custom-service-manager` | `dd48e6b` |
 | `web/justice-adminportal-website` | `cb8ee8b` |
 | `extend/ags-assistant` | `de73097` |
+| `accelbyte/ab-external-marketplace` (clone read-only) | `b0285af` |
 | `github.com/emicklei/go-restful/v3` | `v3.12.0` (`container.go:28, 42`) |
 
 Confluence (dibaca 2026-12-02): space AI: "Technical specification: Pi SDK provider for Promptfoo" (5159223305, v1). Space CQD: "QMetry Test Cycle Status Reporting for justice-adminportal-website (Design)" (5067374595), "Nightly Full Regression Schedule, Design Spec" (5105319953). Hanya judul dan ringkasan untuk CQD.
@@ -60,6 +76,8 @@ Cara menjalankan test Cloud Save tanpa mengubah monorepo: salin repo ke folder s
 3. (`ags-assistant`) Config `promptfooconfig-accelbyte-customer-support.yaml` dan red team-nya memakai `projectId: accelbyte-customer-support`, yang di-rename menjadi `accelbyte-basic-support` di commit `cae2d26` (2026-04-10). Apakah red team ini masih dijalankan dari tempat lain?
 4. (Program) Teks M8 menyebut testcontainers untuk unit/integration. Core service memakai `docker-compose-test.yaml`; testcontainers-go hanya di `custom-service-manager` dan `observability-manager`. Apakah program perlu diperbarui?
 5. (Do) "Run the sanity suite against your dev namespace": `tests/sanity/` hanya multiplayer dan butuh fixture namespace. Namespace mana yang dipakai untuk Do, dan apakah fixture-nya boleh dibuat di `dzakwan-rpsarena`?
+6. (`qa/integration-tests`) `go run ./cmd/gen-mutation-matrix --check` gagal di master `e91a6bb` (2026-12-03, Go 1.27.4): 15 wrapper baru belum diklasifikasi (13 wrapper inventory `*Raw` dan `RevokeUserEntitlement` dari PR #424 migrasi AAX-4085..4112, plus `UpdateGoal` yang wrapper-nya sudah ada sejak 2025-10) dan `mutation-matrix.generated.json` basi. Artinya `make lint` gagal di commit ini. Apakah pipeline QA menjalankan lint?
+7. (CSM) `TestDeleteClusterIntegrationTestSuite/TestDeleteCluster_Success_WithIntegrations` gagal konsisten di dua run lokal (`delete_cluster_integration_test.go:231-232`: resource dan integration masih ada setelah saga). Lima test lain di suite yang sama lulus. Tidak diselidiki lebih jauh.
 
 ## Catatan
 
@@ -68,5 +86,7 @@ Cara menjalankan test Cloud Save tanpa mengubah monorepo: salin repo ke folder s
 - `extend-system-test`: `makefile:32` (`test_cicd`) memanggil binary tanpa subcommand `run` dan dengan flag yang tidak ada di `main.go`. README menautkan `tests/tests.go`, padahal `tests/test.go`.
 - `ags-assistant`: repo tidak punya file pipeline CI; `make test` menjalankan Jest dengan `--network=none`. `CLAUDE.md:43-45` dan `tests/promptfoo/README.md` menyebut script yang tidak ada (`npm run eval`, `eval:watch`, `promptfooconfig.yaml`). `redteam:summarize` membaca `output/redteam-results.json`, sedangkan eval menulis ke `redteam-results-accelbyte-customer-support.json`.
 - `qa/integration-tests/INTEGRATION-CHECK.md` adalah laporan verifikasi milestone v1 (2026-02-05), bukan panduan menjalankan integration check.
-- Eval Jest offline `ags-assistant` tidak dijalankan karena `node_modules` belum terpasang di monorepo. Promptfoo tidak dijalankan (butuh API key dan biaya).
+- Eval Jest offline `ags-assistant` tidak dijalankan karena `node_modules` belum terpasang di monorepo. Promptfoo tidak dijalankan (butuh API key dan biaya). Contoh mini promptfoo dengan provider `echo` (tanpa model) lewat `npx promptfoo@0.120.20` ditolak classifier izin sesi pada 2026-12-03.
+- Integration test Cloud Save butuh env `REALM_NAME` dan `CACHE_REDIS_TTL` walaupun keduanya punya `envDefault`; tanpa itu suite berhenti dengan `required environment variable ... is not set`. Tanpa MongoDB, `mongo.Connect` tidak langsung gagal; operasi pertama gagal setelah 15 detik.
+- Harness AI plugin: 22 case (`ags` 20, `ags-extend` 2), semuanya satu `llm-rubric`. `Jenkinsfile.ci` hanya menjalankan `uv run pytest`; model eval dan test Node di `evals/` tidak jalan di CI. Routing dengan provider Codex selalu `unsupported`; provider Pi masih opt-in (ADR proposed).
 - Tidak ada repo, environment, tiket, atau halaman Confluence yang diubah.
