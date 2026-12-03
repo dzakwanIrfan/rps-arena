@@ -164,20 +164,24 @@ GAME_CLIENT_SECRET=
 make build    # sekali: image Docker justice-play-automation-test:latest
 ```
 
-Jalankan satu suite per perintah, dari yang paling kecil:
+Jalankan satu suite per perintah, dari yang paling kecil. Tempel **satu baris**, tunggu sampai selesai dan baca hasilnya, baru baris berikutnya:
 
 ```bash
-TEST_DIRECTORY=sanity/chat  LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
-TEST_DIRECTORY=sanity/lobby LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
-TEST_DIRECTORY=sanity/party LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
-TEST_DIRECTORY=sanity/game_session LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
-TEST_DIRECTORY=sanity/matchmaking_v2 LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
-TEST_DIRECTORY=sanity/session_configuration LABEL_FILTER="!AMS" RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/chat  LABEL_FILTER='!AMS' RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/lobby LABEL_FILTER='!AMS' RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/party LABEL_FILTER='!AMS' RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/game_session LABEL_FILTER='!AMS' RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/matchmaking_v2 LABEL_FILTER='!AMS' RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+TEST_DIRECTORY=sanity/session_configuration LABEL_FILTER='!AMS' RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
 ```
+
+Pakai tanda kutip **tunggal** `'!AMS'`. Di bash interaktif, `!` di dalam tanda kutip ganda dibaca sebagai history expansion ("ulangi perintah terakhir yang diawali AMS"), lalu bash menolak perintahnya dengan `bash: !AMS: event not found` sebelum `make` sempat jalan. Alternatifnya, matikan history expansion di terminal itu dengan `set +H`. Di dalam Makefile nilainya aman, karena Makefile menjalankan perintah lewat `/bin/sh` non-interaktif (`Makefile:20-21`).
+
+Tanda filter terbaca: di awal output Ginkgo ada baris `Will run N of M specs`.
 
 Hal yang perlu diperhatikan:
 
-- Tulis `LABEL_FILTER="!AMS"` persis seperti itu. `session_configuration` hanya melewati pengecekan fleet kalau filternya sama persis dengan string ini. String lain, misalnya `"!AMS && !P2P"`, membuatnya mencari fleet AMS lalu gagal.
+- Tulis nilai `!AMS` persis seperti itu. `session_configuration` hanya melewati pengecekan fleet kalau filternya sama persis dengan string ini. String lain, misalnya `"!AMS && !P2P"`, membuatnya mencari fleet AMS lalu gagal.
 - Lewati `sanity/mpv2_with_ams` (butuh `FLEET_ID`; dengan `!AMS` jumlah spec-nya 0 dan target `make` gagal) dan `sanity/p2p` (butuh TURN server).
 - Setiap suite membuat session template, ruleset, dan match pool sendiri dengan nama acak. Kamu tidak perlu menyiapkan apa pun.
 
