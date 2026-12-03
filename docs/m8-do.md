@@ -16,6 +16,14 @@ Repo kerja: `~/projects/ags-pseudo-monorepo/qa/integration-tests` (master `e91a6
 - Jangan isi `FIXTURE_STATE_FILE`. Tanpa itu, test membaca `.env` saja. Kalau diisi, state milik environment lain bisa diam-diam mengganti namespace target (`model/config.go:341-361`).
 - Satu suite per run, `RUNNER_COUNT=1`, `RETRY_COUNT=1`. Shared Cloud membatasi sekitar 30 user online per namespace dan 500 request per menit per user.
 
+## Ke mana perubahanmu pergi
+
+- **`ags-pseudo-monorepo` hanya wadah.** Isinya clone repo-repo AccelByte yang diletakkan berdampingan. Setiap folder adalah repo git sendiri, dengan branch dan riwayat sendiri (`ags-pseudo-monorepo/CLAUDE.md:3-6`). Monorepo meng-ignore folder-folder itu (`.gitignore:205` untuk `qa/integration-tests/`).
+- **`qa/integration-tests` adalah repo QA sungguhan.** Remote-nya `git@ssh.bitbucket.org:accelbyte/justice-play-automation-test.git`. Branch dan PR dari folder ini masuk ke repo QA itu, bukan ke monorepo. Commit lokal tidak ke mana-mana sampai kamu push.
+- **PR ini tidak bisa mengubah service.** Repo QA hanya berisi test dan tool, tanpa deploy apa pun. Kode IAM ada di repo terpisah (`justice-iam-service`).
+- **Tapi master repo QA dijalankan setiap malam.** Pipeline QA terpisah (`test-qa-automation-pipeline` di GitLab) mengambil master dan menjalankan cycle dari `config/test-cycles.yaml`. Suite `foundation/iam` ada di 24 cycle, termasuk environment produksi pelanggan (`dh-prod`, `starbreeze-prod`, `shrapnel-prod`, `shared-cloud-prod`, dan lainnya). Hasilnya dilapor ke QMetry. Jadi PR yang salah tidak merusak service, tapi bisa membuat laporan nightly salah (merah palsu atau hijau palsu) dan menjalankan efek samping test di environment itu.
+- **Efek samping perubahan yang direkomendasikan kecil.** Test login sebagai sesi baru, lalu me-revoke token sesi itu saja. `POST /iam/v3/oauth/revoke` hanya mencabut satu token yang dikirim (`justice-iam-service/pkg/oauth/api/v3handlers.go:622`), bukan semua sesi akun admin. Sesi admin yang dipakai suite lain punya token sendiri dan tidak terdampak.
+
 ---
 
 ## Langkah 0 · Persiapan (10 menit)
@@ -25,7 +33,10 @@ cd ~/projects/ags-pseudo-monorepo/qa/integration-tests
 git checkout master && git pull
 git checkout -b AFT-535-admin-logout-revocation
 docker info >/dev/null && echo docker-ok
+git remote -v    # harus justice-play-automation-test, bukan ags-pseudo-monorepo
 ```
+
+Branch ini dibuat di repo QA (`justice-play-automation-test`), bukan di monorepo.
 
 ## Langkah 1 · Siapkan namespace QA di Admin Portal (20 menit, kamu yang klik)
 
@@ -174,11 +185,23 @@ Tujuannya membuktikan bahwa assertion 401 benar-benar bisa menangkap token yang 
 3. Hasil yang diharapkan: gagal setelah 10 detik, di `admin_portal_logout_test.go` pada baris `Eventually`, dengan pesan "the token used before logout should be revoked and rejected after logout" dan `Expected <int>: 200 to equal <int>: 401`. Ini persis gejala tiket.
 4. Kembalikan baris tadi, jalankan lagi, pastikan lulus.
 
+Perubahan perusak hanya untuk percobaan lokal. Jangan di-commit. Sebelum lanjut, `git diff` harus hanya berisi perbaikan dari langkah 5c.
+
 Catat ketiga hasil (lulus → merah → lulus) beserta waktunya. Itu bahan Prove.
 
 Satu percobaan tambahan yang berguna untuk tiket: ganti revoke dengan client yang berbeda, misalnya buat `TestClient` dengan game client lalu panggil `RevokeUsersToken` dari situ. Hasil yang diharapkan: error 400 `invalid_grant` "the token is not issued by the client", dan probe tetap 200.
 
 ## Langkah 7 · PR (20 menit)
+
+Checklist sebelum push, supaya tidak merusak apa pun:
+
+- [ ] `git remote -v` menunjuk `justice-play-automation-test`, dan branch aktif bukan `master`. Jangan pernah push ke `master`.
+- [ ] `git fetch && git diff origin/master --stat` hanya menampilkan `tests/abqa/foundation/iam/admin_portal_logout_test.go`.
+- [ ] `go vet ./tests/abqa/foundation/iam/...` bersih (atau `make lint`, lihat catatan di bawah).
+- [ ] Test lulus di namespace QA pribadimu. Jangan menjalankan test ini ke environment lain, terutama yang berakhiran `-prod`.
+- [ ] Deskripsi PR menyebut efeknya di nightly: ABQA-TC-6972 berubah dari merah ke hijau di cycle yang memuat `foundation/iam`, dan satu-satunya efek samping baru adalah revoke satu token sesi test.
+
+Push branch hanya membuat branch terlihat di Bitbucket. Tidak ada yang berubah di nightly sampai maintainer repo QA me-merge PR-nya.
 
 ```bash
 make lint   # catatan: check-mutation-matrix sudah gagal di master e91a6bb
