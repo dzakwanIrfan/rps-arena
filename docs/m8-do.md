@@ -674,6 +674,10 @@ Shared Cloud internal, personal namespace:
 Not run on ab-dev. `make lint` fails on master at `test-bash` (`test-auth-victim-coverage.sh`, `foundation/studio_registration`), unrelated to this file.
 ````
 
+**PR:** [#454](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/454) dibuka 2026-12-04 (commit `5ee3e6f6`).
+
+**Catatan PR #453 (2026-12-04):** Faiz approve dan minta sync dengan master. Setelah sync, ketiga build lulus, termasuk GitLab CI. Jadi dugaan sebelumnya keliru: kegagalan GitLab tadi bukan karena `test-bash` (`make lint`) yang memang gagal di master.
+
 **Sebelumnya:** run dengan `LABEL_FILTER=ABQA-TC-32697` sampai lulus. Lalu break: ganti `adminUser.RevokeUsersToken` menjadi `player.RevokeUsersToken`, test harus merah. Kembalikan kodenya, lalu commit `test(iam): cross-client token revocation is rejected (ABQA-TC-32697)`, `git push -u origin nojira_iam-cross-client-revoke`, dan buat PR.
 
 ## Catatan hasil
