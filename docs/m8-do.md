@@ -167,6 +167,8 @@ mkdir -p state storage builds reports   # sekali: folder yang di-mount ke contai
 
 `mkdir -p state` wajib di clone baru. Target `test-by-directory` me-mount `state/` (tempat ledger test user) tapi tidak membuatnya. Hanya target `test` dan `compile-tests` yang membuatnya (`Makefile:256-258, 282-285`). Tanpa folder ini Docker berhenti dengan `bind source path does not exist: .../state/` dan `Error 125`. Isi `state/` sudah di-gitignore.
 
+**Dipilih 2026-12-04: hanya suite `chat`** (2 spec), cukup untuk membuktikan setup benar. Teks program tidak mewajibkan semua suite. Lima suite lain di bawah tetap ada sebagai opsional.
+
 Jalankan satu suite per perintah, dari yang paling kecil. Tempel **satu baris**, tunggu sampai selesai dan baca hasilnya, baru baris berikutnya:
 
 ```bash
@@ -313,12 +315,12 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 
 | Item | Hasil |
 | --- | --- |
-| chat | |
-| lobby | |
-| party | |
-| game_session | |
-| matchmaking_v2 | |
-| session_configuration | |
+| chat | Lulus 2026-12-04 (run `make-20261204T014419-222652`): 2 of 2 specs dalam 58,7 detik; cleanup 8 test user dihapus, 0 gagal |
+| lobby | dilewati (keputusan 2026-12-04) |
+| party | dilewati (keputusan 2026-12-04) |
+| game_session | dilewati (keputusan 2026-12-04) |
+| matchmaking_v2 | dilewati (keputusan 2026-12-04) |
+| session_configuration | dilewati (keputusan 2026-12-04) |
 | ABQA-TC-6972 sebelum perbaikan (langkah gagal, pesan) | |
 | ABQA-TC-6972 setelah perbaikan (waktu sampai 401) | |
 | Revoke dimatikan (merah) | |
