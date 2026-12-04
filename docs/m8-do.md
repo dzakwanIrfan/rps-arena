@@ -546,6 +546,39 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 - Sisa di namespace QA setelah sanity: 3 session template `testPartySanity-FRIENDS_OF_*`, stat `play-auto-mmr`, dan extra platform `accelbyte` di konfigurasi matchmaking. Hapus lewat Admin Portal, atau hapus namespace `dzakwan-m8qa` sekalian kalau tidak dipakai lagi.
 - Jangan commit `.env` dan folder `reports/`.
 
+## Langkah 9 · Bonus: tambah satu test case baru (belum dikerjakan)
+
+Tujuannya merasakan alur lengkap "add one missing test case": TC dibuat di QMetry, lalu spec Ginkgo memakai key-nya. Ini terpisah dari PR #453.
+
+**Test case:** revoke access token dengan client yang tidak menerbitkannya harus ditolak, dan token tetap valid.
+
+- **Belum ada di repo.** Tidak ada spec dengan `invalid_grant` atau revoke lintas client. Aturannya hanya ada sebagai komentar di `api/test_client.go:1764-1767`.
+- **Bahan yang sudah tersedia, tanpa wrapper baru:**
+  - `api.SpawnUserTestClients(adminUser, testConfig, 1)` (`api/test_client.go:2386`) untuk membuat player di game client.
+  - `adminUser.RevokeUsersToken(tok)` (`api/iam.go:285-291`) untuk revoke dengan client admin portal.
+  - `errors.As` dengan `*o_auth2_0.TokenRevocationV3BadRequest` (pola di `tests/abqa/online/challenge/challenge_tied_retired_edit_test.go:314-317`).
+  - `player.PublicGetMyUser()` (`api/iam.go:264`) untuk mengecek token.
+  - `api.CleanupTestUsers` (`:2546`) untuk membersihkan user.
+- **Mutation matrix aman.** `RevokeUsersToken` diklasifikasikan PlayerWrite (`cmd/audit-e2e-validation/classify/overrides.go:87`).
+- **Belum terverifikasi.** Respons di Shared Cloud bisa 404/20030, bukan 400. Teks `error_description` juga belum diketahui. Karena itu observasi dijalankan dulu.
+
+**Alur QMetry yang ditemukan:**
+
+- Repo tidak punya panduan untuk membuat TC baru dari nol. `/migrate-qmetry` selalu mulai dari TC yang sudah ada.
+- Praktiknya, TC dibuat dulu di QMetry, lalu key-nya dipakai di `Label("ABQA-TC-NNNN")`.
+- Buat TC lewat UI QMetry (Test Case > **New**, project ABQA). Script `bin/qmetry/create-tc` butuh `QMETRY_API_KEY`.
+- Field penting (`.claude/skills/migrate-qmetry/SKILL.md:664-702`): Automation Status (None/In Progress/Automated), label Automated, dan folder yang sama dengan ABQA-TC-6972.
+- `bin/test-cycle/match-tests:104-107` mencocokkan label dengan TC di cycle. TC baru hanya ikut nightly kalau maintainer menambahkannya ke master cycle. Kita tidak menambahkannya.
+
+**Urutan pengerjaan:**
+
+1. Buat branch `nojira_iam-cross-client-revoke` dari `origin/master` terbaru, bukan dari branch AFT-535.
+2. Jalankan spec draf untuk observasi. Draf ini hanya mencatat status dan `error` dari respons revoke, tanpa token.
+3. Tulis assertion final: 400 `invalid_grant`, lalu `PublicGetMyUser` tetap 200 selama 3 detik dengan `Consistently`.
+4. Buat TC di QMetry. Isi Automation Status dengan Automated hanya setelah test lulus.
+5. Pasang key di `Label` dan di komentar `// QMetry:`. Pastikan test lulus. Lalu lakukan break: revoke dengan client player sendiri, test harus merah. Kembalikan kodenya.
+6. Jalankan `gofmt`, `go vet`, dan `make check-mutation-matrix`. Commit dengan pesan `test(iam): cross-client token revocation is rejected (ABQA-TC-NNNN)`, lalu buat PR. Deskripsi PR menyebut bahwa TC belum masuk cycle mana pun.
+
 ## Catatan hasil
 
 | Item | Hasil |
