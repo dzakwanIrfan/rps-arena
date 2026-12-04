@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Break run output</title>
+<style>
+  body { margin:0; background:#fff; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  .wrap { width: 900px; padding: 20px; }
+  .term { background:#1d2125; color:#dee4ea; border-radius:8px; padding:16px 18px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.55; white-space:pre; }
+  .dim { color:#8c9bab; } .red { color:#f87168; } .grn { color:#4bce97; } .yel { color:#f5cd47; }
+  .cap { font-size:12px; color:#626f86; margin-top:8px; }
+</style></head>
+<body><div class="wrap"><div class="term"><span class="dim">// admin_portal_logout_test.go, the only change for this run</span>
+<span class="dim">// Expect(logoutClient.RevokeUsersToken(capturedAccessToken)).To(Succeed(), "token revocation should succeed")</span>
+
+  STEP: Step 2 - Navigating to My Account dropdown &gt; Logout (clears the session cookies)
+  STEP: Verifying: the local token repository no longer holds a token
+  STEP: Step 3 - Revoking the captured access token explicitly
+  STEP: Verifying: the previously-issued access token is rejected (redirected to login / unauthorized)
+<span class="red">  [FAILED] Timed out after 10.000s.
+  the token used before logout should be revoked and rejected after logout
+  Expected
+      &lt;int&gt;: 200
+  to equal
+      &lt;int&gt;: 401</span>
+  In [It] at: tests/abqa/foundation/iam/admin_portal_logout_test.go:80
+
+<span class="red">FAIL!</span> -- 0 Passed | <span class="red">1 Failed</span> | 0 Pending | 24 Skipped</div>
+<div class="cap">Run make-20261204T023230-ac3519 (ABQA-TC-6972, Shared Cloud internal). Excerpt of the Ginkgo output; failure text and line taken from the run's JSON report.</div>
+</div></body></html>
