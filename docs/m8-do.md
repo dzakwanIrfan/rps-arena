@@ -559,7 +559,7 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 | ABQA-TC-6972 sebelum perbaikan (langkah gagal, pesan) | 2026-12-04 `make-20261204T015651-f07d00`: gagal di baris 50 (sebelum logout), 404 ≠ <300, sebab 20030 subdomain mismatch |
 | ABQA-TC-6972 setelah tahap 1 (harus 200 ≠ 401) | 2026-12-04 `make-20261204T021725-6ffa87`: lolos sanity check dan logout, gagal baris 72 setelah 10 detik, 200 ≠ 401 (gejala AFT-535) |
 | ABQA-TC-6972 setelah tahap 2 (waktu sampai 401) | 2026-12-04 `make-20261204T022630-95704e`: lulus, 1 of 25 specs dalam 6,4 detik; 401 sekitar 2 detik setelah revoke |
-| Revoke dimatikan (merah) | |
+| Revoke dimatikan (merah) | 2026-12-04 `make-20261204T023230-ac3519`: baris revoke dikomentari, gagal di baris 80 setelah 10 detik, 200 ≠ 401; Step 3 dan Verifying di timestamp yang sama (tidak ada panggilan revoke) |
 | PR | |
 
 ## Sumber
