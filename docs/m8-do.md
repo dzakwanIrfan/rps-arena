@@ -630,7 +630,51 @@ Kirim key `ABQA-TC-NNNN` yang didapat dari QMetry. Key itu akan dipasang di `Lab
 | --- | --- | --- |
 | Revoke harus memakai Basic auth dari client yang menerbitkan token (spec IAM 7.40.1, `TokenRevocationV3`) | `cross_client_token_revocation_test.go` | ABQA-TC-32697 |
 
-**Langkah berikutnya:** run dengan `LABEL_FILTER=ABQA-TC-32697` sampai lulus. Lalu break: ganti `adminUser.RevokeUsersToken` menjadi `player.RevokeUsersToken`, test harus merah. Kembalikan kodenya, lalu commit `test(iam): cross-client token revocation is rejected (ABQA-TC-32697)`, `git push -u origin nojira_iam-cross-client-revoke`, dan buat PR.
+**Run dengan label (2026-12-04):**
+
+| Run | Kondisi | Hasil |
+| --- | --- | --- |
+| `make-20261204T035124-b7d136` | spec final | lulus, 9,2 detik, 1 test user dihapus |
+| `make-20261204T035226-70fb05` | break: `player.RevokeUsersToken` | gagal di baris 53: `a revocation by another client should return 400, got <nil>` |
+
+Baris revoke sudah kembali ke `adminUser.RevokeUsersToken`.
+
+**Teks PR** (judul `test(iam): cross-client token revocation is rejected (ABQA-TC-32697)`). Tempel tanpa code block, pakai Ctrl+Shift+V.
+
+````markdown
+### What
+New spec `tests/abqa/foundation/iam/cross_client_token_revocation_test.go` for QMetry ABQA-TC-32697 (Foundation/Authentication and Authorization/[04122026] Cross-client token revocation; Severity P1, Owner Foundation).
+
+A player logs in on the game client, then the Admin Portal client tries to revoke that player's access token:
+- `POST /iam/v3/oauth/revoke` returns 400 with `error=invalid_grant` and `error_description="unable to revoke token: the token is not issued by the client"`
+- the player's token still reads `GET /iam/v3/public/users/me` for 3s afterwards (IAM refreshes its revocation cache every 1s).
+
+Until now this rule only lived in a comment (`api/test_client.go` `revokeSpawnedUserToken`).
+
+### Sources
+- IAM spec 7.40.1 `TokenRevocationV3`: "Requires authorized requests header with Basic Authentication from the client that established the token."
+- `justice-iam-service` `pkg/oauth/api/v3handlers.go` `TokenRevocationRequestHandlerV3`: the `tokenData.ClientID != clientID` branch.
+- The revoke route has no Bearer auth filter, so the Shared Cloud subdomain check does not apply.
+
+### Scope
+- One new file. No new `api/` wrapper, no namespace config touched; one throwaway player, cleaned up in `AfterEach`.
+- `check-mutation-matrix` passes (`RevokeUsersToken` is PlayerWrite).
+- Not added to any QMetry cycle, so nightly is unchanged until a maintainer adds it.
+
+### How I proved the test can fail
+Shared Cloud internal, personal namespace:
+`TEST_DIRECTORY=abqa/foundation/iam FOCUS_FILE=cross_client_token_revocation_test.go LABEL_FILTER=ABQA-TC-32697 RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory`
+
+| Run | State | Result |
+| --- | --- | --- |
+| make-20261204T035124-b7d136 | this PR | PASS (9.2s) |
+| make-20261204T035226-70fb05 | revoke sent by the player's own client (`player.RevokeUsersToken`) | FAIL at line 53: `a revocation by another client should return 400, got <nil>` |
+
+### Not verified
+Not run on ab-dev. `make lint` fails on master at `test-bash` (`test-auth-victim-coverage.sh`, `foundation/studio_registration`), unrelated to this file.
+````
+
+**Sebelumnya:** run dengan `LABEL_FILTER=ABQA-TC-32697` sampai lulus. Lalu break: ganti `adminUser.RevokeUsersToken` menjadi `player.RevokeUsersToken`, test harus merah. Kembalikan kodenya, lalu commit `test(iam): cross-client token revocation is rejected (ABQA-TC-32697)`, `git push -u origin nojira_iam-cross-client-revoke`, dan buat PR.
 
 ## Catatan hasil
 
