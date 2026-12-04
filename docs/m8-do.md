@@ -590,7 +590,9 @@ Tujuannya merasakan alur lengkap "add one missing test case": TC dibuat di QMetr
 - Spec `tests/abqa/foundation/iam/cross_client_token_revocation_test.go` belum di-commit.
 - `gofmt`, `go vet`, dan `check-mutation-matrix` bersih. Dry-run memilih 1 dari 26 spec.
 
-**Run konfirmasi:**
+**Run konfirmasi:** lulus 2026-12-04 (`make-20261204T033947-932939`): 1 dari 26 spec dalam 9,7 detik; 400 `invalid_grant` dengan teks yang sama persis dengan dokumentasi, token player tetap 200; 1 test user dihapus. QMetry: TC dibuat lewat `bin/qmetry/create-tc` setelah kamu menambahkan `QMETRY_API_KEY` ke `.env` repo QA (keputusan 2026-12-04).
+
+Perintahnya:
 
 ```bash
 cd ~/projects/ags-pseudo-monorepo/qa/integration-tests
