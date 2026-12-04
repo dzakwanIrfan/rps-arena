@@ -560,7 +560,7 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 | ABQA-TC-6972 setelah tahap 1 (harus 200 ≠ 401) | 2026-12-04 `make-20261204T021725-6ffa87`: lolos sanity check dan logout, gagal baris 72 setelah 10 detik, 200 ≠ 401 (gejala AFT-535) |
 | ABQA-TC-6972 setelah tahap 2 (waktu sampai 401) | 2026-12-04 `make-20261204T022630-95704e`: lulus, 1 of 25 specs dalam 6,4 detik; 401 sekitar 2 detik setelah revoke |
 | Revoke dimatikan (merah) | 2026-12-04 `make-20261204T023230-ac3519`: baris revoke dikomentari, gagal di baris 80 setelah 10 detik, 200 ≠ 401; Step 3 dan Verifying di timestamp yang sama (tidak ada panggilan revoke) |
-| PR | 2026-12-04 [PR #453](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/453), commit `95dd60da`, 23+/7-. Build GitLab CI gagal (log belum dicek; dugaan check-mutation-matrix yang sudah gagal di master). Menunggu review |
+| PR | 2026-12-04 [PR #453](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/453), commit `95dd60da`, 23+/7-. Build GitLab CI gagal; log tidak bisa dibuka (belum ada akses GitLab). Reproduksi lokal: gofmt, go vet, dan check-mutation-matrix lulus; `make lint` berhenti di langkah pertama `test-bash` karena `test-auth-victim-coverage.sh` gagal (`foundation/studio_registration` belum ada di `authenticating_suites`), sama persis di `origin/master` `6748bdc1`; `lint-outdated-dependencies` juga akan gagal karena SDK v0.89.1 tersedia (go.mod identik dengan master). Menunggu review |
 
 ## Teks untuk Jira dan PR
 
@@ -596,6 +596,41 @@ Not run on ab-dev. There `StudioBaseUrl` is empty, so the Shared Cloud part is a
 
 PR: <link>
 ````
+
+### Komentar Jira, versi tempel
+
+Editor Jira tidak mengubah `**tebal**` dan backtick saat di-paste, jadi versi ini tanpa penanda inline dan tanpa tabel. Tebalkan judul bagian dengan Ctrl+B bila mau.
+
+```text
+I looked into this while doing a new-engineer exercise and have a proposed fix in PR #453: https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/453
+I left the assignee and status as they are; the decision is yours.
+
+Root cause (from the IAM code, justice-iam-service @ ea6a1248e)
+- TestClient.Logout() calls POST /iam/v3/logout (api/test_client.go:1252-1255). That handler only clears the access_token/refresh_token cookies. It adds the token to the revocation list only when REVOKE_TOKEN_ON_LOGOUT_ENABLED=true (pkg/oauth/api/v3handlers.go:10050), and the default is false (main.go:126, deployment/k8s/kustomize-manifest/configmap.service.yaml:281). No overlay in infra/deployments sets it.
+- The Admin Portal UI logout (LogoutPage → doLogout) also only calls POST /iam/v3/logout, so the old access token staying valid until expiry (default 3600s) is the product's default behaviour, not a bug in the probe.
+
+Hypotheses in the ticket
+1. Propagation lag over 10s: no. IAM reloads its revocation cache every 1s (server/server.go:453-456). An explicitly revoked token returned 401 about 2s after revoke in my run.
+2. Local JWT validation only: partly. IAM also checks the revocation list on every request (pkg/apicommon/apicommon.go:416-447); the token is just never put on it.
+3. Explicit revoke needed: yes. POST /iam/v3/oauth/revoke with Basic auth of the issuing client (the Admin Portal client, empty secret) revokes it. TestClient.RevokeUsersToken already does this (api/iam.go:280-286).
+
+Extra finding on Shared Cloud (the ticket's "check another environment")
+On Shared Cloud internal (personal namespace dzakwan-m8qa) the spec fails earlier, before logout: the probe gets 404 errorCode 20030 "subdomain mismatch". The admin-portal token belongs to the studio namespace, the probe goes to the game subdomain (testConfig.BaseUrl), and IAM rejects that when SUBDOMAIN_VALIDATION_ENABLED is on (pkg/apicommon/authfilter.go:69-75, 513-539). Logging in with LoginStudioAdminTestClient and probing StudioBaseUrl fixes it; both fall back to BaseUrl off Shared Cloud.
+
+Runs (Shared Cloud internal, 2026-12-04, RETRY_COUNT=1)
+- make-20261204T015651-f07d00, master: fail before logout, 404 (20030)
+- make-20261204T021725-6ffa87, studio URL fix only: fail after 10s, 200 ≠ 401 (this ticket's symptom)
+- make-20261204T022630-95704e, + explicit revoke: pass, 401 ~2s after revoke
+- make-20261204T023230-ac3519, revoke line commented out: fail after 10s, 200 ≠ 401
+
+Not run on ab-dev. There StudioBaseUrl is empty, so the Shared Cloud part is a no-op; the revoke part should make it pass, but I have not verified it.
+```
+
+### Komentar PR #453 tentang build merah
+
+```text
+About the failed build: I can't open the GitLab log yet, so I reproduced the lint steps locally. gofmt, go vet ./tests/abqa/foundation/iam/ and check-mutation-matrix pass on this branch. make lint stops at its first step, test-bash: bin/test-cycle/tests/test-auth-victim-coverage.sh reports foundation/studio_registration missing from authenticating_suites. The same script fails the same way on origin/master (6748bdc1), and this PR doesn't touch bin/ or config/. lint-outdated-dependencies would also flag accelbyte-go-sdk v0.89.1, but go.mod is unchanged from master. If the CI failure is something else, a pointer to the failing job would help.
+```
 
 ### Deskripsi PR
 
