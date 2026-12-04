@@ -1,12 +1,10 @@
 # M8 Prove · AFT-535: a merged test PR and how I proved it can fail
 
-For M8 the Prove is a merged test PR plus a note on how I proved the test can fail. This is that note.
+For M8, the Prove is a merged test PR plus a note on how I proved the test can fail.
 
 ## Summary
 
-- **PR:** [justice-play-automation-test #453](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/453), "fix(iam): revoke the captured token in the admin logout test (AFT-535)".
-- **Merged:** 2026-12-04, into `master` as `0d8183b3` (squash), after Faiz approved it.
-- **Test:** ABQA-TC-6972, `tests/abqa/foundation/iam/admin_portal_logout_test.go`.
+My PR [justice-play-automation-test #453](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/453) fixes ABQA-TC-6972 (`tests/abqa/foundation/iam/admin_portal_logout_test.go`) for [AFT-535](https://accelbyte.atlassian.net/browse/AFT-535). Faiz approved it, and I merged it on 2026-12-04 into `master` as `0d8183b3` (squash).
 
 I picked AFT-535 because the test was red on every nightly run, so its result didn't tell us anything. Now it passes, and it still goes red if the token stops being revoked.
 
@@ -16,8 +14,8 @@ I picked AFT-535 because the test was red on every nightly run, so its result di
 
 ## What was wrong
 
-1. **Logout doesn't revoke the token.** The test logs out with `POST /iam/v3/logout`. In IAM, that call only clears the session cookies. The token only gets revoked when `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true`, and that flag is `false` by default. So the old token kept getting 200, and the test's 401 check could never pass.
-2. **Shared Cloud failed even earlier.** The probe sent a studio admin token to the game subdomain. IAM answers that with 404 errorCode 20030 "subdomain mismatch".
+1. Logout doesn't revoke the token. The test logs out with `POST /iam/v3/logout`. In IAM, that call only clears the session cookies. The token only gets revoked when `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true`, and that flag is `false` by default. So the old token kept getting 200, and the test's 401 check could never pass.
+2. On Shared Cloud it failed even earlier. The probe sent a studio admin token to the game subdomain, and IAM answers that with 404 errorCode 20030 "subdomain mismatch".
 
 Source: `justice-iam-service` @ `ea6a1248e`, `pkg/oauth/api/v3handlers.go:10050`, `main.go:126`, `pkg/apicommon/authfilter.go:69-75`.
 
@@ -50,7 +48,7 @@ LABEL_FILTER=ABQA-TC-6972 RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
 
 *One run per change. The 4th run is the proof.*
 
-The run that proves it is the 4th one. I commented out only the revoke line, and the test went red with the same error as the original bug (200 instead of 401). When I put the line back, it went green again. So the test fails because the token isn't revoked, which is exactly what it should catch.
+For the 4th run I commented out only the revoke line, and the test went red with the same error as the original bug (200 instead of 401). When I put the line back, it went green again. So the test fails because the token isn't revoked, which is what it should catch.
 
 What the break run printed (`make-20261204T023230-ac3519`):
 
@@ -71,10 +69,4 @@ In [It] at: tests/abqa/foundation/iam/admin_portal_logout_test.go:80
 
 ## Bonus
 
-I also added a new test case: **ABQA-TC-32697**, "Revoking a player token with a client that did not issue it is rejected". It's in [PR #454](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/454), still in review. It passed in `make-20261204T035124-b7d136`. When I sent the revoke from the player's own client, it failed in `make-20261204T035226-70fb05` with `got <nil>`.
-
-## Links
-
-- PR #453: https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/453
-- AFT-535: https://accelbyte.atlassian.net/browse/AFT-535
-- PR #454: https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/454
+I also added a new test case, ABQA-TC-32697: "Revoking a player token with a client that did not issue it is rejected". It's in [PR #454](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/454), still in review. It passed in `make-20261204T035124-b7d136`. When I sent the revoke from the player's own client, it failed in `make-20261204T035226-70fb05` with `got <nil>`.
