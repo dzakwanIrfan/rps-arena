@@ -616,6 +616,22 @@ TEST_DIRECTORY=abqa/foundation/iam FOCUS_FILE=cross_client_token_revocation_test
 
 Kirim key `ABQA-TC-NNNN` yang didapat dari QMetry. Key itu akan dipasang di `Label` dan di komentar `// QMetry:`.
 
+**QMetry (2026-12-04, alur plugin `ab-qa` v1.13.0 lewat `bin/qmetry/qmetry`):**
+
+- Folder ditentukan oleh `resolve_qmetry_folder.py` dari peta `iam/auth`: `Foundation/Authentication and Authorization/[04122026] Cross-client token revocation` (id 2870402, folder baru).
+- Cek duplikat di folder 2169877 beserta semua subfolder-nya: `revoke` 0, `revocation` 0, `invalid_grant` 0. Kata kunci `token` menemukan 47 TC, tapi tidak ada yang tentang revoke.
+- TC dibuat: **ABQA-TC-32697** (id `o8QMFADafyV1AK`, versi 1) dengan 3 step.
+- Read-back setelah dibuat: Owner Foundation, Severity P1, Test Group Sanity, Regression, dan Smoke (diturunkan dari P1).
+- Tidak di-link ke requirement, karena tidak ada tiket Jira. Tidak dimasukkan ke cycle mana pun.
+- Step 1 menyebut flow login yang dipakai SDK Go (authorization code + PKCE), bukan password grant.
+- Automation Status diubah ke `Automated` setelah PR merge, dengan perintah `bin/qmetry/qmetry update-tc --id ABQA-TC-32697 --version 1 --status "Automated"`.
+
+| Requirement | Test case | QMetry |
+| --- | --- | --- |
+| Revoke harus memakai Basic auth dari client yang menerbitkan token (spec IAM 7.40.1, `TokenRevocationV3`) | `cross_client_token_revocation_test.go` | ABQA-TC-32697 |
+
+**Langkah berikutnya:** run dengan `LABEL_FILTER=ABQA-TC-32697` sampai lulus. Lalu break: ganti `adminUser.RevokeUsersToken` menjadi `player.RevokeUsersToken`, test harus merah. Kembalikan kodenya, lalu commit `test(iam): cross-client token revocation is rejected (ABQA-TC-32697)`, `git push -u origin nojira_iam-cross-client-revoke`, dan buat PR.
+
 ## Catatan hasil
 
 | Item | Hasil |
