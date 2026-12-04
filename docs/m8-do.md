@@ -546,7 +546,7 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 - Sisa di namespace QA setelah sanity: 3 session template `testPartySanity-FRIENDS_OF_*`, stat `play-auto-mmr`, dan extra platform `accelbyte` di konfigurasi matchmaking. Hapus lewat Admin Portal, atau hapus namespace `dzakwan-m8qa` sekalian kalau tidak dipakai lagi.
 - Jangan commit `.env` dan folder `reports/`.
 
-## Langkah 9 · Bonus: tambah satu test case baru (belum dikerjakan)
+## Langkah 9 · Bonus: tambah satu test case baru (sedang dikerjakan)
 
 Tujuannya merasakan alur lengkap "add one missing test case": TC dibuat di QMetry, lalu spec Ginkgo memakai key-nya. Ini terpisah dari PR #453.
 
@@ -583,6 +583,36 @@ Tujuannya merasakan alur lengkap "add one missing test case": TC dibuat di QMetr
 4. Buat TC di QMetry. Isi Automation Status dengan Automated hanya setelah test lulus.
 5. Pasang key di `Label` dan di komentar `// QMetry:`. Pastikan test lulus. Lalu lakukan break: revoke dengan client player sendiri, test harus merah. Kembalikan kodenya.
 6. Jalankan `gofmt`, `go vet`, dan `make check-mutation-matrix`. Commit dengan pesan `test(iam): cross-client token revocation is rejected (ABQA-TC-NNNN)`, lalu buat PR. Deskripsi PR menyebut bahwa TC belum masuk cycle mana pun.
+
+**Status 2026-12-04:**
+
+- Branch `nojira_iam-cross-client-revoke` dibuat dari `origin/master` `6748bdc1`. Upstream ke master sudah dilepas, jadi push pertama harus `git push -u origin nojira_iam-cross-client-revoke`.
+- Spec `tests/abqa/foundation/iam/cross_client_token_revocation_test.go` belum di-commit.
+- `gofmt`, `go vet`, dan `check-mutation-matrix` bersih. Dry-run memilih 1 dari 26 spec.
+
+**Run konfirmasi:**
+
+```bash
+cd ~/projects/ags-pseudo-monorepo/qa/integration-tests
+TEST_DIRECTORY=abqa/foundation/iam FOCUS_FILE=cross_client_token_revocation_test.go RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
+```
+
+**Teks TC untuk QMetry** (Test Case > New, project ABQA). Buat setelah run konfirmasi lulus.
+
+- Folder: sama dengan ABQA-TC-6972. Buka TC itu dan lihat folder-nya.
+- Summary: `Revoking a player token with a client that did not issue it is rejected`
+- Description: `POST /iam/v3/oauth/revoke requires Basic auth from the client that established the token. A revocation sent by any other client must be rejected, and the token must stay valid.`
+- Precondition: `A game namespace with a game client for player login, and the Admin Portal client. One test player account.`
+- Priority: sama dengan ABQA-TC-6972.
+- Automation Status: `In Progress` saat dibuat. Ubah ke `Automated`, dan tambah label Automated, setelah PR berisi key-nya lulus.
+
+| Step | Details | Expected Result |
+| --- | --- | --- |
+| 1 | Log the test player in on the game client (password grant). | Login succeeds and returns an access token. |
+| 2 | Call `POST /iam/v3/oauth/revoke` with the player's access token, using Basic auth of the Admin Portal client. | 400 with `error` = `invalid_grant` and `error_description` = `unable to revoke token: the token is not issued by the client`. |
+| 3 | Call `GET /iam/v3/public/users/me` with the player's access token, repeatedly for 3 seconds. | Every call returns 200. The token was not revoked. |
+
+Kirim key `ABQA-TC-NNNN` yang didapat dari QMetry. Key itu akan dipasang di `Label` dan di komentar `// QMetry:`.
 
 ## Catatan hasil
 
