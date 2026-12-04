@@ -245,19 +245,107 @@ Ini belum gejala tiket. Penyebabnya validasi subdomain di Shared Cloud:
 
 **Perbaikan tahap 1 (Shared Cloud).** Arahkan login dan probe ke URL studio. Di environment lain `StudioBaseUrl` kosong, jadi perilakunya tidak berubah (`model/config.go:36, 249`).
 
+Buka `tests/abqa/foundation/iam/admin_portal_logout_test.go`. Ada tiga edit. Teks "cari" di bawah sama persis dengan file asli di master `e91a6bb`. Indentasi di file Go memakai **tab**, jadi kalau editor-mu mengubah tab jadi spasi, jalankan `gofmt` di akhir.
+
+**Edit 1 · baris 34-35.** Cari:
+
 ```go
-// baris 35: login ke URL studio di Shared Cloud (BaseUrl biasa di environment lain)
-logoutClient, err := api.LoginStudioAdminTestClient(testConfig)
+			By("Step 1 - Logging in a dedicated admin client (separate from the shared adminUser)")
+			logoutClient, err := api.LoginAdminTestClient(testConfig)
+```
 
-// sebelum probe pertama:
-probeBaseURL := testConfig.BaseUrl
-if testConfig.StudioBaseUrl != "" {
-    probeBaseURL = testConfig.StudioBaseUrl
-}
+Ganti dengan:
 
-// baris 48 dan 63: ganti testConfig.BaseUrl dengan probeBaseURL
-statusBefore, err := probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
-return probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+```go
+			By("Step 1 - Logging in a dedicated admin client (separate from the shared adminUser)")
+			// Shared Cloud: log in on the studio URL, where the admin-portal client and its token belong.
+			logoutClient, err := api.LoginStudioAdminTestClient(testConfig)
+```
+
+**Edit 2 · baris 47-48.** Cari:
+
+```go
+			By("Verifying the token works before logout (sanity check)")
+			statusBefore, err := probeAuthenticatedEndpoint(testConfig.BaseUrl, capturedAccessToken)
+```
+
+Ganti dengan (ada 7 baris baru di atas `By`):
+
+```go
+			// Shared Cloud: the token belongs to the studio namespace, so IAM rejects it on the game
+			// subdomain with 404 errorCode 20030 "subdomain mismatch". StudioBaseUrl is empty elsewhere.
+			probeBaseURL := testConfig.BaseUrl
+			if testConfig.StudioBaseUrl != "" {
+				probeBaseURL = testConfig.StudioBaseUrl
+			}
+
+			By("Verifying the token works before logout (sanity check)")
+			statusBefore, err := probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+```
+
+**Edit 3 · baris 63** (di dalam `Eventually`). Cari:
+
+```go
+				return probeAuthenticatedEndpoint(testConfig.BaseUrl, capturedAccessToken)
+```
+
+Ganti dengan:
+
+```go
+				return probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+```
+
+Fungsi `probeAuthenticatedEndpoint` di bawah file (baris 79 dan seterusnya) **tidak** diubah, karena base URL sudah dikirim sebagai parameter.
+
+**Cek hasil editmu** (dari folder `qa/integration-tests`):
+
+```bash
+git diff --stat
+# harus: 1 file changed, 11 insertions(+), 3 deletions(-)
+~/projects/rps-arena/.tools/go/bin/gofmt -l tests/abqa/foundation/iam/admin_portal_logout_test.go
+# harus kosong. Kalau nama file muncul, rapikan dengan: gofmt -w <file yang sama>
+git diff
+```
+
+`git diff` harus sama dengan ini (sudah dicek di salinan, `gofmt` dan `go vet` bersih):
+
+```diff
+@@ -32,7 +32,8 @@ var _ = Describe("Admin Portal Logout",
+ 		// ABQA-TC-6972
+ 		It("should revoke the access token when an admin logs out of the Admin Portal", Label("ABQA-TC-6972"), func() {
+ 			By("Step 1 - Logging in a dedicated admin client (separate from the shared adminUser)")
+-			logoutClient, err := api.LoginAdminTestClient(testConfig)
++			// Shared Cloud: log in on the studio URL, where the admin-portal client and its token belong.
++			logoutClient, err := api.LoginStudioAdminTestClient(testConfig)
+ 			Expect(err).ShouldNot(HaveOccurred())
+ 			Expect(logoutClient).ShouldNot(BeNil())
+ 
+@@ -44,8 +45,15 @@ var _ = Describe("Admin Portal Logout",
+ 			capturedAccessToken := *tokenBeforeLogout.AccessToken
+ 			Expect(capturedAccessToken).ShouldNot(BeEmpty())
+ 
++			// Shared Cloud: the token belongs to the studio namespace, so IAM rejects it on the game
++			// subdomain with 404 errorCode 20030 "subdomain mismatch". StudioBaseUrl is empty elsewhere.
++			probeBaseURL := testConfig.BaseUrl
++			if testConfig.StudioBaseUrl != "" {
++				probeBaseURL = testConfig.StudioBaseUrl
++			}
++
+ 			By("Verifying the token works before logout (sanity check)")
+-			statusBefore, err := probeAuthenticatedEndpoint(testConfig.BaseUrl, capturedAccessToken)
++			statusBefore, err := probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+ 			Expect(err).ShouldNot(HaveOccurred())
+ 			Expect(statusBefore).Should(BeNumerically("<", 300),
+ 				"token should be valid before logout")
+@@ -60,7 +68,7 @@ var _ = Describe("Admin Portal Logout",
+ 
+ 			By("Verifying: the previously-issued access token is rejected (redirected to login / unauthorized)")
+ 			Eventually(func() (int, error) {
+-				return probeAuthenticatedEndpoint(testConfig.BaseUrl, capturedAccessToken)
++				return probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+ 			}, "10s", "1s").Should(Equal(http.StatusUnauthorized),
+ 				"the token used before logout should be revoked and rejected after logout")
+ 		})
 ```
 
 Login juga dipindah ke URL studio karena `POST /iam/v3/logout` memakai filter user yang sama (`v3api.go:1100`). Kalau dipanggil ke host game, logout juga akan ditolak 20030.
