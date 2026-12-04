@@ -12,7 +12,7 @@ I picked AFT-535 because the test was red on every nightly run, so its result di
 
 ![PR #453 checks before merge](m8-prove/pr-453-checks.png)
 
-*Figure 2. PR #453 right before merge: all builds and checks green, approved by the ticket owner.*
+*PR #453 right before merge: all builds and checks green, approved by the ticket owner.*
 
 ## What was wrong
 
@@ -48,7 +48,7 @@ LABEL_FILTER=ABQA-TC-6972 RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
 
 ![One run per change](m8-prove/run-timeline.png)
 
-*Figure 1. One run per change. The 4th run is the proof.*
+*One run per change. The 4th run is the proof.*
 
 The run that proves it is the 4th one. I commented out only the revoke line, and the test went red with the same error as the original bug (200 instead of 401). When I put the line back, it went green again. So the test fails because the token isn't revoked, which is exactly what it should catch.
 
