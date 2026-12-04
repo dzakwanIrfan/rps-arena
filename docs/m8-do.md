@@ -372,18 +372,116 @@ Test ini meniru UI dengan benar. Menu My Account > Logout di Admin Portal memang
 
 Ini sama dengan yang kamu kenal dari RPS Arena. [revocationList.ts](../apps/server/src/ags/revocationList.ts) hanya menolak token yang sudah masuk revocation list. Token yang tidak pernah di-revoke tetap lolos.
 
-### 5c · Perbaikan test tahap 2: revoke eksplisit (rekomendasi)
+### 5c · Perbaikan test tahap 2: revoke eksplisit
 
-Di atas perubahan tahap 1, buat test memeriksa dua hal yang benar-benar terjadi:
+Tahap 1 terbukti: run `make-20261204T021725-6ffa87` lolos sanity check dan logout, lalu gagal di baris 72 setelah 10 detik dengan `Expected <int>: 200 to equal <int>: 401`. Gejala AFT-535 tereproduksi di Shared Cloud.
 
-1. Logout seperti UI: `logoutClient.Logout()` tidak error, dan token repository lokal kosong. Ini sudah ada di test.
-2. Revoke token yang tadi ditangkap secara eksplisit, tepat setelah `Logout()`: `Expect(logoutClient.RevokeUsersToken(capturedAccessToken)).To(Succeed())`. Endpoint revoke memakai Basic auth client, bukan filter user, jadi tidak kena validasi subdomain. Wrapper ini sudah ada (`api/iam.go:280-286`) dan memanggil `POST /iam/v3/oauth/revoke` dengan client Admin Portal, client yang sama yang menerbitkan token. Admin Portal sendiri me-revoke dengan cara yang sama, Basic auth `clientId:` dengan secret kosong (`modules-sdk/ap-sdk-iam/src/custom/clients/IamOAuthClient.ts:52-66`).
-3. Ekspektasi `Eventually(..., "10s", "1s").Should(Equal(http.StatusUnauthorized))` tetap ada. Sekarang ia lulus dalam 1-2 detik.
-4. Perbarui komentar di atas `Describe`: logout UI hanya menghapus cookie kecuali `REVOKE_TOKEN_ON_LOGOUT_ENABLED` aktif, jadi revocation token diperiksa lewat revoke eksplisit.
+Tahap 2 menambah revoke eksplisit. Ada tiga edit lagi di file yang sama. Teks "cari" di bawah sama persis dengan file-mu setelah tahap 1.
 
-Perubahan ini tidak menambah wrapper baru, jadi `mutation-audit` tidak terpengaruh. `RevokeUsersToken` me-revoke satu token milik akun test, bukan singleton namespace.
+`RevokeUsersToken` (`api/iam.go:280-286`) memanggil `POST /iam/v3/oauth/revoke` dengan Basic auth client Admin Portal (client yang menerbitkan token, secret kosong). Ia tidak memakai token dari token repository, jadi tetap jalan walaupun dipanggil setelah logout (`accelbyte-go-sdk` `oAuth20.go`, `TokenRevocationV3Short`, security `basic`). Endpoint revoke juga tidak memakai filter user, jadi tidak kena validasi subdomain. Admin Portal sendiri me-revoke dengan cara yang sama (`modules-sdk/ap-sdk-iam/src/custom/clients/IamOAuthClient.ts:52-66`).
 
-Jalankan ulang perintah 5a. Hasil yang diharapkan: `Ran 1 of N Specs ... 1 Passed`.
+**Edit 4 · komentar di atas `Describe`, baris 23-25.** Cari:
+
+```go
+// user to be logged out and redirected to the login page. BE equivalent: logging out
+// revokes the access token server-side (POST to the IAM revoke/logout endpoint), so a
+// subsequent authenticated request using the SAME (now revoked) token must fail with 401.
+```
+
+Ganti dengan:
+
+```go
+// user to be logged out and redirected to the login page. The UI logout calls
+// POST /iam/v3/logout, which only clears the session cookies unless IAM runs with
+// REVOKE_TOKEN_ON_LOGOUT_ENABLED=true (default false). So the test logs out the same way,
+// then revokes the captured access token with the client that issued it
+// (POST /iam/v3/oauth/revoke), and the SAME token must then fail with 401 (AFT-535).
+```
+
+**Edit 5 · baris 61.** Cari:
+
+```go
+			By("Step 2 - Navigating to My Account dropdown > Logout (revokes the token)")
+```
+
+Ganti dengan:
+
+```go
+			By("Step 2 - Navigating to My Account dropdown > Logout (clears the session cookies)")
+```
+
+**Edit 6 · sisipkan setelah baris 67.** Cari dua baris ini (cek token repository kosong):
+
+```go
+			_, err = logoutClient.TokenRepository.GetToken()
+			Expect(err).Should(HaveOccurred(), "token repository should have no token after logout")
+```
+
+Biarkan keduanya, lalu tambahkan **di bawahnya** (setelah satu baris kosong, sebelum `By("Verifying: the previously-issued access token ...")`):
+
+```go
+			// POST /iam/v3/logout only clears cookies unless IAM runs with
+			// REVOKE_TOKEN_ON_LOGOUT_ENABLED=true (default false), so revoke the token with the
+			// client that issued it (POST /iam/v3/oauth/revoke). See AFT-535.
+			By("Step 3 - Revoking the captured access token explicitly")
+			Expect(logoutClient.RevokeUsersToken(capturedAccessToken)).To(Succeed(), "token revocation should succeed")
+
+```
+
+**Cek hasil editmu:**
+
+```bash
+git diff --stat
+# harus: 1 file changed, 23 insertions(+), 7 deletions(-)   (total tahap 1 + tahap 2 terhadap master)
+~/projects/rps-arena/.tools/go/bin/gofmt -l tests/abqa/foundation/iam/admin_portal_logout_test.go
+# harus kosong
+```
+
+Bagian tahap 2 dari diff harus sama dengan ini (sudah dicek di salinan, `gofmt` dan `go vet` bersih):
+
+```diff
+@@ -20,9 +20,11 @@ import (
+ // Covers: ABQA-TC-6972 - Logout to admin portal
+ //
+ // The original QMetry case is a UI flow: "My Account dropdown > Logout", expecting the
+-// user to be logged out and redirected to the login page. BE equivalent: logging out
+-// revokes the access token server-side (POST to the IAM revoke/logout endpoint), so a
+-// subsequent authenticated request using the SAME (now revoked) token must fail with 401.
++// user to be logged out and redirected to the login page. The UI logout calls
++// POST /iam/v3/logout, which only clears the session cookies unless IAM runs with
++// REVOKE_TOKEN_ON_LOGOUT_ENABLED=true (default false). So the test logs out the same way,
++// then revokes the captured access token with the client that issued it
++// (POST /iam/v3/oauth/revoke), and the SAME token must then fail with 401 (AFT-535).
+ //
+ // This uses a dedicated admin test client (not the shared adminUser used by every other
+ // suite) so logging it out cannot invalidate the shared admin session other specs depend on.
+@@ -58,7 +60,7 @@ var _ = Describe("Admin Portal Logout",
+ 			Expect(statusBefore).Should(BeNumerically("<", 300),
+ 				"token should be valid before logout")
+ 
+-			By("Step 2 - Navigating to My Account dropdown > Logout (revokes the token)")
++			By("Step 2 - Navigating to My Account dropdown > Logout (clears the session cookies)")
+ 			err = logoutClient.Logout()
+ 			Expect(err).ShouldNot(HaveOccurred(), "logout should succeed")
+ 
+@@ -66,6 +68,12 @@ var _ = Describe("Admin Portal Logout",
+ 			_, err = logoutClient.TokenRepository.GetToken()
+ 			Expect(err).Should(HaveOccurred(), "token repository should have no token after logout")
+ 
++			// POST /iam/v3/logout only clears cookies unless IAM runs with
++			// REVOKE_TOKEN_ON_LOGOUT_ENABLED=true (default false), so revoke the token with the
++			// client that issued it (POST /iam/v3/oauth/revoke). See AFT-535.
++			By("Step 3 - Revoking the captured access token explicitly")
++			Expect(logoutClient.RevokeUsersToken(capturedAccessToken)).To(Succeed(), "token revocation should succeed")
++
+ 			By("Verifying: the previously-issued access token is rejected (redirected to login / unauthorized)")
+ 			Eventually(func() (int, error) {
+ 				return probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+```
+
+Jalankan ulang perintah 5a. Hasil yang diharapkan: lulus, `Ran 1 of 25 Specs ... 1 Passed`. Langkah terakhir lulus dalam sekitar 1-2 detik, bukan menunggu 10 detik.
+
+Perubahan ini tidak menambah wrapper baru, jadi `mutation-audit` tidak terpengaruh. `RevokeUsersToken` hanya me-revoke satu token sesi test, bukan singleton namespace.
 
 Kalau kamu memilih tidak mengubah semantik test, alternatifnya adalah menulis temuan 5b sebagai komentar di AFT-535 dan membiarkan keputusan ke pemilik tiket. Komentar tiket tidak memerlukan rapat atau pesan langsung ke siapa pun.
 
@@ -391,12 +489,24 @@ Kalau kamu memilih tidak mengubah semantik test, alternatifnya adalah menulis te
 
 Tujuannya membuktikan bahwa assertion 401 benar-benar bisa menangkap token yang tidak di-revoke.
 
-1. Beri komentar pada baris `RevokeUsersToken(...)` yang kamu tambahkan.
-2. Jalankan ulang perintah 5a.
-3. Hasil yang diharapkan: gagal setelah 10 detik, di `admin_portal_logout_test.go` pada baris `Eventually`, dengan pesan "the token used before logout should be revoked and rejected after logout" dan `Expected <int>: 200 to equal <int>: 401`. Ini persis gejala tiket.
-4. Kembalikan baris tadi, jalankan lagi, pastikan lulus.
+1. Di baris 75, tambahkan `// ` di depan baris revoke. Cari:
 
-Perubahan perusak hanya untuk percobaan lokal. Jangan di-commit. Sebelum lanjut, `git diff` harus hanya berisi perbaikan dari langkah 5c.
+   ```go
+   			Expect(logoutClient.RevokeUsersToken(capturedAccessToken)).To(Succeed(), "token revocation should succeed")
+   ```
+
+   Ganti dengan:
+
+   ```go
+   			// Expect(logoutClient.RevokeUsersToken(capturedAccessToken)).To(Succeed(), "token revocation should succeed")
+   ```
+
+   Versi ini tetap ter-compile (sudah dicek dengan `go vet`), karena tidak ada variabel yang jadi tak terpakai.
+2. Jalankan ulang perintah 5a.
+3. Hasil yang diharapkan: gagal setelah 10 detik di blok `Eventually` (sekitar baris 80), dengan pesan "the token used before logout should be revoked and rejected after logout" dan `Expected <int>: 200 to equal <int>: 401`. Sama dengan run tahap 1.
+4. Hapus lagi `// ` yang tadi, jalankan ulang, pastikan lulus.
+
+Perubahan perusak hanya untuk percobaan lokal. Jangan di-commit. Sebelum lanjut, `git diff --stat` harus kembali `23 insertions(+), 7 deletions(-)`.
 
 Catat ketiga hasil (lulus → merah → lulus) beserta waktunya. Itu bahan Prove.
 
@@ -447,8 +557,8 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 | matchmaking_v2 | dilewati (keputusan 2026-12-04) |
 | session_configuration | dilewati (keputusan 2026-12-04) |
 | ABQA-TC-6972 sebelum perbaikan (langkah gagal, pesan) | 2026-12-04 `make-20261204T015651-f07d00`: gagal di baris 50 (sebelum logout), 404 ≠ <300, sebab 20030 subdomain mismatch |
-| ABQA-TC-6972 setelah tahap 1 (harus 200 ≠ 401) | |
-| ABQA-TC-6972 setelah perbaikan (waktu sampai 401) | |
+| ABQA-TC-6972 setelah tahap 1 (harus 200 ≠ 401) | 2026-12-04 `make-20261204T021725-6ffa87`: lolos sanity check dan logout, gagal baris 72 setelah 10 detik, 200 ≠ 401 (gejala AFT-535) |
+| ABQA-TC-6972 setelah tahap 2 (waktu sampai 401) | |
 | Revoke dimatikan (merah) | |
 | PR | |
 

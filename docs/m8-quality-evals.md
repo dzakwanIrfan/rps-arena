@@ -81,7 +81,7 @@ Cara menjalankan test Cloud Save tanpa mengubah monorepo: salin repo ke folder s
 
 ## Catatan
 
-- (AFT-535, 2026-12-04) Di Shared Cloud internal, ABQA-TC-6972 gagal sebelum logout: probe `GET /iam/v3/admin/roles` dengan token admin studio (`dzakwan`) ke host game (`dzakwan-m8qa`) dijawab 404 errorCode 20030 "subdomain mismatch" (`justice-iam-service/pkg/apicommon/authfilter.go:69-75, 513-539`; aktif hanya kalau `SUBDOMAIN_VALIDATION_ENABLED=true`, default false). Perbaikan tahap 1: login `LoginStudioAdminTestClient` + probe ke `StudioBaseUrl`.
+- (AFT-535, 2026-12-04) Di Shared Cloud internal, ABQA-TC-6972 gagal sebelum logout: probe `GET /iam/v3/admin/roles` dengan token admin studio (`dzakwan`) ke host game (`dzakwan-m8qa`) dijawab 404 errorCode 20030 "subdomain mismatch" (`justice-iam-service/pkg/apicommon/authfilter.go:69-75, 513-539`; aktif hanya kalau `SUBDOMAIN_VALIDATION_ENABLED=true`, default false). Perbaikan tahap 1: login `LoginStudioAdminTestClient` + probe ke `StudioBaseUrl`. Terbukti 2026-12-04 (run `make-20261204T021725-6ffa87`): setelah tahap 1, test gagal di langkah akhir dengan 200 ≠ 401, gejala AFT-535 tereproduksi di Shared Cloud.
 
 - (`qa/integration-tests`) `make test-by-directory` me-mount `state/` tapi tidak membuatnya (hanya `test` dan `compile-tests` yang memanggil `MKDIR_P,state`, `Makefile:256-258, 282-285`). Di clone baru, Docker gagal `bind source path does not exist` (Error 125) sampai `mkdir -p state`.
 
