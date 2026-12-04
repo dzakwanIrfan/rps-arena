@@ -23,7 +23,7 @@ Materi Learn v2 (2026-12-03): satu pelajaran per sub-poin program, dua halaman. 
 | M8.2a | promptfoo | Anatomi config, `agent-provider.mjs`, tiga jenis assertion, ATRI-01, ambang A/B | siap (tidak dijalankan; contoh mini provider `echo` ditolak izin sesi) |
 | M8.2b | Red-team setup in `ags-assistant` | `purpose`/plugins/strategies, generate → eval → summarize, serangan vs pertahanan di kode | siap (tidak dijalankan: butuh model, config rusak) |
 | M8.2c | AI Plugin regression harness | `ab-external-marketplace/evals`, case AFT-206, container Codex read-only, evidence dan routing terpisah | siap (run nyata: 20 test evidence adapter PASS) |
-| Do | Do | Sanity suite ke namespace QA baru di studio `dzakwan`; tiket AFT-535 (ABQA-TC-6972 admin logout); rusak test sampai merah | panduan siap 2026-12-03: [m8-do.md](m8-do.md). Sanity: suite chat saja (keputusan user 2026-12-04), lulus 2/2, 8 test user dibersihkan. AFT-535 belum |
+| Do | Do | Sanity suite ke namespace QA baru di studio `dzakwan`; tiket AFT-535 (ABQA-TC-6972 admin logout); rusak test sampai merah | panduan siap 2026-12-03: [m8-do.md](m8-do.md). Sanity: suite chat saja (keputusan user 2026-12-04), lulus 2/2, 8 test user dibersihkan. AFT-535 tahap 1+2 lulus 2026-12-04 (401 ~2 detik setelah revoke); Langkah 6 (rusak sengaja) dan PR belum |
 | Prove | Prove | PR test yang di-merge + catatan cara membuktikan test bisa gagal | belum (PR AFT-535, langkah 7 panduan) |
 | Meet | Meet | QA engineer di product team | dilewati (keputusan user 2026-12-02: tanpa menghubungi karyawan lain) |
 
