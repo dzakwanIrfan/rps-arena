@@ -673,6 +673,43 @@ So the 401 assertion catches a token that was not revoked.
 Refs: AFT-535
 ````
 
+### Tanggapan AI Code Review (2026-12-04)
+
+AI review: tidak ada defect, dua catatan LOW. Temuan 1 diperbaiki di file yang sama tanpa helper baru. Temuan 2 hanya dibalas.
+
+Edit temuan 1 di `tests/abqa/foundation/iam/admin_portal_logout_test.go`. Ganti:
+
+```go
+			// Shared Cloud: the token belongs to the studio namespace, so IAM rejects it on the game
+			// subdomain with 404 errorCode 20030 "subdomain mismatch". StudioBaseUrl is empty elsewhere.
+			probeBaseURL := testConfig.BaseUrl
+			if testConfig.StudioBaseUrl != "" {
+				probeBaseURL = testConfig.StudioBaseUrl
+			}
+```
+
+dengan:
+
+```go
+			// Probe the host the client logged in to. On Shared Cloud the admin-portal token is
+			// rejected on the game subdomain with 404 errorCode 20030 "subdomain mismatch".
+			probeBaseURL := logoutClient.ConfigRepository.GetJusticeBaseUrl()
+```
+
+Diff yang diharapkan: commit ini 3+/6-, total PR menjadi 20+/7-. Dicek di salinan scratch: gofmt bersih, `go vet ./tests/abqa/foundation/iam/` bersih.
+
+Balasan thread temuan 1 (setelah push):
+
+```text
+Fixed in the follow-up commit without exporting a new helper: adminPortalLogin already stores adminPortalBaseURL(testConfig) in the client's ConfigRepository, so the probe now uses logoutClient.ConfigRepository.GetJusticeBaseUrl(). Login and probe can no longer drift apart, and the fallback rule lives only in api/test_client.go. Same pattern as mock_platform_login_test.go:209. Re-ran ABQA-TC-6972 on Shared Cloud: pass.
+```
+
+Balasan thread temuan 2:
+
+```text
+Leaving this one as is in this PR. The 5s per-call cap and the 10s Eventually window are pre-existing, and the 10s bound is the claim the spec tests (AFT-535: token still valid >10s after logout), so widening it would change what the spec proves. In my runs the 401 arrived ~2s after revoke, and IAM refreshes its revocation cache every 1s. If it flakes in nightly, shortening probeAuthenticatedEndpointTimeout is the safer knob; happy to do that as a separate change.
+```
+
 ## Sumber
 
 - `qa/integration-tests` `e91a6bb`: `tests/abqa/foundation/iam/admin_portal_logout_test.go`, `tests/abqa/foundation/iam/iam_suite_test.go:222-226`, `api/test_client.go:1244-1261, 1279-1366, 1374-1400`, `api/iam.go:280-286`, `model/config.go:245-255, 341-361`, `Makefile` (target `test-by-directory`, `cleanup-test-users`), `CHANGELOG.md:1729-1736`.
