@@ -532,7 +532,7 @@ git commit -m "fix(iam): revoke the captured token in the admin logout test (AFT
 git push -u origin AFT-535-admin-logout-revocation
 ```
 
-Deskripsi PR:
+Deskripsi PR (teks lengkap siap tempel ada di bagian "Teks untuk Jira dan PR" di bawah):
 
 - **Problem**: ABQA-TC-6972 gagal karena `POST /iam/v3/logout` tidak me-revoke access token kecuali `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (default `false`). Sertakan path:baris dari 5b.
 - **Change**: (1) Shared Cloud: login lewat `LoginStudioAdminTestClient` dan probe ke `StudioBaseUrl`, karena tanpa itu probe ditolak 404/20030 "subdomain mismatch" sebelum logout. Di environment non-Shared Cloud `StudioBaseUrl` kosong, jadi tidak ada perubahan perilaku. (2) AFT-535: revoke eksplisit token yang ditangkap. (3) Komentar yang diperbarui.
@@ -561,6 +561,82 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 | ABQA-TC-6972 setelah tahap 2 (waktu sampai 401) | 2026-12-04 `make-20261204T022630-95704e`: lulus, 1 of 25 specs dalam 6,4 detik; 401 sekitar 2 detik setelah revoke |
 | Revoke dimatikan (merah) | 2026-12-04 `make-20261204T023230-ac3519`: baris revoke dikomentari, gagal di baris 80 setelah 10 detik, 200 ≠ 401; Step 3 dan Verifying di timestamp yang sama (tidak ada panggilan revoke) |
 | PR | |
+
+## Teks untuk Jira dan PR
+
+Dua draf siap tempel, dalam English untuk Faiz dan maintainer repo QA. Kamu yang memposting. Ganti `<link>` dengan URL PR setelah PR dibuat. Urutan: kembalikan baris revoke, jalankan test sampai hijau, commit, push, buat PR, lalu posting komentar Jira.
+
+### Komentar Jira AFT-535
+
+````markdown
+I looked into this while doing a new-engineer exercise and have a proposed fix in a PR (link below). I left the assignee and status as they are; the decision is yours.
+
+**Root cause (from the IAM code, `justice-iam-service` @ `ea6a1248e`)**
+- `TestClient.Logout()` calls `POST /iam/v3/logout` (`api/test_client.go:1252-1255`). That handler only clears the `access_token`/`refresh_token` cookies. It adds the token to the revocation list only when `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (`pkg/oauth/api/v3handlers.go:10050`), and the default is `false` (`main.go:126`, `deployment/k8s/kustomize-manifest/configmap.service.yaml:281`). No overlay in `infra/deployments` sets it.
+- The Admin Portal UI logout (`LogoutPage` → `doLogout`) also only calls `POST /iam/v3/logout`, so the old access token staying valid until expiry (default 3600s) is the product's default behaviour, not a bug in the probe.
+
+**Hypotheses in the ticket**
+1. Propagation lag over 10s: no. IAM reloads its revocation cache every 1s (`server/server.go:453-456`). An explicitly revoked token returned 401 about 2s after revoke in my run.
+2. Local JWT validation only: partly. IAM also checks the revocation list on every request (`pkg/apicommon/apicommon.go:416-447`); the token is just never put on it.
+3. Explicit revoke needed: yes. `POST /iam/v3/oauth/revoke` with Basic auth of the issuing client (the Admin Portal client, empty secret) revokes it. `TestClient.RevokeUsersToken` already does this (`api/iam.go:280-286`).
+
+**Extra finding on Shared Cloud** (the ticket's "check another environment")
+On Shared Cloud internal (personal namespace `dzakwan-m8qa`) the spec fails earlier, before logout: the probe gets 404 errorCode 20030 "subdomain mismatch". The admin-portal token belongs to the studio namespace, the probe goes to the game subdomain (`testConfig.BaseUrl`), and IAM rejects that when `SUBDOMAIN_VALIDATION_ENABLED` is on (`pkg/apicommon/authfilter.go:69-75, 513-539`). Logging in with `LoginStudioAdminTestClient` and probing `StudioBaseUrl` fixes it; both fall back to `BaseUrl` off Shared Cloud.
+
+**Runs (Shared Cloud internal, 2026-12-04, `RETRY_COUNT=1`)**
+
+| Run | Test state | Result |
+| --- | --- | --- |
+| make-20261204T015651-f07d00 | master | fail before logout, 404 (20030) |
+| make-20261204T021725-6ffa87 | studio URL fix only | fail after 10s, 200 ≠ 401 (this ticket's symptom) |
+| make-20261204T022630-95704e | + explicit revoke | pass, 401 ~2s after revoke |
+| make-20261204T023230-ac3519 | revoke line commented out | fail after 10s, 200 ≠ 401 |
+
+Not run on ab-dev. There `StudioBaseUrl` is empty, so the Shared Cloud part is a no-op; the revoke part should make it pass, but I have not verified it.
+
+PR: <link>
+````
+
+### Deskripsi PR
+
+Judul: `fix(iam): revoke the captured token in the admin logout test (AFT-535)`
+
+````markdown
+### Problem
+ABQA-TC-6972 (`tests/abqa/foundation/iam/admin_portal_logout_test.go`) fails on every run.
+
+1. `POST /iam/v3/logout`, which both the Admin Portal UI and `TestClient.Logout()` call, only clears the session cookies. IAM adds the access token to the revocation list only when `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (default `false`; `justice-iam-service` `pkg/oauth/api/v3handlers.go:10050`, `main.go:126`). So the old token keeps returning 200 and the 401 expectation never holds. Details in AFT-535.
+2. On Shared Cloud the spec fails even earlier: the probe uses `testConfig.BaseUrl` (the game subdomain) with an admin-portal token issued for the studio namespace, and IAM answers 404 errorCode 20030 "subdomain mismatch" (`pkg/apicommon/authfilter.go:69-75, 513-539`).
+
+### Change
+One file, 23 insertions / 7 deletions:
+- Log the dedicated admin client in with `api.LoginStudioAdminTestClient` and probe `testConfig.StudioBaseUrl` when it is set. Off Shared Cloud both fall back to `BaseUrl`, so nothing changes there.
+- After the UI-equivalent logout, revoke the captured access token explicitly with `logoutClient.RevokeUsersToken` (`POST /iam/v3/oauth/revoke`, Basic auth of the issuing Admin Portal client). The existing `Eventually(..., "10s", "1s")` 401 check stays.
+- Update the spec comment and the Step 2 label to say logout clears cookies, and add a Step 3 for the revoke.
+
+No new API wrapper, so the mutation matrix is unaffected. The revoke targets only the token of the spec's own login session, not the shared `adminUser` session.
+
+### How I proved the test can fail
+Shared Cloud internal, personal namespace:
+`TEST_DIRECTORY=abqa/foundation/iam FOCUS_FILE=admin_portal_logout_test.go LABEL_FILTER=ABQA-TC-6972 RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory`
+
+| Run | Test state | Result |
+| --- | --- | --- |
+| make-20261204T021725-6ffa87 | studio URL fix, no revoke | FAIL after 10s: `Expected <int>: 200 to equal <int>: 401` |
+| make-20261204T022630-95704e | this PR | PASS, 401 ~2s after revoke |
+| make-20261204T023230-ac3519 | this PR with the revoke line commented out | FAIL after 10s: 200 vs 401 |
+
+So the 401 assertion catches a token that was not revoked.
+
+### Not verified
+- Not run on ab-dev or other nightly environments. The Shared Cloud change is a no-op where `StudioBaseUrl` is empty; the revoke change is expected to make the spec pass there too.
+- `go vet ./tests/abqa/foundation/iam/` is clean. `make lint` currently fails on master in `check-mutation-matrix` because of 15 unclassified wrappers from PR #424; this PR adds none.
+
+### Effect on nightly
+`foundation/iam` is in 24 cycles in `config/test-cycles.yaml`. ABQA-TC-6972 should go from fail to pass there. The only new side effect is one extra `POST /iam/v3/oauth/revoke` per run for the spec's own session token.
+
+Refs: AFT-535
+````
 
 ## Sumber
 
