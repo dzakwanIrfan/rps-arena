@@ -1,47 +1,64 @@
 <!doctype html>
+<!-- Source of run-timeline.png. Styling follows the AccelByte Website Design System
+     (web/accelbyte-website-hubspot-theme/astro/docs/DESIGN_SYSTEM.md, tokens.css @ 9523b15),
+     light surface. Fonts are served from ./fonts at render time (not committed). -->
 <html><head><meta charset="utf-8"><title>Run timeline</title>
 <style>
-  body { margin:0; background:#fff; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color:#172b4d; }
-  .wrap { width: 1100px; padding: 28px 32px 24px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  p.sub { margin: 0 0 22px; color:#44546f; font-size: 14px; }
-  .row { display:flex; gap:12px; align-items:stretch; }
-  .run { flex:1; border-radius:8px; padding:12px 12px 10px; border:2px solid; position:relative; }
-  .red { background:#ffeceb; border-color:#c9372c; }
-  .green { background:#dcfff1; border-color:#1f845a; }
-  .proof { box-shadow: 0 0 0 4px #f5cd47; }
-  .tag { font-weight:700; font-size:13px; letter-spacing:.02em; }
-  .red .tag { color:#ae2e24; } .green .tag { color:#216e4e; }
-  .state { font-size:14px; font-weight:600; margin:6px 0 4px; }
-  .res { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12.5px; }
-  .id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:11px; color:#626f86; margin-top:8px; }
-  .badge { position:absolute; top:-13px; right:10px; background:#f5cd47; color:#172b4d; font-size:11px; font-weight:700; padding:2px 8px; border-radius:10px; }
-  .arrow { align-self:center; color:#8590a2; font-size:18px; }
-  .foot { margin-top:18px; font-size:12px; color:#626f86; }
+  @font-face { font-family: "Martian Grotesk"; src: url("fonts/MartianGrotesk-wdth-wght.woff2") format("woff2"); font-weight: 100 900; font-stretch: 75% 125%; }
+  @font-face { font-family: "Martian Mono"; src: url("fonts/MartianMono-Regular.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Martian Mono"; src: url("fonts/MartianMono-Bold.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "Inter"; src: url("fonts/Inter.ttf") format("truetype"); font-weight: 100 900; }
+  :root {
+    --ab-blue-600: #0b6cff;
+    --ab-neutral-0: #ffffff; --ab-neutral-50: #f5f7fa; --ab-neutral-200: #d4dce7;
+    --ab-neutral-600: #536074; --ab-neutral-700: #39465a; --ab-neutral-950: #071426;
+    --ab-success-100: #dcf8ec; --ab-success-500: #18a873; --ab-success-800: #086044;
+    --ab-danger-100: #ffe3e5; --ab-danger-500: #d94450; --ab-danger-800: #81242c;
+    --ab-font-display: "Martian Grotesk", "Arial Black", sans-serif;
+    --ab-font-body: Inter, ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+    --ab-font-mono: "Martian Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  body { margin: 0; background: var(--ab-neutral-0); }
+  .fig { width: 1120px; padding: 32px; background: var(--ab-neutral-50); border: 1px solid var(--ab-neutral-200); border-radius: 8px; font-family: var(--ab-font-body); color: var(--ab-neutral-950); }
+  h1 { font-family: var(--ab-font-display); font-stretch: 100%; font-weight: 700; font-size: 20px; margin: 0 0 8px; }
+  .sub { margin: 0 0 24px; color: var(--ab-neutral-700); font-size: 14px; }
+  .row { display: flex; gap: 8px; align-items: stretch; }
+  .run { flex: 1; border-radius: 8px; padding: 16px; border: 1px solid; position: relative; background: var(--ab-neutral-0); }
+  .fail { background: var(--ab-danger-100); border-color: var(--ab-danger-500); }
+  .pass { background: var(--ab-success-100); border-color: var(--ab-success-500); }
+  .proof { border: 2px solid var(--ab-blue-600); }
+  .tag { font-family: var(--ab-font-mono); font-weight: 700; font-size: 12px; }
+  .fail .tag { color: var(--ab-danger-800); } .pass .tag { color: var(--ab-success-800); }
+  .state { font-size: 14px; font-weight: 600; margin: 8px 0; }
+  .res { font-size: 13px; line-height: 1.5; color: var(--ab-neutral-700); }
+  .id { font-family: var(--ab-font-mono); font-size: 11px; color: var(--ab-neutral-600); margin-top: 8px; }
+  .badge { position: absolute; top: -12px; right: 12px; background: var(--ab-blue-600); color: var(--ab-neutral-0); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .arrow { align-self: center; color: var(--ab-neutral-600); font-size: 16px; }
+  .foot { margin-top: 24px; font-size: 13px; color: var(--ab-neutral-700); }
 </style></head>
-<body><div class="wrap">
-  <h1>ABQA-TC-6972 (admin_portal_logout_test.go): one run per change</h1>
-  <p class="sub">Shared Cloud internal, personal namespace, RETRY_COUNT=1. Results come from each run's Ginkgo JSON report.</p>
+<body><div class="fig">
+  <h1>ABQA-TC-6972: one run per change</h1>
+  <p class="sub">admin_portal_logout_test.go on Shared Cloud internal, my QA namespace, RETRY_COUNT=1. Results from each run's Ginkgo JSON report.</p>
   <div class="row">
-    <div class="run red"><div class="tag">FAIL</div><div class="state">master</div>
-      <div class="res">404 before logout<br>(20030 subdomain mismatch)<br>line 50 · 2.9s</div>
+    <div class="run fail"><div class="tag">FAIL</div><div class="state">master</div>
+      <div class="res">404 before logout (20030 subdomain mismatch)<br>line 50 · 2.9s</div>
       <div class="id">make-20261204T015651</div></div>
     <div class="arrow">→</div>
-    <div class="run red"><div class="tag">FAIL</div><div class="state">studio URL fix only</div>
-      <div class="res">200 ≠ 401 after 10s<br>(the AFT-535 symptom)<br>line 72 · 11.4s</div>
+    <div class="run fail"><div class="tag">FAIL</div><div class="state">Shared Cloud fix only</div>
+      <div class="res">200 instead of 401 after 10s (the AFT-535 symptom)<br>line 72 · 11.4s</div>
       <div class="id">make-20261204T021725</div></div>
     <div class="arrow">→</div>
-    <div class="run green"><div class="tag">PASS</div><div class="state">+ explicit revoke</div>
-      <div class="res">401 about 2s<br>after revoke<br>4.2s</div>
+    <div class="run pass"><div class="tag">PASS</div><div class="state">+ explicit revoke</div>
+      <div class="res">401 about 2s after revoke<br>4.2s</div>
       <div class="id">make-20261204T022630</div></div>
     <div class="arrow">→</div>
-    <div class="run red proof"><span class="badge">the proof</span><div class="tag">FAIL</div><div class="state">revoke line commented out</div>
-      <div class="res">200 ≠ 401 after 10s<br>same error as the bug<br>line 80 · 12.9s</div>
+    <div class="run fail proof"><span class="badge">the proof</span><div class="tag">FAIL</div><div class="state">revoke line commented out</div>
+      <div class="res">200 instead of 401 after 10s, same as the bug<br>line 80 · 12.9s</div>
       <div class="id">make-20261204T023230</div></div>
     <div class="arrow">→</div>
-    <div class="run green"><div class="tag">PASS</div><div class="state">final (merged)</div>
-      <div class="res">401 about 0.3s<br>after revoke<br>3.9s</div>
+    <div class="run pass"><div class="tag">PASS</div><div class="state">final, merged</div>
+      <div class="res">401 about 0.3s after revoke<br>3.9s</div>
       <div class="id">make-20261204T031059</div></div>
   </div>
-  <div class="foot">Only the revoke line differs between the 3rd/5th run and the 4th run, so the test goes red exactly when the token is not revoked.</div>
+  <p class="foot">The 4th run only removes the revoke line, and the test goes red with the same error as the original bug.</p>
 </div></body></html>

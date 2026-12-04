@@ -12,7 +12,7 @@ I picked AFT-535 because the test was red on every nightly run, so its result di
 
 ![PR #453 checks before merge](m8-prove/pr-453-checks.png)
 
-*PR #453 right before merge: all builds and checks green, approved by the ticket owner.*
+*Figure 2. PR #453 right before merge: all builds and checks green, approved by the ticket owner.*
 
 ## What was wrong
 
@@ -48,9 +48,21 @@ LABEL_FILTER=ABQA-TC-6972 RETRY_COUNT=1 RUNNER_COUNT=1 make test-by-directory
 
 ![One run per change](m8-prove/run-timeline.png)
 
+*Figure 1. One run per change. The 4th run is the proof.*
+
 The run that proves it is the 4th one. I commented out only the revoke line, and the test went red with the same error as the original bug (200 instead of 401). When I put the line back, it went green again. So the test fails because the token isn't revoked, which is exactly what it should catch.
 
-![Output of the break run](m8-prove/break-run-output.png)
+What the break run printed (`make-20261204T023230-ac3519`):
+
+```text
+[FAILED] Timed out after 10.000s.
+the token used before logout should be revoked and rejected after logout
+Expected
+    <int>: 200
+to equal
+    <int>: 401
+In [It] at: tests/abqa/foundation/iam/admin_portal_logout_test.go:80
+```
 
 ## What I didn't verify
 
