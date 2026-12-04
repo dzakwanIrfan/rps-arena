@@ -560,7 +560,12 @@ Tujuannya merasakan alur lengkap "add one missing test case": TC dibuat di QMetr
   - `player.PublicGetMyUser()` (`api/iam.go:264`) untuk mengecek token.
   - `api.CleanupTestUsers` (`:2546`) untuk membersihkan user.
 - **Mutation matrix aman.** `RevokeUsersToken` diklasifikasikan PlayerWrite (`cmd/audit-e2e-validation/classify/overrides.go:87`).
-- **Belum terverifikasi.** Respons di Shared Cloud bisa 404/20030, bukan 400. Teks `error_description` juga belum diketahui. Karena itu observasi dijalankan dulu.
+- **Perilaku resmi (dicek 2026-12-04 dengan tool AccelByte):**
+  - MCP `ags-api-studio`, spec `justice-iam-service` 7.40.1, untuk `POST /iam/v3/oauth/revoke` (`TokenRevocationV3`): "Requires authorized requests header with Basic Authentication from the client that established the token". Responsnya 200 "Token revoked or does not exist", 400 "Invalid input", dan 401 "Invalid basic auth header".
+  - MCP `extend-sdk-go`: `TokenRevocationV3Short` dengan `TokenRevocationV3Params{Token}`, deskripsinya sama.
+  - Kode IAM `ea6a1248e` (`pkg/oauth/api/v3handlers.go:604-612`): kalau client berbeda, server membalas 400 `{"error":"invalid_grant","error_description":"unable to revoke token: the token is not issued by the client"}`. Token yang sudah tidak aktif atau tidak dikenal dibalas 200 (baris 592-601).
+- **Tidak ada risiko 404/20030 di Shared Cloud.** Route revoke (`v3api.go:156-169`) hanya punya filter log, tanpa auth filter Bearer, jadi pengecekan subdomain di `authfilter.go:69-75` tidak berlaku.
+- **Catatan untuk plugin.** `references/debug/auth-failures.md:27` di skill `ags` menyebut "Logout revokes the refresh token AGS-side". Kode IAM yang dibaca untuk AFT-535 menunjukkan `/iam/v3/logout` hanya me-revoke kalau `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true`.
 
 **Alur QMetry yang ditemukan:**
 
@@ -573,8 +578,8 @@ Tujuannya merasakan alur lengkap "add one missing test case": TC dibuat di QMetr
 **Urutan pengerjaan:**
 
 1. Buat branch `nojira_iam-cross-client-revoke` dari `origin/master` terbaru, bukan dari branch AFT-535.
-2. Jalankan spec draf untuk observasi. Draf ini hanya mencatat status dan `error` dari respons revoke, tanpa token.
-3. Tulis assertion final: 400 `invalid_grant`, lalu `PublicGetMyUser` tetap 200 selama 3 detik dengan `Consistently`.
+2. Tulis spec lengkap dengan assertion dari sumber resmi: 400, `invalid_grant`, teks `error_description` di atas, lalu `PublicGetMyUser` tetap 200 selama 3 detik dengan `Consistently`.
+3. Jalankan ke `dzakwan-m8qa` sebagai konfirmasi. Kalau respons nyata berbeda dari dokumentasi, catat perbedaannya, lalu sesuaikan assertion.
 4. Buat TC di QMetry. Isi Automation Status dengan Automated hanya setelah test lulus.
 5. Pasang key di `Label` dan di komentar `// QMetry:`. Pastikan test lulus. Lalu lakukan break: revoke dengan client player sendiri, test harus merah. Kembalikan kodenya.
 6. Jalankan `gofmt`, `go vet`, dan `make check-mutation-matrix`. Commit dengan pesan `test(iam): cross-client token revocation is rejected (ABQA-TC-NNNN)`, lalu buat PR. Deskripsi PR menyebut bahwa TC belum masuk cycle mana pun.
