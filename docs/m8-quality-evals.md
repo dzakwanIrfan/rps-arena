@@ -81,6 +81,8 @@ Cara menjalankan test Cloud Save tanpa mengubah monorepo: salin repo ke folder s
 
 ## Catatan
 
+- (AFT-535, 2026-12-04) Di Shared Cloud internal, ABQA-TC-6972 gagal sebelum logout: probe `GET /iam/v3/admin/roles` dengan token admin studio (`dzakwan`) ke host game (`dzakwan-m8qa`) dijawab 404 errorCode 20030 "subdomain mismatch" (`justice-iam-service/pkg/apicommon/authfilter.go:69-75, 513-539`; aktif hanya kalau `SUBDOMAIN_VALIDATION_ENABLED=true`, default false). Perbaikan tahap 1: login `LoginStudioAdminTestClient` + probe ke `StudioBaseUrl`.
+
 - (`qa/integration-tests`) `make test-by-directory` me-mount `state/` tapi tidak membuatnya (hanya `test` dan `compile-tests` yang memanggil `MKDIR_P,state`, `Makefile:256-258, 282-285`). Di clone baru, Docker gagal `bind source path does not exist` (Error 125) sampai `mkdir -p state`.
 
 - (`qa/integration-tests`) Di Admin Portal Shared Cloud internal (dicek 2026-12-03), `APP_SECURITY_CLIENT_ID` ditulis di HTML `/admin/` sebagai `window.__ENV__`, tidak lagi di asset JS. `tools/purge-test-users/clientid.go` hanya memindai asset JS, jadi kemungkinan gagal menemukan client ID di build ini. `docs/m8-do.md` langkah 2 mengecek HTML dulu.

@@ -222,10 +222,47 @@ TEST_DIRECTORY=abqa/foundation/iam FOCUS_FILE=admin_portal_logout_test.go \
 
 Suite IAM bisa boot tanpa fixture. Tanpa `FIXTURE_STATE_FILE`, login fixture game-admin di `BeforeSuite` dilewati (`iam_suite_test.go:222-226`).
 
-Catat di langkah mana test gagal. Ada dua kemungkinan:
+Catat di langkah mana test gagal.
 
-1. **Gagal di "Step 1 - Logging in".** Test login dengan `api.LoginAdminTestClient(testConfig)`, yang memakai `testConfig.BaseUrl`. Di Shared Cloud nilai itu adalah URL game, jadi client Admin Portal ditolak dengan 20030. Perbaikannya: pakai `api.LoginStudioAdminTestClient(testConfig)`. Fungsi ini login dengan client Admin Portal ke URL studio di Shared Cloud, dan ke `BaseUrl` biasa di environment lain (`api/test_client.go:1358-1366`). Ubah baris 35, lalu jalankan ulang.
-2. **Gagal di langkah terakhir** dengan pesan "the token used before logout should be revoked and rejected after logout". Ini gejala yang sama dengan tiket (di ab-dev).
+**Hasil nyata di Shared Cloud internal (2026-12-04, run `make-20261204T015651-f07d00`):** login berhasil, tapi test gagal **sebelum logout**:
+
+```
+[FAILED] token should be valid before logout
+Expected
+    <int>: 404
+to be <
+    <int>: 300
+In [It] at: .../admin_portal_logout_test.go:50
+```
+
+Ini belum gejala tiket. Penyebabnya validasi subdomain di Shared Cloud:
+
+- Token admin dibuat dengan client Admin Portal, jadi namespace di dalam token adalah studio `dzakwan`.
+- Probe dikirim ke `testConfig.BaseUrl` (baris 48 dan 63), yang di Shared Cloud adalah URL game `dzakwan-m8qa...` (`model/config.go:245-251`).
+- IAM menolak token yang namespace-nya tidak sama dengan bagian pertama hostname. Jawabannya 404 dengan errorCode **20030 "subdomain mismatch"** (`core/justice-iam-service/pkg/apicommon/authfilter.go:69-75, 513-539`, kode di `pkg/event/constant.go:2341`).
+- Pengecekan ini hanya jalan kalau `SUBDOMAIN_VALIDATION_ENABLED=true` (default `false`, `main.go:601`). Di Shared Cloud aktif, di ab-dev (tempat tiket ditulis) tidak. Itu sebabnya di ab-dev probe dapat 200 dan test baru gagal di langkah terakhir.
+- Bukti tambahan: tanpa token, `GET /iam/v3/admin/roles` di kedua host menjawab 401 (route-nya ada). Dengan token pemain `dzakwan-rpsarena` ke host `dzakwan-rpsarena`, jawabannya 403 `ADMIN:ROLE`, karena subdomain cocok.
+
+**Perbaikan tahap 1 (Shared Cloud).** Arahkan login dan probe ke URL studio. Di environment lain `StudioBaseUrl` kosong, jadi perilakunya tidak berubah (`model/config.go:36, 249`).
+
+```go
+// baris 35: login ke URL studio di Shared Cloud (BaseUrl biasa di environment lain)
+logoutClient, err := api.LoginStudioAdminTestClient(testConfig)
+
+// sebelum probe pertama:
+probeBaseURL := testConfig.BaseUrl
+if testConfig.StudioBaseUrl != "" {
+    probeBaseURL = testConfig.StudioBaseUrl
+}
+
+// baris 48 dan 63: ganti testConfig.BaseUrl dengan probeBaseURL
+statusBefore, err := probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+return probeAuthenticatedEndpoint(probeBaseURL, capturedAccessToken)
+```
+
+Login juga dipindah ke URL studio karena `POST /iam/v3/logout` memakai filter user yang sama (`v3api.go:1100`). Kalau dipanggil ke host game, logout juga akan ditolak 20030.
+
+Jalankan ulang perintah di atas. Hasil yang diharapkan: lolos "Verifying the token works before logout", logout berhasil, lalu **gagal setelah 10 detik** di langkah terakhir dengan `200` padahal yang diharapkan `401`. Ini gejala AFT-535, sekarang tereproduksi di Shared Cloud. Lanjut ke 5b dan 5c.
 
 ### 5b · Penyebabnya (sudah dicek di kode)
 
@@ -247,12 +284,12 @@ Test ini meniru UI dengan benar. Menu My Account > Logout di Admin Portal memang
 
 Ini sama dengan yang kamu kenal dari RPS Arena. [revocationList.ts](../apps/server/src/ags/revocationList.ts) hanya menolak token yang sudah masuk revocation list. Token yang tidak pernah di-revoke tetap lolos.
 
-### 5c · Perbaikan test (rekomendasi)
+### 5c · Perbaikan test tahap 2: revoke eksplisit (rekomendasi)
 
-Buat test memeriksa dua hal yang benar-benar terjadi, dengan langkah yang jelas:
+Di atas perubahan tahap 1, buat test memeriksa dua hal yang benar-benar terjadi:
 
 1. Logout seperti UI: `logoutClient.Logout()` tidak error, dan token repository lokal kosong. Ini sudah ada di test.
-2. Revoke token yang tadi ditangkap secara eksplisit: `logoutClient.RevokeUsersToken(capturedAccessToken)`. Wrapper ini sudah ada (`api/iam.go:280-286`) dan memanggil `POST /iam/v3/oauth/revoke` dengan client Admin Portal, client yang sama yang menerbitkan token. Admin Portal sendiri me-revoke dengan cara yang sama, Basic auth `clientId:` dengan secret kosong (`modules-sdk/ap-sdk-iam/src/custom/clients/IamOAuthClient.ts:52-66`).
+2. Revoke token yang tadi ditangkap secara eksplisit, tepat setelah `Logout()`: `Expect(logoutClient.RevokeUsersToken(capturedAccessToken)).To(Succeed())`. Endpoint revoke memakai Basic auth client, bukan filter user, jadi tidak kena validasi subdomain. Wrapper ini sudah ada (`api/iam.go:280-286`) dan memanggil `POST /iam/v3/oauth/revoke` dengan client Admin Portal, client yang sama yang menerbitkan token. Admin Portal sendiri me-revoke dengan cara yang sama, Basic auth `clientId:` dengan secret kosong (`modules-sdk/ap-sdk-iam/src/custom/clients/IamOAuthClient.ts:52-66`).
 3. Ekspektasi `Eventually(..., "10s", "1s").Should(Equal(http.StatusUnauthorized))` tetap ada. Sekarang ia lulus dalam 1-2 detik.
 4. Perbarui komentar di atas `Describe`: logout UI hanya menghapus cookie kecuali `REVOKE_TOKEN_ON_LOGOUT_ENABLED` aktif, jadi revocation token diperiksa lewat revoke eksplisit.
 
@@ -300,7 +337,7 @@ git push -u origin AFT-535-admin-logout-revocation
 Deskripsi PR:
 
 - **Problem**: ABQA-TC-6972 gagal karena `POST /iam/v3/logout` tidak me-revoke access token kecuali `REVOKE_TOKEN_ON_LOGOUT_ENABLED=true` (default `false`). Sertakan path:baris dari 5b.
-- **Change**: login lewat `LoginStudioAdminTestClient` (kalau 5a.1 terjadi), revoke eksplisit, dan komentar yang diperbarui.
+- **Change**: (1) Shared Cloud: login lewat `LoginStudioAdminTestClient` dan probe ke `StudioBaseUrl`, karena tanpa itu probe ditolak 404/20030 "subdomain mismatch" sebelum logout. Di environment non-Shared Cloud `StudioBaseUrl` kosong, jadi tidak ada perubahan perilaku. (2) AFT-535: revoke eksplisit token yang ditangkap. (3) Komentar yang diperbarui.
 - **How I proved the test can fail**: tanpa revoke eksplisit, test merah setelah 10 detik dengan 200 ≠ 401. Dengan revoke, lulus dalam sekitar 2 detik. Sebutkan environment-nya (Shared Cloud internal, namespace QA pribadi).
 
 PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prove M8.
@@ -321,7 +358,8 @@ PR ke repo QA direview lewat alur PR biasa. PR yang di-merge adalah jawaban Prov
 | game_session | dilewati (keputusan 2026-12-04) |
 | matchmaking_v2 | dilewati (keputusan 2026-12-04) |
 | session_configuration | dilewati (keputusan 2026-12-04) |
-| ABQA-TC-6972 sebelum perbaikan (langkah gagal, pesan) | |
+| ABQA-TC-6972 sebelum perbaikan (langkah gagal, pesan) | 2026-12-04 `make-20261204T015651-f07d00`: gagal di baris 50 (sebelum logout), 404 ≠ <300, sebab 20030 subdomain mismatch |
+| ABQA-TC-6972 setelah tahap 1 (harus 200 ≠ 401) | |
 | ABQA-TC-6972 setelah perbaikan (waktu sampai 401) | |
 | Revoke dimatikan (merah) | |
 | PR | |
