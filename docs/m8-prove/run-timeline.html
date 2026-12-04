@@ -1,63 +1,60 @@
 <!doctype html>
-<!-- Source of run-timeline.png. Styling follows the AccelByte Website Design System
-     (web/accelbyte-website-hubspot-theme/astro/docs/DESIGN_SYSTEM.md, tokens.css @ 9523b15),
-     light surface. Fonts are served from ./fonts at render time (not committed). -->
-<html><head><meta charset="utf-8"><title>Run timeline</title>
+<!-- Source of run-timeline.png. Follows the AccelByte Brand Guidelines, Visual Design System
+     (Confluence MKT page 2853339461): Blinker for the headline, Red Hat Text for body,
+     Red Hat Mono for run IDs; primary navy/vulcan/blue, secondary teal/red for status only,
+     porcelain/mercury neutrals; radius in multiples of 4px.
+     Render: 760 CSS px wide at device scale 2 (1520 px PNG), shown at 760 px in Confluence. -->
+<html lang="en"><head><meta charset="utf-8"><title>Run timeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Blinker:wght@600&family=Red+Hat+Mono:wght@400;600&family=Red+Hat+Text:wght@400;500;700&display=block" rel="stylesheet">
 <style>
-  @font-face { font-family: "Martian Grotesk"; src: url("fonts/MartianGrotesk-wdth-wght.woff2") format("woff2"); font-weight: 100 900; font-stretch: 75% 125%; }
-  @font-face { font-family: "Martian Mono"; src: url("fonts/MartianMono-Regular.woff2") format("woff2"); font-weight: 400; }
-  @font-face { font-family: "Martian Mono"; src: url("fonts/MartianMono-Bold.woff2") format("woff2"); font-weight: 700; }
-  @font-face { font-family: "Inter"; src: url("fonts/Inter.ttf") format("truetype"); font-weight: 100 900; }
   :root {
-    --ab-blue-600: #0b6cff;
-    --ab-neutral-0: #ffffff; --ab-neutral-50: #f5f7fa; --ab-neutral-200: #d4dce7;
-    --ab-neutral-600: #536074; --ab-neutral-700: #39465a; --ab-neutral-950: #071426;
-    --ab-success-100: #dcf8ec; --ab-success-500: #18a873; --ab-success-800: #086044;
-    --ab-danger-100: #ffe3e5; --ab-danger-500: #d94450; --ab-danger-800: #81242c;
-    --ab-font-display: "Martian Grotesk", "Arial Black", sans-serif;
-    --ab-font-body: Inter, ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
-    --ab-font-mono: "Martian Mono", "SFMono-Regular", Consolas, monospace;
+    --blue: #0b6cff; --navy: #042455; --vulcan: #15181d;
+    --teal: #007c85; --red: #931621;
+    --white: #ffffff; --porcelain: #f5f6f8; --mercury: #e1e4e9;
   }
-  body { margin: 0; background: var(--ab-neutral-0); }
-  .fig { width: 1120px; padding: 32px; background: var(--ab-neutral-50); border: 1px solid var(--ab-neutral-200); border-radius: 8px; font-family: var(--ab-font-body); color: var(--ab-neutral-950); }
-  h1 { font-family: var(--ab-font-display); font-stretch: 100%; font-weight: 700; font-size: 20px; margin: 0 0 8px; }
-  .sub { margin: 0 0 24px; color: var(--ab-neutral-700); font-size: 14px; }
-  .row { display: flex; gap: 8px; align-items: stretch; }
-  .run { flex: 1; border-radius: 8px; padding: 16px; border: 1px solid; position: relative; background: var(--ab-neutral-0); }
-  .fail { background: var(--ab-danger-100); border-color: var(--ab-danger-500); }
-  .pass { background: var(--ab-success-100); border-color: var(--ab-success-500); }
-  .proof { border: 2px solid var(--ab-blue-600); }
-  .tag { font-family: var(--ab-font-mono); font-weight: 700; font-size: 12px; }
-  .fail .tag { color: var(--ab-danger-800); } .pass .tag { color: var(--ab-success-800); }
-  .state { font-size: 14px; font-weight: 600; margin: 8px 0; }
-  .res { font-size: 13px; line-height: 1.5; color: var(--ab-neutral-700); }
-  .id { font-family: var(--ab-font-mono); font-size: 11px; color: var(--ab-neutral-600); margin-top: 8px; }
-  .badge { position: absolute; top: -12px; right: 12px; background: var(--ab-blue-600); color: var(--ab-neutral-0); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
-  .arrow { align-self: center; color: var(--ab-neutral-600); font-size: 16px; }
-  .foot { margin-top: 24px; font-size: 13px; color: var(--ab-neutral-700); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--white); }
+  .fig { width: 760px; padding: 40px; background: var(--white); color: var(--vulcan);
+         font: 400 14px/20px "Red Hat Text", sans-serif; }
+  h1 { font: 600 20px/28px Blinker, sans-serif; color: var(--navy); margin: 0 0 4px; }
+  .sub { margin: 0 0 24px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  th { font: 500 12px/16px "Red Hat Text", sans-serif; color: var(--vulcan); text-align: left;
+       padding: 0 12px 8px; border-bottom: 1px solid var(--mercury); }
+  td { padding: 12px; vertical-align: top; border-bottom: 1px solid var(--mercury); }
+  td.n { width: 32px; font-weight: 700; color: var(--navy); }
+  td.change { width: 196px; font-weight: 500; color: var(--navy); }
+  .st { font: 600 13px/20px "Red Hat Mono", monospace; margin-right: 8px; }
+  .fail { color: var(--red); } .pass { color: var(--teal); }
+  td.run { width: 176px; font: 400 12px/20px "Red Hat Mono", monospace; }
+  .meta { display: block; margin-top: 4px; font: 400 12px/16px "Red Hat Mono", monospace; }
+  tr.proof td { background: var(--porcelain); border-top: 2px solid var(--blue); border-bottom: 2px solid var(--blue); }
+  tr.proof td:first-child { border-left: 2px solid var(--blue); border-radius: 8px 0 0 8px; }
+  tr.proof td:last-child { border-right: 2px solid var(--blue); border-radius: 0 8px 8px 0; }
+  tr.before-proof td { border-bottom: 0; }
 </style></head>
-<body><div class="fig">
+<body><div class="fig" id="fig">
   <h1>ABQA-TC-6972: one run per change</h1>
   <p class="sub">admin_portal_logout_test.go on Shared Cloud internal, my QA namespace, RETRY_COUNT=1. Results from each run's Ginkgo JSON report.</p>
-  <div class="row">
-    <div class="run fail"><div class="tag">FAIL</div><div class="state">master</div>
-      <div class="res">404 before logout (20030 subdomain mismatch)<br>line 50 · 2.9s</div>
-      <div class="id">make-20261204T015651</div></div>
-    <div class="arrow">→</div>
-    <div class="run fail"><div class="tag">FAIL</div><div class="state">Shared Cloud fix only</div>
-      <div class="res">200 instead of 401 after 10s (the AFT-535 symptom)<br>line 72 · 11.4s</div>
-      <div class="id">make-20261204T021725</div></div>
-    <div class="arrow">→</div>
-    <div class="run pass"><div class="tag">PASS</div><div class="state">+ explicit revoke</div>
-      <div class="res">401 about 2s after revoke<br>4.2s</div>
-      <div class="id">make-20261204T022630</div></div>
-    <div class="arrow">→</div>
-    <div class="run fail proof"><span class="badge">the proof</span><div class="tag">FAIL</div><div class="state">revoke line commented out</div>
-      <div class="res">200 instead of 401 after 10s, same as the bug<br>line 80 · 12.9s</div>
-      <div class="id">make-20261204T023230</div></div>
-    <div class="arrow">→</div>
-    <div class="run pass"><div class="tag">PASS</div><div class="state">final, merged</div>
-      <div class="res">401 about 0.3s after revoke<br>3.9s</div>
-      <div class="id">make-20261204T031059</div></div>
-  </div>
+  <table>
+    <thead><tr><th>#</th><th>Change</th><th>Result</th><th>Run</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1</td><td class="change">master</td>
+        <td><span class="st fail">FAIL</span>404 before logout (20030 subdomain mismatch)<span class="meta">line 50, 2.9 s</span></td>
+        <td class="run">make-20261204T015651</td></tr>
+      <tr><td class="n">2</td><td class="change">Shared Cloud fix only</td>
+        <td><span class="st fail">FAIL</span>200 instead of 401 after 10 s (the AFT-535 symptom)<span class="meta">line 72, 11.4 s</span></td>
+        <td class="run">make-20261204T021725</td></tr>
+      <tr class="before-proof"><td class="n">3</td><td class="change">+ explicit revoke</td>
+        <td><span class="st pass">PASS</span>401 about 2 s after revoke<span class="meta">4.2 s</span></td>
+        <td class="run">make-20261204T022630</td></tr>
+      <tr class="proof"><td class="n">4</td><td class="change">Revoke line commented out (the proof)</td>
+        <td><span class="st fail">FAIL</span>200 instead of 401 after 10 s, same as the bug<span class="meta">line 80, 12.9 s</span></td>
+        <td class="run">make-20261204T023230</td></tr>
+      <tr><td class="n">5</td><td class="change">Final, merged</td>
+        <td><span class="st pass">PASS</span>401 about 0.3 s after revoke<span class="meta">3.9 s</span></td>
+        <td class="run">make-20261204T031059</td></tr>
+    </tbody>
+  </table>
 </div></body></html>

@@ -1,4 +1,4 @@
-# M8 Prove · AFT-535: a merged test PR and how I proved it can fail
+# 08. A Merged Test PR and Its Break Run (AFT-535)
 
 For M8, the Prove is a merged test PR plus a note on how I proved the test can fail.
 
