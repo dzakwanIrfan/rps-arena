@@ -24,7 +24,7 @@ Materi Learn v2 (2026-12-03): satu pelajaran per sub-poin program, dua halaman. 
 | M8.2b | Red-team setup in `ags-assistant` | `purpose`/plugins/strategies, generate → eval → summarize, serangan vs pertahanan di kode | siap (tidak dijalankan: butuh model, config rusak) |
 | M8.2c | AI Plugin regression harness | `ab-external-marketplace/evals`, case AFT-206, container Codex read-only, evidence dan routing terpisah | siap (run nyata: 20 test evidence adapter PASS) |
 | Do | Do | Sanity suite ke namespace QA baru di studio `dzakwan`; tiket AFT-535 (ABQA-TC-6972 admin logout); rusak test sampai merah | panduan siap 2026-12-03: [m8-do.md](m8-do.md). Sanity: suite chat saja (keputusan user 2026-12-04), lulus 2/2, 8 test user dibersihkan. AFT-535 tahap 1+2 lulus 2026-12-04 (401 ~2 detik setelah revoke); Langkah 6 merah terbukti 2026-12-04 (200 ≠ 401 saat revoke dimatikan); PR #453 dibuka 2026-12-04; build GitLab merah karena `test-bash` yang juga gagal di master; AI review 2 LOW (1 diperbaiki di `4dad23cd`, 1 dibalas); menunggu review manusia |
-| Prove | Prove | PR test yang di-merge + catatan cara membuktikan test bisa gagal | belum (PR AFT-535, langkah 7 panduan) |
+| Prove | Prove | PR test yang di-merge + catatan cara membuktikan test bisa gagal | selesai 2026-12-04: PR #453 (AFT-535) di-merge ke master `0d8183b3` (squash) setelah di-approve Faiz; bukti merah/hijau di [m8-do.md](m8-do.md) Catatan hasil. Bonus: TC baru ABQA-TC-32697, PR #454 menunggu review |
 | Meet | Meet | QA engineer di product team | dilewati (keputusan user 2026-12-02: tanpa menghubungi karyawan lain) |
 
 ## Materi
