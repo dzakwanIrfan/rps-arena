@@ -279,7 +279,13 @@ Contoh baris nyata:
 23:31:16  Completed successfully
 ```
 
-Angka setelah `OK` adalah jumlah baris yang ditambahkan ke Silver di run itu, dari semua namespace. Kalau angkanya lebih dari 0 di run setelah event kamu, itu konsisten dengan event kamu ikut masuk. Kalau 0, cek lagi apakah run ETL sebelumnya (A4) memang sesudah T0.
+Angka setelah `OK` **bukan** jumlah baris event. Model ini memakai `force_batch=true` dengan `incremental_strategy='merge'` (`analytics-dbt/projects/analytics_athena/models/staging/analytics_lakehouse/stg_analytics_lakehouse__events.sql:1-12`), dan untuk penulisan bertahap seperti itu dbt-athena tidak melaporkan jumlah baris, jadi angkanya selalu `0` (terlihat di setiap run hourly 2026-12-06/07). Yang dicek di hop ini:
+
+- run dimulai setelah `cycle committed` di A4,
+- `stg_analytics_lakehouse__events` berstatus `OK`, bukan `ERROR`,
+- run ditutup `Completed successfully`.
+
+Event kamu masuk jendela run ini karena model membaca Bronze `raw_events` 6 jam ke belakang (`lookback_hours`, default `6` di `macros/lookback_start.sql:20`).
 
 **Di sini Bagian A selesai.** Event kamu sudah ada di Silver `stg_analytics_lakehouse__events`, satu baris per event. Semua mart membaca dari tabel ini: mart activity di run hourly berikutnya, mart GSE di run daily.
 
@@ -338,7 +344,7 @@ Salin tabel ini ke catatanmu dan isi:
 | 1 | telemetry API | T0 = | 204 |
 | 2-3 | connector | | `... from topic analytics_game_telemetry.internal.dzakwan-rpsarena.GameStandardEvent with total 1 line(s)` |
 | 4 | etl-v2 | | `batch enqueued` topics = ... (siklus sebelumnya = ...); `cycle committed`, `events_rejected` kosong |
-| 5 | dbt hourly | | `stg_analytics_lakehouse__events [OK n]` |
+| 5 | dbt hourly | | `stg_analytics_lakehouse__events` OK, `Completed successfully` |
 | *opsional* | dbt daily + chart | | `agg_daily_gse_resource_stats [OK n]`; `properties` berisi `m9do_...` |
 
 ---
@@ -579,13 +585,13 @@ Ketiganya memakai string yang sama, `ADMIN:NAMESPACE:{namespace}:STAT`.
 - [ ] 204 untuk satu event, T0 tercatat.
 - [ ] Baris connector dengan topic `...dzakwan-rpsarena.GameStandardEvent`, atau temuan tertulis kenapa tidak ada.
 - [ ] `batch enqueued` dan `cycle committed` setelah T0, `topics` dibandingkan dengan siklus sebelumnya, `events_rejected` kosong.
-- [ ] `stg_analytics_lakehouse__events` OK di run dbt hourly setelah ETL itu, lalu `Completed successfully`.
+- [ ] `stg_analytics_lakehouse__events` berstatus OK di run dbt hourly setelah ETL itu, lalu `Completed successfully`.
 - [ ] *Opsional, keesokan hari:* `m9do_...` terlihat di `gse/resource/properties`.
 
 **Bagian B**
 
-- [ ] Request `table-query/social.getStats` tercatat dari DevTools (tanpa header auth).
-- [ ] Tabel B8 terisi, semua file:baris sudah kamu buka sendiri.
-- [ ] Bisa menjelaskan kenapa `/social` di environment ini dilayani `ags-online-go` dan bukan service Java.
+- [x] Request `table-query/social.getStats` tercatat dari DevTools (tanpa header auth).
+- [x] Tabel B8 terisi, semua file:baris sudah kamu buka sendiri.
+- [x] Bisa menjelaskan kenapa `/social` di environment ini dilayani `ags-online-go` dan bukan service Java.
 
 Tabel A7 dan B8 adalah bahan untuk Prove M9.
