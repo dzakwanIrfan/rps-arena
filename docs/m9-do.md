@@ -347,6 +347,40 @@ Salin tabel ini ke catatanmu dan isi:
 | 5 | dbt hourly | | `stg_analytics_lakehouse__events` OK, `Completed successfully` |
 | *opsional* | dbt daily + chart | | `agg_daily_gse_resource_stats [OK n]`; `properties` berisi `m9do_...` |
 
+### A8 · Kesimpulan (run 2026-12-07)
+
+**Yang dikerjakan.** Satu `GameStandardEvent` (`resource_Flow`, `resourceName: m9do_20261207`, `flowType: sink`, `amount: 5`) dikirim sebagai test user 3 ke `dzakwan-rpsarena` lewat `ags-call --confirm`, lalu dilacak lewat log Loki sampai tabel Silver di lakehouse.
+
+**Hasil:**
+
+| # | Hop | Waktu (WIB) | Bukti | Jenis bukti |
+| --- | --- | --- | --- | --- |
+| 1 | telemetry API | sebelum 08:39 | HTTP 204 | langsung |
+| 2-3 | Kafka + connector | 08:39:05 | `S3 connector success uploaded file to S3 from topic analytics_game_telemetry.internal.dzakwan-rpsarena.GameStandardEvent with total 1 line(s)` | langsung: menyebut namespace, nama event, dan 1 event |
+| 4 | analytics-etl-v2 | 09:10:22 / 09:10:43 | `batch enqueued` files 84, topics 5 (run 08:10: topics 4); `cycle committed` batch `1a487983`, `events_rejected {}`, `unverified_namespaces {}` | tidak langsung: urutan waktu, satu topic bertambah, tidak ada yang ditolak |
+| 5 | analytics-dbt-hourly | 09:30:39 / 09:31:10 | `stg_analytics_lakehouse__events` OK, `Completed successfully` | tidak langsung: run sukses setelah ETL, event masuk jendela lookback 6 jam |
+
+Waktu total dari kirim sampai Silver: sekitar 52 menit (08:39 sampai 09:31). Sebagian besar waktu itu habis untuk menunggu jadwal per jam, bukan untuk pemrosesan. Setiap run sendiri cepat: ETL selesai kurang dari satu menit (`cycle committed` 43 detik setelah menit :10), dan dbt hourly 66 detik.
+
+**Yang terbukti:**
+
+1. **Topic per event, bukan topic tunggal.** Di internal, event masuk ke `analytics_game_telemetry.internal.<namespace>.<EventName>`. Ini menjawab pertanyaan terbuka 1 di tracker M9.
+2. **Event kamu sampai ke S3** dalam waktu kurang dari satu menit setelah dikirim. Ini satu-satunya hop yang log-nya menyebut event kamu secara spesifik.
+3. **Pipeline lakehouse jalan per jam:** ETL di menit :10, dbt Silver di menit :30. Event yang masuk S3 sebelum menit :10 akan ada di Silver sekitar 20 menit kemudian.
+4. **Scope ETL menentukan event mana yang dipakai analytics.** `GameStandardEvent` masuk scope, sedangkan event custom seperti `rps_match_resolved` tidak dibaca kecuali `INGEST_CUSTOM_TELEMETRY=true`.
+
+**Batas bukti:**
+
+- Hop 4 dan 5 tidak mencatat namespace atau nama event, jadi buktinya berupa urutan waktu dan status sukses, bukan baris yang menyebut event kamu. Untuk melihat baris event di tabel, perlu query Athena lewat `athena-facade-api`, yang butuh permission `ANALYTICS:QUERY` dan tidak punya UI di Admin Portal.
+- Angka `OK 0` di dbt bukan jumlah baris. Model Silver memakai `force_batch`, dan dbt-athena tidak melaporkan jumlah baris untuk mode itu.
+- Hop 6-7 (mart GSE dan chart Admin Portal) baru bisa dicek setelah job dbt harian jam 07:30 WIB besok. Tidak wajib untuk Do.
+
+**Koreksi untuk product map (bahan Prove M9):**
+
+- Kotak "Analytics" sebenarnya rantai: telemetry API → Kafka (satu topic per namespace dan event) → `analytics-connector-worker` → S3 landing → `analytics-etl-v2` (per jam, :10) → Bronze `raw_events` → `analytics-dbt` hourly (:30) → Silver → `analytics-dbt` daily (07:30 WIB) → mart GSE → `analytics-metrics-api` → Admin Portal.
+- Dashboard GSE bisa tertinggal sampai satu hari, karena mart-nya hanya dibangun job harian.
+- Event custom game tidak otomatis muncul di analytics lakehouse. Hanya event yang masuk scope yang diproses.
+
 ---
 
 ## Bagian B · Halaman Statistics Configuration sampai core
