@@ -25,7 +25,7 @@ Materi Learn (2026-12-04): satu pelajaran per sub-poin program, tiga halaman dal
 | M9.3b | Admin Portal: modules-sdk | codegen dari `swaggers.json`, halaman → hook → SDK → `core/justice-achievement-service` | siap |
 | M9.3c | Customer Portal | organization, project, event (Google Calendar), API internal vs organization user | siap |
 | M9.3d | Docs portal | Docusaurus, `i18n/ja`, `check-ja-sync`, `sync-content.mjs`, `/sync-japanese-translations` | siap |
-| Do | Pick two | kirim telemetry event dan temukan di hilir; tangkap crash di ADT; tambah chart + `TestCatalog`; ikuti satu halaman Admin Portal ke `core/` | panduan siap (2026-12-07): [`m9-do.md`](m9-do.md), opsi telemetry ke hilir + halaman Statistics ke core. Belum dijalankan |
+| Do | Pick two | kirim telemetry event dan temukan di hilir; tangkap crash di ADT; tambah chart + `TestCatalog`; ikuti satu halaman Admin Portal ke `core/` | panduan siap (2026-12-07): [`m9-do.md`](m9-do.md), opsi telemetry ke hilir (sampai Silver, selesai hari yang sama; chart GSE opsional keesokan hari) + halaman Statistics ke core. Belum dijalankan |
 | Prove | Prove | product map M1 yang diperbarui, kesalahan minggu pertama ditandai | belum |
 | Meet | Meet | tim Analytics atau ADT | belum |
 

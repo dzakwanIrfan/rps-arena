@@ -4,7 +4,7 @@ Tugas Do dari program: *Pick two: send a telemetry event and find it downstream;
 
 Dua yang dipilih (2026-12-07):
 
-- **A. Telemetry downstream.** Kirim satu `GameStandardEvent` sebagai test user 3, lalu cari jejaknya di setiap hop sampai chart di Admin Portal.
+- **A. Telemetry downstream.** Kirim satu `GameStandardEvent` sebagai test user 3, lalu cari jejaknya di setiap hop sampai tabel Silver di lakehouse.
 - **B. Admin Portal ke core.** Halaman **Statistics Configuration**, dari komponen React sampai handler di service social.
 
 Dua yang tidak dipilih:
@@ -12,7 +12,19 @@ Dua yang tidak dipilih:
 - **Crash di ADT:** MVP ADT v2 hanya mendukung Windows x64 (Unreal dan Unity), dan helper crash Unity juga hanya Windows. Laptop kamu Linux.
 - **Chart + TestCatalog:** sudah dijalankan saat Learn M9.1f (`docs/m9-data-adt-portfolio.md`).
 
-Waktu: A butuh sekitar 45 menit kerja, tapi hop terakhir baru muncul **besok pagi** setelah dbt daily jalan jam 00:30 UTC (07:30 WIB). B butuh sekitar 45 menit dan sepenuhnya read-only. Kerjakan A dulu, lalu B sambil menunggu.
+Waktu: semua selesai sebelum istirahat makan siang.
+
+| WIB | Apa |
+| --- | --- |
+| sebelum 08:55 | A1-A2: kirim event |
+| 08:55-09:05 | A3: cek connector. Mulai Bagian B sambil menunggu |
+| 09:10-09:20 | A4: cek ETL |
+| 09:30-09:35 | A5: cek dbt hourly. **Bagian A selesai** |
+| sampai ±10:00 | selesaikan Bagian B |
+
+Pipeline jalan per jam (ETL di menit :10 UTC, dbt di menit :30 UTC; WIB = UTC + 7). Kalau event baru terkirim setelah 08:55, semua jadwal di atas mundur satu jam, dan Bagian A selesai ±10:35. Bagian B sepenuhnya read-only, sekitar 45 menit.
+
+Chart GSE di Admin Portal **tidak** termasuk Do ini. Mart-nya hanya dibangun job dbt harian jam 07:30 WIB, jadi baru bisa dicek keesokan hari. Ada di bagian opsional A6 kalau kamu penasaran.
 
 ## Aturan
 
@@ -42,16 +54,17 @@ Rantai yang akan kamu lacak:
 | 1 | `analytics-game-telemetry-api` | HTTP 204 dari `POST /game-telemetry/v1/protected/events` |
 | 2 | Kafka topic | `analytics_game_telemetry.internal.dzakwan-rpsarena.GameStandardEvent` |
 | 3 | `analytics-connector-worker` | log "S3 connector success uploaded file to S3 from topic ..." untuk topic di atas |
-| 4 | `analytics-etl-v2` (menit :10 tiap jam) | log `cycle committed` setelah waktu kirim |
+| 4 | `analytics-etl-v2` (menit :10 tiap jam) | log `batch enqueued` dan `cycle committed` setelah waktu kirim |
 | 5 | `analytics-dbt-hourly` (menit :30, jam 01-23 UTC) | model Silver `stg_analytics_lakehouse__events` dibuat |
-| 6 | `analytics-dbt-daily` (00:30 UTC) | mart `agg_daily_gse_resource_stats` dibuat |
-| 7 | `analytics-metrics-api` + Admin Portal | resource `m9do_...` muncul di halaman Game Standard Events, Resource |
+| 6-7 | *opsional, keesokan hari:* `analytics-dbt-daily` + Admin Portal | mart `agg_daily_gse_resource_stats`, chart Resources used |
+
+Bagian A selesai di hop 5.
 
 ### A1 · Siapkan event (5 menit)
 
 Kenapa `GameStandardEvent` dan bukan event RPS Arena seperti `rps_match_resolved`: `analytics-etl-v2` hanya membaca topic dan event yang ada di daftar scope (`analytics/analytics-etl-v2/internal/process/scope.go:7-10` untuk topic, `:63-64` untuk event). Topic event custom tidak dibaca sama sekali, kecuali `INGEST_CUSTOM_TELEMETRY=true` (`internal/config/config.go:132`, `internal/process/filter.go:16-18`). Event RPS Arena berhenti di landing bucket, sebelum hop 4.
 
-Pilih nama resource unik dengan tanggal hari ini, misalnya `m9do_20261207`. Nama ini yang nanti kamu cari di chart.
+Pilih nama resource unik dengan tanggal hari ini, misalnya `m9do_20261207`. Nama ini membuat event kamu mudah dikenali kalau nanti kamu cek chart di bagian opsional.
 
 Buat file di luar repo, misalnya `~/m9-event.json`:
 
@@ -99,12 +112,14 @@ Output yang diharapkan:
 
 Kalau body sudah benar, kirim:
 
+Kirim **sebelum menit :55** (jam WIB mana pun). Connector butuh beberapa menit untuk menulis file ke bucket; file yang masuk setelah menit :10 baru diproses ETL jam berikutnya.
+
 ```bash
-date -u +%H:%M:%S   # catat ini sebagai T0
+date -u +%H:%M:%S; date +%H:%M:%S   # catat T0 dalam UTC dan WIB
 node scripts/ags-call.mjs POST /game-telemetry/v1/protected/events --as user:3 --data @$HOME/m9-event.json --confirm
 ```
 
-Hasil yang diharapkan: status **204** tanpa body. Tulis T0 di tabel bukti (A8).
+Hasil yang diharapkan: status **204** tanpa body. Tulis T0 di tabel bukti (A7).
 
 <details>
 <summary>Kalau bukan 204</summary>
@@ -152,25 +167,27 @@ Yang perlu dicatat: waktu, nama thread `game-telemetry-s3-connector-*`, dan `tot
 
 `analytics-etl-v2` adalah CronJob `10 * * * *`. Ia membaca file landing, membuang event di luar scope, lalu menulis tabel Bronze `raw_events` (Iceberg). Kalau T0 jam 01:20, tunggu run 02:10.
 
-Rentang **:10 sampai :20** di jam itu:
+Rentang **:05 sampai :20** di jam itu, ditambah siklus satu jam sebelumnya untuk pembanding:
 
 ```logql
-{environment_name="foundations-justice-internal", service="analytics-etl-v2"} |= "cycle committed"
+{environment_name="foundations-justice-internal", service="analytics-etl-v2"} |~ "batch enqueued|cycle committed"
 ```
 
-Contoh baris nyata:
+Contoh baris nyata dari siklus 00:10 UTC:
 
 ```json
+{"time":"2026-12-07T00:10:41Z","level":"INFO","msg":"batch enqueued","batch_id":"f4e2f83e-...","files":72,"retried_files":0,"tasks":1,"topics":5}
 {"time":"2026-12-07T00:11:00Z","level":"INFO","msg":"cycle committed","role":"leader","epoch":791,"files":72,"events_out_of_scope":6,"events_count_only":0,"events_without_namespace":0,"events_rejected":{},"unverified_namespaces":{}}
 ```
 
 Cara membacanya:
 
+- `topics` di `batch enqueued`: jumlah topic yang punya file baru di siklus ini. Ini sinyal yang paling dekat ke event kamu. Kalau topic `dzakwan-rpsarena.GameStandardEvent` ikut diproses, angkanya biasanya satu lebih besar dari siklus sebelumnya. Tidak selalu: kalau topic lain kebetulan tidak punya file di jam itu, angkanya bisa sama. Bandingkan, catat, dan jangan dijadikan satu-satunya bukti.
 - `files`: jumlah file landing yang diproses di siklus ini, dari semua namespace. Log ini tidak menyebut namespace, jadi kamu tidak akan melihat nama event kamu di sini.
 - `events_out_of_scope`: event di topic yang dibaca, tapi tipe event-nya tidak ada di daftar scope. Angkanya biasanya 6 per siklus. Event dari topic di luar scope (misalnya `rps_match_resolved`) tidak ikut dihitung di sini, karena topic-nya tidak dibaca.
 - `events_rejected` dan `unverified_namespaces` harus kosong. Kalau `dzakwan-rpsarena` muncul di salah satunya, event kamu ditolak. Catat sebagai temuan.
 
-Bukti di hop ini tidak langsung (siklus sukses setelah T0, event kamu tidak ditolak). Bukti langsung datang di hop 5-7.
+Bukti di hop ini tidak langsung: siklus sukses setelah T0, `topics` bertambah, event kamu tidak ditolak. Bukti langsung yang menyebut topic kamu ada di hop 3.
 
 ### A5 · Hop 5: dbt hourly (menit :30 berikutnya)
 
@@ -191,11 +208,15 @@ Contoh baris nyata:
 
 Angka setelah `OK` adalah jumlah baris yang ditambahkan ke Silver di run itu, dari semua namespace. Kalau angkanya lebih dari 0 di run setelah event kamu, itu konsisten dengan event kamu ikut masuk. Kalau 0, cek lagi apakah run ETL sebelumnya (A4) memang sesudah T0.
 
-### A6 · Hop 6: dbt daily (besok 00:30 UTC / 07:30 WIB)
+**Di sini Bagian A selesai.** Event kamu sudah ada di Silver `stg_analytics_lakehouse__events`, satu baris per event. Semua mart membaca dari tabel ini: mart activity di run hourly berikutnya, mart GSE di run daily.
 
-Mart `agg_daily_gse_resource_stats` hanya dibangun oleh `analytics-dbt-daily` (`cronjob-daily.yaml:30`, komentar di baris 5-7: "the models outside tag:hourly (WAU, MAU, rolling, retention, session length, GSE, ...)"). Lookback-nya 72 jam, jadi event yang dikirim kapan pun hari ini ikut masuk.
+### A6 · Opsional: chart GSE (keesokan hari, setelah 07:30 WIB)
 
-Besok, rentang **00:30 sampai 01:30 UTC**:
+Tidak wajib untuk Do. Kerjakan kalau ingin melihat event kamu sampai ke chart.
+
+**Job dbt harian.** Mart `agg_daily_gse_resource_stats` hanya dibangun oleh `analytics-dbt-daily` (`cronjob-daily.yaml:30`, komentar di baris 5-7: "the models outside tag:hourly (WAU, MAU, rolling, retention, session length, GSE, ...)"). Lookback-nya 72 jam, jadi event yang dikirim kapan pun hari ini ikut masuk.
+
+Keesokan hari, rentang **00:30 sampai 01:30 UTC** (07:30-08:30 WIB):
 
 ```logql
 {environment_name="foundations-justice-internal", service="analytics-dbt-daily"} |~ "agg_daily_gse_resource_stats|Completed successfully"
@@ -210,7 +231,7 @@ Rantai model yang dilewati event kamu:
 3. `int_gse__resource_flows` memilih `resource_Flow`, membaca `resourceName`, `flowType`, `amount`, `endBalance`; `sink` jadi negatif
 4. `agg_daily_gse_resource_stats` satu baris per hari, namespace, dan resource
 
-### A7 · Hop 7: chart di Admin Portal (besok, setelah A6)
+**Chart di Admin Portal.**
 
 1. Buka Admin Portal, pilih namespace **dzakwan-rpsarena**.
 2. Sidebar: **Analytics** > **Game Standard Dashboards** (path `/admin/namespaces/dzakwan-rpsarena/analytics/game-dashboard/resource`).
@@ -229,13 +250,13 @@ Dari mana datanya: `properties` menjalankan `SELECT DISTINCT resource_name FROM 
 <details>
 <summary>Kalau halaman tidak ada atau datanya kosong</summary>
 
-- **Menu tidak muncul:** halaman ini hanya tampil kalau flag `isAnalyticsMetricsApiEnabled` aktif (`modules-domain/ap-analytics/src/AnalyticsPrivateRoutes.tsx:55`). Kalau tidak aktif, Admin Portal menampilkan dashboard Superset lama. Catat sebagai temuan; bukti A1-A6 tetap sah.
+- **Menu tidak muncul:** halaman ini hanya tampil kalau flag `isAnalyticsMetricsApiEnabled` aktif (`modules-domain/ap-analytics/src/AnalyticsPrivateRoutes.tsx:55`). Kalau tidak aktif, Admin Portal menampilkan dashboard Superset lama. Catat sebagai temuan; bukti A1-A5 tetap sah.
 - **Request 403:** akun admin kamu tidak punya permission ANALYTICS di namespace ini. Catat; jangan mengubah role.
-- **Resource tidak ada:** pastikan job daily sudah selesai (A6). Rentang tanggal di halaman harus mencakup tanggal kirim (UTC).
+- **Resource tidak ada:** pastikan job daily sudah selesai. Rentang tanggal di halaman harus mencakup tanggal kirim (UTC).
 
 </details>
 
-### A8 · Tabel bukti
+### A7 · Tabel bukti
 
 Salin tabel ini ke catatanmu dan isi:
 
@@ -243,10 +264,9 @@ Salin tabel ini ke catatanmu dan isi:
 | --- | --- | --- | --- |
 | 1 | telemetry API | T0 = | 204 |
 | 2-3 | connector | | `... from topic analytics_game_telemetry.internal.dzakwan-rpsarena.GameStandardEvent with total 1 line(s)` |
-| 4 | etl-v2 | | `cycle committed`, `events_rejected` kosong |
+| 4 | etl-v2 | | `batch enqueued` topics = ... (siklus sebelumnya = ...); `cycle committed`, `events_rejected` kosong |
 | 5 | dbt hourly | | `stg_analytics_lakehouse__events [OK n]` |
-| 6 | dbt daily | | `agg_daily_gse_resource_stats [OK n]` |
-| 7 | metrics-api | | `properties` berisi `m9do_...`; Resources used = 5 |
+| *opsional* | dbt daily + chart | | `agg_daily_gse_resource_stats [OK n]`; `properties` berisi `m9do_...` |
 
 ---
 
@@ -435,9 +455,9 @@ Ketiganya memakai string yang sama, `ADMIN:NAMESPACE:{namespace}:STAT`.
 
 - [ ] 204 untuk satu event, T0 tercatat.
 - [ ] Baris connector dengan topic `...dzakwan-rpsarena.GameStandardEvent`, atau temuan tertulis kenapa tidak ada.
-- [ ] `cycle committed` setelah T0 dengan `events_rejected` kosong.
-- [ ] `agg_daily_gse_resource_stats` OK di run daily besok.
-- [ ] `m9do_...` terlihat di `gse/resource/properties` dan Resources used = 5.
+- [ ] `batch enqueued` dan `cycle committed` setelah T0, `topics` dibandingkan dengan siklus sebelumnya, `events_rejected` kosong.
+- [ ] `stg_analytics_lakehouse__events` OK di run dbt hourly setelah ETL itu, lalu `Completed successfully`.
+- [ ] *Opsional, keesokan hari:* `m9do_...` terlihat di `gse/resource/properties`.
 
 **Bagian B**
 
@@ -445,4 +465,4 @@ Ketiganya memakai string yang sama, `ADMIN:NAMESPACE:{namespace}:STAT`.
 - [ ] Tabel B8 terisi, semua file:baris sudah kamu buka sendiri.
 - [ ] Bisa menjelaskan kenapa `/social` di environment ini dilayani `ags-online-go` dan bukan service Java.
 
-Tabel A8 dan B8 adalah bahan untuk Prove M9.
+Tabel A7 dan B8 adalah bahan untuk Prove M9.
