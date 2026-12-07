@@ -516,18 +516,35 @@ cd /tmp/social-go && git log -1 --format='%h %cd'   # ab60d01 kalau belum ada ri
 
 Bandingkan dengan sumber Java: `core/justice-social-service/statistic/src/main/java/net/accelbyte/social/statistic/resource/AdminStatResource.java:325`. Parameter dan permission-nya sama. `JAVA_SOURCE_TRACKING.md` di repo Go mencatat asal port ini.
 
-### B7 · Service social di Loki (5 menit)
+### B7 · Bukti live di service social (5 menit)
 
-Rentang **5 menit di sekitar B1**:
+Request GET ke `/social` **tidak** tercatat di access log Loki. Module social di `ags-online-go` tidak memasang filter access log (`core/ags-online-go/modules/social/module.go:443`: "Upstream registers no AccessLog filter, so none is added here either"). Dicek 2026-12-07: tidak ada baris `GET /social/...` sama sekali dalam 3 jam terakhir. Query ke Loki di hop ini selalu kosong, dan itu memang perilakunya, bukan kesalahan query.
 
-```logql
-{environment_name="foundations-justice-internal", service="ags-online-go", logType="access"}
-  |= "/social/v1/admin/namespaces/dzakwan-rpsarena/stats"
+Buktinya diambil dengan memanggil endpoint yang sama secara langsung, tanpa permission admin. Request ini read-only:
+
+```bash
+cd ~/projects/rps-arena
+node scripts/ags-call.mjs GET '/social/v1/admin/namespaces/{namespace}/stats?limit=5' --as user:3
 ```
 
-Field yang dicatat: `path`, `reqMethod` (`GET`), `resCode`, `resDuration`, `userAgent`. `userAgent` di sini milik BFF, bukan browser kamu. Itu bukti bahwa request ini datang dari hop 4.
+Hasil yang diharapkan:
 
-Kalau kosong: respons B1 mungkin dilayani dari cache BFF (`TableAdapterCacheFilter`), jadi BFF tidak memanggil social. Ubah kata search atau tunggu beberapa menit, lalu ulangi B1. BFF juga punya route `DELETE .../table-query/:query/cache` (`AdminRouter.ts:136`) untuk menghapus cache ini.
+```text
+<- HTTP 403
+{
+  "errorCode": 20013,
+  "errorMessage": "insufficient permission",
+  "requiredPermission": { "action": 2, "resource": "ADMIN:NAMESPACE:{namespace}:STAT" }
+}
+```
+
+Cara membacanya:
+
+- Penolakan ini datang dari service social sendiri, dari filter `apiCommon.Auth(ResourceAdminStat, iam.ActionRead)` di `stat_config.go:185` yang kamu baca di B6.
+- `action: 2` adalah READ (CREATE=1, READ=2, UPDATE=4, DELETE=8), dan `resource` sama persis dengan `ResourceAdminStat` di `stat_config.go:29`.
+- Test user 3 dan IAM client `rps-backend` (`--as server`) sama-sama dapat 403. Akun admin kamu lolos di B1 karena punya permission itu.
+
+Ini membuktikan poin di `<details>` B8: permission tetap dicek di service, walaupun UI dan BFF sudah mengecek lebih dulu.
 
 ### B8 · Tabel rantai
 
@@ -538,7 +555,7 @@ Kalau kosong: respons B1 mungkin dilayani dari cache BFF (`TableAdapterCacheFilt
 | 3 | Router BFF | `AdminRouter.ts:123-129` | access log `createTableQuery` |
 | 4 | Adapter BFF | `SocialAdapter.ts:24-45`, `TableAdapters.ts:232` | |
 | 5 | Modulith | `ags-online-go/modules/social/module.go:45` | `/social/version` buildDate = `/leaderboard/version` |
-| 6 | Handler | `justice-social-go-service/pkg/statistic/api/stat_config.go:183-188` | access log `GET /social/v1/admin/namespaces/dzakwan-rpsarena/stats` |
+| 6 | Handler | `justice-social-go-service/pkg/statistic/api/stat_config.go:183-188` | `ags-call` sebagai user 3 → 403, `requiredPermission ADMIN:NAMESPACE:{namespace}:STAT` action 2 |
 
 <details>
 <summary>Permission dicek di mana saja</summary>
