@@ -2,9 +2,9 @@
 
 In week 1 I wrote [01. AGS Product Map and Glossary](https://accelbyte.atlassian.net/wiki/spaces/AI/pages/5255987216) from the docs and training pages. In M9 I checked parts of it against running systems and code, and this page marks what I got wrong.
 
-![AGS product map, M9 version](m9-prove/product-map.png)
+![Where my week 1 map was off](m9-prove/product-map.png)
 
-*The week 1 map with the M9 corrections. Red: wrong in week 1. Teal: missing in week 1.*
+*Numbers match the table below. A filled red marker means wrong in week 1, an outlined teal marker means missing in week 1.*
 
 ## What I got wrong in week 1
 
