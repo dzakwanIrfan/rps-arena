@@ -25,7 +25,7 @@ Materi Learn (2026-12-04): satu pelajaran per sub-poin program, tiga halaman dal
 | M9.3b | Admin Portal: modules-sdk | codegen dari `swaggers.json`, halaman → hook → SDK → `core/justice-achievement-service` | siap |
 | M9.3c | Customer Portal | organization, project, event (Google Calendar), API internal vs organization user | siap |
 | M9.3d | Docs portal | Docusaurus, `i18n/ja`, `check-ja-sync`, `sync-content.mjs`, `/sync-japanese-translations` | siap |
-| Do | Pick two | kirim telemetry event dan temukan di hilir; tangkap crash di ADT; tambah chart + `TestCatalog`; ikuti satu halaman Admin Portal ke `core/` | belum. Contoh untuk dua opsi terakhir sudah ada di M9.1f dan M9.3b |
+| Do | Pick two | kirim telemetry event dan temukan di hilir; tangkap crash di ADT; tambah chart + `TestCatalog`; ikuti satu halaman Admin Portal ke `core/` | panduan siap (2026-12-07): [`m9-do.md`](m9-do.md), opsi telemetry ke hilir + halaman Statistics ke core. Belum dijalankan |
 | Prove | Prove | product map M1 yang diperbarui, kesalahan minggu pertama ditandai | belum |
 | Meet | Meet | tim Analytics atau ADT | belum |
 
@@ -65,7 +65,7 @@ Confluence: AN 3161133095 (AIS onboarding), 5115445255 (ETL v2), 5164302339 (Met
 
 ## Pertanyaan terbuka (tidak wajib, tidak ditanyakan)
 
-1. (etl-v2) `Filter.AllowTopic` mengharapkan folder game telemetry berakhiran nama event, sedangkan `analytics-game-telemetry` default single topic (`...all_events`). Environment mana yang mematikan single topic, atau bagaimana `all_events` dibaca?
+1. ~~(etl-v2) single topic vs per-event topic~~ Terjawab 2026-12-07: internal memakai topic per event, misalnya `analytics_game_telemetry.internal.foundations.analyticsHeartbeat` di log `analytics-connector-worker`.
 2. (ADT v1) `KAFKA_TOPIC_CRASH` default `blackbox-crash` di crashreporter-service vs `avengers-crash` di data-service dan decoder.
 3. (adt-core) `AGENTS.md` menulis base branch `main` untuk `adt-core-service`; remote hanya punya `master` (2026-12-04).
 4. (Confluence devex) Halaman 5196939265 dan 5197004801 masih menjelaskan `/bug`, `/improve`, hook `check-comment-density.js`, `contract-guardian`, dan v2 "tanpa Kafka, tanpa symbolication". Semuanya sudah berubah.
@@ -73,3 +73,5 @@ Confluence: AN 3161133095 (AIS onboarding), 5115445255 (ETL v2), 5164302339 (Met
 6. (kafka-connect) README menyebut alert Slack, tetapi tidak ada kode yang membaca `SLACK_URL`.
 7. (AIS onboarding) Halaman AN 3161133095 belum menyebut lakehouse; daftar repo-nya basi.
 8. (AI Analytics) Tabel mana yang di-query model (landing `telemetry_s3_athena_internal` atau mart lakehouse) belum diverifikasi.
+9. (social) Di internal, `/social` dilayani modulith `ags-online-go` (port Go `justice-social-go-service`, `/social/version` 1.1.0, gitHash `ab60d01`), bukan Java `justice-social-service` 4.5.4. `/version` tetap memakai nama Java. Environment mana lagi yang sudah pindah belum dicek.
+10. (analytics-dbt) Mart GSE (`agg_daily_gse_resource_stats`) hanya dibangun job daily 00:30 UTC, jadi chart GSE di Admin Portal tertinggal sampai satu hari.
