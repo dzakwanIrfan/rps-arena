@@ -2,6 +2,64 @@
 
 Tugas Do dari program: *Pick two: send a telemetry event and find it downstream; capture a crash in ADT from a sample project; add a chart locally in analytics-metrics-api and run TestCatalog; follow one Admin Portal page down to its core/ service.*
 
+## Kenapa Do ini ada
+
+### Do dalam program
+
+Setiap milestone New Engineer Program terdiri dari empat bagian: **Learn** (baca atau tonton), **Do** (hands-on, di namespace sendiri), **Prove** (satu artefak pendek), dan **Meet** (ngobrol dengan satu tim internal). Mentor menandatangani exit check di akhir milestone.
+
+Do bukan tujuan akhir. Do mengumpulkan bukti yang kamu jalankan sendiri, lalu bukti itu dipakai untuk Prove. Salah satu ground rule program: *"Trust what you ran, not what you were told."* Di Learn M9 kamu membaca bagaimana Analytics dan Admin Portal bekerja. Di Do kamu memastikan sendiri apakah bacaan itu cocok dengan yang benar-benar jalan di environment kamu.
+
+### Benang merah M1 ke M9
+
+| Milestone | Yang diminta program |
+| --- | --- |
+| M1 Prove | *"A one-page product map in your own words and 15 glossary terms, both in KBOF."* |
+| M9 Goal | *"Close the remaining gaps in your product map."* |
+| M9 Prove | *"An updated version of your M1 product map, with what you got wrong in week 1 marked."* |
+
+Di minggu pertama kamu menggambar product map dari bacaan: kotak-kotak produk AccelByte dan hubungannya. Di M9, map itu diperbarui, dan bagian yang dulu salah ditandai. Do M9 memberi bukti untuk dua kotak yang biasanya paling kabur di map minggu pertama: **Analytics** dan **Admin Portal**.
+
+Kalau product map M1 belum ada di KBOF, buat versi singkat dulu (daftar kotak dan panah sudah cukup), karena Prove M9 adalah pembaruan dari map itu.
+
+### Apa yang dijawab tiap bagian
+
+| | A · Telemetry downstream | B · Admin Portal ke core |
+| --- | --- | --- |
+| Pertanyaan | Event dari game lewat jalur apa saja sebelum jadi angka di dashboard? | Saat admin membuka halaman Statistics, siapa yang memanggil siapa? |
+| Kenapa penting bagi pelanggan | Studio memakai Game Analytics untuk playtesting dan LiveOps, misalnya mencari konten yang jarang dimainkan atau titik pemain berhenti. Game standard events sudah punya skema tetap, jadi datanya langsung muncul di dashboard AGS tanpa dashboard buatan sendiri. | Statistics menyimpan stat per pemain, dan stat itu dipakai Leaderboard, Achievement, dan matchmaking. Admin studio mengatur semua stat itu dari Admin Portal. |
+| Celah yang biasanya ada di map minggu pertama | "Analytics" digambar sebagai satu kotak. Sebenarnya isinya rantai beberapa service (telemetry API, Kafka, connector, ETL, dbt, metrics-api), dan tiap hop punya jadwal sendiri: per menit, per jam, per hari. | "Admin Portal" digambar seolah service sendiri. Sebenarnya Admin Portal adalah UI React ditambah BFF (`adminportal-server`) yang memanggil service core. Service yang menjawab juga bisa berbeda dari nama repo yang kamu kira. |
+| Bukti yang kamu bawa pulang | Tabel A7: lima hop dengan waktu dan baris log | Tabel B8: enam lapisan dengan file:baris dan bukti live |
+
+### Cara memakai hasilnya untuk Prove
+
+Dari tabel A7 dan B8, tulis koreksi untuk product map kamu. Contoh bentuknya (ganti dengan temuanmu sendiri):
+
+- *Analytics:* telemetry API → Kafka (topic per event) → connector → S3 → ETL per jam → dbt per jam (Silver) → dbt harian (mart GSE) → metrics-api → Admin Portal. Dashboard GSE bisa tertinggal sampai satu hari.
+- *Admin Portal:* browser memanggil BFF `adminportal-server`, bukan service core secara langsung. Permission dicek di tiga tempat: UI, BFF, dan service.
+- *Statistics:* di environment internal, `/social` dilayani modulith Go `ags-online-go`, bukan service Java `justice-social-service`.
+
+Tandai mana yang di map minggu pertama salah atau belum ada. Itu persis yang diminta Prove M9.
+
+<details>
+<summary>Sumber</summary>
+
+- **Program:** overview New Engineer Program (artifact `7TAV1GHPyHFFVpvCB6m4nV`, Draft v0.1, cohort Nov 2026), bagian "How it runs", "Ground rules", M1, dan M9.
+- **docs.accelbyte.io** (dicek terbuka 2026-12-07; sumbernya di repo `ags-docs/accelbyte-documentation`, commit `697f2aecb`):
+  - [Introduction to Game Analytics](https://docs.accelbyte.io/gaming-services/modules/foundations/analytics/): use case playtesting dan LiveOps.
+  - [Game telemetry](https://docs.accelbyte.io/gaming-services/modules/foundations/analytics/telemetry-types/game-telemetry/): alur telemetry ke Kafka lalu ke data warehouse.
+  - [Game standard events](https://docs.accelbyte.io/gaming-services/modules/foundations/analytics/telemetry-types/game-standard-events/): event berskema tetap yang tampil di dashboard AGS.
+  - [Game standard events dashboard](https://docs.accelbyte.io/gaming-services/modules/foundations/analytics/dashboards/analytics-game-standard-events-dashboard/): isi dashboard Missions, Matchinfo, Resources, dan lainnya.
+  - [Introduction to Statistics](https://docs.accelbyte.io/gaming-services/modules/online/statistics/): stat per user sebagai dasar Leaderboard, Achievement, dan matchmaking.
+- **Internal:**
+  - `web/justice-adminportal-website/LLMS.md` dan `apps/adminportal-server-app` (BFF Admin Portal).
+  - Confluence AIS onboarding (space AN, page 3161133095).
+  - Cek live di environment kamu (`/social/version`, log Loki), dicatat di Bagian B.
+
+</details>
+
+## Yang dipilih
+
 Dua yang dipilih (2026-12-07):
 
 - **A. Telemetry downstream.** Kirim satu `GameStandardEvent` sebagai test user 3, lalu cari jejaknya di setiap hop sampai tabel Silver di lakehouse.
