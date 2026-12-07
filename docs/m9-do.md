@@ -364,14 +364,47 @@ Yang perlu diperhatikan: browser tidak memanggil `/social/...` sama sekali. Brow
 
 ### B2 · Frontend (10 menit)
 
-| File | Baris | Isi |
-| --- | --- | --- |
-| `modules-domain/ap-storage-statistic-management/src/components/ConfigurationsPage/ConfigurationsList.tsx` | 12, 67-71 | import dan panggilan `useAdmFetchTableQuery_ByQuery` dengan `query: STAT_CONFIGS_TABLE_QUERY` |
-| `modules-domain/ap-storage-statistic-management/src/constants/common.ts` | 131 | `STAT_CONFIGS_TABLE_QUERY = 'social.getStats'` |
-| `modules/ap-global-shared/src/utils/PermissionsCheckList/Statistic.ts` | 12 | menu dan tombol diatur oleh `ADMIN:NAMESPACE:{namespace}:STAT` |
-| `modules/ap-global-shared/src/constants/sitemap.ts` | 166 | path `/statistics-management/statistics-configuration` |
+Tujuannya: menemukan kode yang membuat request yang kamu lihat di B1. Cukup membaca, tidak ada yang dijalankan. Jalankan perintah di bawah dari folder `web/justice-adminportal-website`.
+
+1. **Komponen halaman.**
+
+   ```bash
+   code -g modules-domain/ap-storage-statistic-management/src/components/ConfigurationsPage/ConfigurationsList.tsx:66
+   ```
+
+   Baris 66-80 memanggil `useAdmFetchTableQuery_ByQuery` dengan `query: STAT_CONFIGS_TABLE_QUERY` dan `data: { search, pagination, order, filter }`. Cocokkan dengan body di tab Request pada B1:
+   - `filter: {}`: semua isian filter bernilai `undefined` karena kamu tidak memilih filter. Field `undefined` dibuang saat dijadikan JSON.
+   - `pageIndex: null`: `offset` di URL kosong, `Number(undefined)` menghasilkan `NaN`, dan `NaN` ditulis sebagai `null` di JSON.
+   - `pageSize: 20`: dari `Number(limit)`, sesuai pilihan "20 / page".
+   - `search` tidak muncul karena `statCode` kosong. Saat kamu mencari `rps-wins`, isian ini ikut terkirim.
+
+2. **Nama query.**
+
+   ```bash
+   code -g modules-domain/ap-storage-statistic-management/src/constants/common.ts:131
+   ```
+
+   `STAT_CONFIGS_TABLE_QUERY = 'social.getStats'`, persis segmen terakhir URL request di B1.
+
+3. **Permission di UI.**
+
+   ```bash
+   code -g modules/ap-global-shared/src/utils/PermissionsCheckList/Statistic.ts:16
+   ```
+
+   `canReadStatistic` (baris 16-20) memeriksa `ADMIN:NAMESPACE:{namespace}:STAT` READ. Ini hanya menentukan apakah menu dan halaman ditampilkan. Pemeriksaan yang menentukan ada di BFF (B3) dan service (B6).
+
+4. **Path halaman.**
+
+   ```bash
+   code -g modules/ap-global-shared/src/constants/sitemap.ts:166
+   ```
+
+   `/statistics-management/statistics-configuration`, sama dengan path di address bar.
 
 Hook `useAdmFetchTableQuery_ByQuery` berasal dari paket SDK hasil codegen (`modules-sdk`), bukan ditulis tangan. Itu sebabnya namanya mengikuti pola `useAdm<Operasi>_By<Param>`.
+
+Hasil: isi kolom file:baris untuk lapisan 1-2 di tabel B8.
 
 ### B3 · BFF (15 menit)
 
