@@ -234,6 +234,12 @@ Rentang **:05 sampai :20** di jam itu, ditambah siklus satu jam sebelumnya untuk
 {environment_name="foundations-justice-internal", service="analytics-etl-v2"} |~ "batch enqueued|cycle committed"
 ```
 
+Kalau grafik "Logs volume" menunjukkan ada baris tapi daftar log tertulis "No logs found", Loki sedang tidak konsisten untuk selector `service=...` (terjadi 2026-12-07). Pakai selector yang lebih lebar dengan rentang waktu absolut (misalnya 09:05-09:20 WIB):
+
+```logql
+{environment_name="foundations-justice-internal", namespace="justice"} |~ "batch enqueued|cycle committed"
+```
+
 Contoh baris nyata dari siklus 00:10 UTC:
 
 ```json
@@ -258,6 +264,12 @@ Rentang **:30 sampai :35**:
 
 ```logql
 {environment_name="foundations-justice-internal", service="analytics-dbt-hourly"} |~ "stg_analytics_lakehouse__events|Completed successfully"
+```
+
+Cadangan kalau daftar log kosong padahal grafik ada baris:
+
+```logql
+{environment_name="foundations-justice-internal", namespace="justice"} |~ "stg_analytics_lakehouse__events|Completed successfully"
 ```
 
 Contoh baris nyata:
