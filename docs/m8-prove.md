@@ -1,4 +1,4 @@
-# 08. A Merged Test PR and Its Break Run (AFT-535)
+# 08. A Merged Test PR and Its Break Run
 
 For M8, the Prove is a merged test PR plus a note on how I proved the test can fail.
 
@@ -69,4 +69,24 @@ In [It] at: tests/abqa/foundation/iam/admin_portal_logout_test.go:80
 
 ## Bonus
 
-I also added a new test case, ABQA-TC-32697: "Revoking a player token with a client that did not issue it is rejected". It's in [PR #454](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/454), still in review. It passed in `make-20261204T035124-b7d136`. When I sent the revoke from the player's own client, it failed in `make-20261204T035226-70fb05` with `got <nil>`.
+I also added a new test case, ABQA-TC-32697: "Revoking a player token with a client that did not issue it is rejected". It's in [PR #454](https://bitbucket.org/accelbyte/justice-play-automation-test/pull-requests/454). Faiz approved it, and I merged it on 2026-12-07 into `master` as `21287a2d` (squash). One new file, +66.
+
+![PR #454 after merge](m8-prove/pr-454-merged.png)
+
+*PR #454 after merge: 3 of 3 builds and 7 of 7 checks green, approved by Faiz.*
+
+The test logs a player in on the game client, then asks the Admin Portal client to revoke that player's token. IAM must answer 400 `invalid_grant`, and the player's token must keep working. Until now this rule only lived in a code comment (`api/test_client.go`).
+
+![The spec in PR #454](m8-prove/pr-454-diff.png)
+
+*The spec in PR #454, lines 33 to 66: step 2 revokes with the wrong client, the next step expects 400 invalid_grant, step 3 checks the token still works.*
+
+How I proved it can fail: it passed in `make-20261204T035124-b7d136`. When I sent the revoke from the player's own client (`player.RevokeUsersToken`), it failed at line 53 in `make-20261204T035226-70fb05` with `a revocation by another client should return 400, got <nil>`.
+
+In QMetry the test case is now marked Automated, and its description points at the spec file.
+
+![ABQA-TC-32697 in QMetry](m8-prove/qmetry-tc-32697.png)
+
+*ABQA-TC-32697 in QMetry: Automation Status Automated, owner Foundation, severity P1.*
+
+It isn't in any QMetry test cycle yet, so the nightly runs don't pick it up until a QA maintainer adds it to one.
