@@ -188,32 +188,35 @@ Hasil yang diharapkan: status **204** tanpa body. Tulis T0 di tabel bukti (A7).
 
 </details>
 
-### A3 · Hop 2-3: topic dan connector (5 menit setelah T0)
+### A3 · Hop 2-3: cek connector di Grafana (2-5 menit setelah T0)
 
-API menulis ke topic dengan format `<prefix>.<realm>.<EventNamespace>.<EventName>` (`eventsender.go:77`). Topic tunggal `all_events` hanya dipakai kalau `EnableSingleTopic` aktif (`eventsender.go:78-80`), dan di internal tidak aktif. Jadi topic kamu adalah:
+Tujuannya: memastikan event kamu sudah keluar dari Kafka dan ditulis connector ke bucket S3. Buktinya satu baris log yang menyebut topic kamu.
+
+1. Tunggu 2-5 menit setelah perintah `--confirm` di A2.
+2. Buka `https://grafana.observability.accelbyte.io/explore`.
+3. Di kiri atas, pilih datasource **Loki**.
+4. Klik **Code** (bukan Builder), lalu tempel query ini:
+
+   ```logql
+   {environment_name="foundations-justice-internal", service="analytics-connector-worker"} |= "dzakwan-rpsarena.GameStandardEvent"
+   ```
+
+5. Set rentang waktu ke **Last 30 minutes**, lalu klik **Run query**.
+
+Hasil yang benar: satu baris seperti ini.
 
 ```text
-analytics_game_telemetry.internal.dzakwan-rpsarena.GameStandardEvent
+... [game-telemetry-s3-connector-0] INFO  Connector - S3 connector success uploaded file to S3 from topic analytics_game_telemetry.internal.dzakwan-rpsarena.GameStandardEvent with total 1 line(s).
 ```
 
-Connector `analytics-connector-worker` membaca topic itu dan menulis file ke landing bucket S3. Di Grafana Explore, rentang **T0 - 5 menit sampai T0 + 15 menit**:
+Catat jamnya dan `total 1 line(s)` di tabel bukti A7, lalu tunggu A4 di menit :10.
 
-```logql
-{environment_name="foundations-justice-internal", service="analytics-connector-worker"}
-  |= "dzakwan-rpsarena.GameStandardEvent"
-```
-
-Contoh baris yang benar (diambil dari topic heartbeat di environment yang sama):
-
-```text
-2026-12-07 00:50:06,005 [game-telemetry-s3-connector-0] INFO  Connector - S3 connector success uploaded file to S3 from topic analytics_game_telemetry.internal.foundations.analyticsHeartbeat with total 2 line(s).
-```
-
-Yang perlu dicatat: waktu, nama thread `game-telemetry-s3-connector-*`, dan `total 1 line(s)`. Kode log ini ada di `analytics/ais-connector/connector-worker/src/main/java/net/accelbyte/util/s3/S3Connection.java:224`.
+**Kenapa topic-nya bernama begitu.** Telemetry API menulis setiap event ke topic Kafka dengan format `<prefix>.<realm>.<EventNamespace>.<EventName>` (`analytics/analytics-game-telemetry/go-telemetry/internal/domain/repo/publisher/eventsender.go:77`). Topic tunggal `all_events` hanya dipakai kalau `EnableSingleTopic` aktif (`eventsender.go:78-80`), dan di internal tidak aktif. Connector `analytics-connector-worker` membaca topic itu dan menulis file ke landing bucket S3. Log di atas berasal dari `analytics/ais-connector/connector-worker/src/main/java/net/accelbyte/util/s3/S3Connection.java:224`.
 
 <details>
 <summary>Kalau tidak ada baris untuk topic kamu</summary>
 
+- Pastikan A2 memakai `--confirm` dan dapat 204. Tanpa `--confirm`, event tidak terkirim.
 - Hilangkan filter dan cari `|= "uploaded"` saja. Kalau baris heartbeat muncul, connector sehat dan masalahnya di topic kamu.
 - Connector menulis per batch. Lebarkan rentang sampai T0 + 30 menit.
 - Ada thread lain bernama `justice-event-s3-connector-*` dengan topic `foundations.internal.*`. Itu event service AGS (bukan game telemetry), jangan tertukar.
