@@ -201,14 +201,28 @@ Jawabannya juga menyebut batas Binary Cloud Save 100 MB (baris 47), dan menulis 
 
 ### A7 · Tabel bukti A
 
-| Item | Nilai kamu |
+Diisi dari run 2026-12-08:
+
+| Item | Nilai |
 | --- | --- |
-| Commit ags-assistant (`git log --oneline -1`) | |
-| Session induk / session main | |
-| Durasi (detik) | |
-| Biaya (`usage` session main) | |
-| Urutan tool | |
-| Jawaban memuat 1 MB + path + URL? | |
+| Commit ags-assistant | `4fb4b084` |
+| Session induk / session main | 1 / 2 |
+| Durasi | 73 detik end-to-end (SDK `duration_ms` 65.416, `duration_api_ms` 68.510, `num_turns` 15) |
+| Biaya | $0,2317, Sonnet 5 (`us.anthropic.claude-sonnet-5`). Input 2.736, output 2.930, cache read 152.877, cache write 35.656 token |
+| Urutan tool | ToolSearch ×2 → `get_doc_repo_path` → Grep → Glob ×6 → Grep ×2 → Read `02-online/cloud-save/index.mdx` → `build_doc_portal_url` |
+| Jawaban memuat 1 MB + path + URL? | Ya. Ditambah batas Binary Cloud Save 100 MB (baris 47) dan catatan "batas keras tidak ditemukan" |
+
+Ke mana 73 detik itu (timestamp tiap baris log session 2):
+
+| Rentang | Lama | Isinya |
+| --- | --- | --- |
+| 0,0-7,7 s | 7,6 s | SDK menyalakan subprocess Claude Code dan server MCP `worktree-tools` sampai `system/init` |
+| 7,7-21,7 s | 14 s | thinking, ToolSearch, `get_doc_repo_path`, Grep, Glob pertama |
+| 21,7-51,7 s | 30 s | lima Glob dan dua Grep untuk menebak struktur folder docs |
+| 51,7-63,9 s | 12 s | Read file Cloud Save, lalu `build_doc_portal_url` |
+| 63,9-73,1 s | 9,2 s | menulis jawaban akhir beserta Evidence Block |
+
+Eksekusi tool sendiri hampir nol (semua di bawah 0,1 s, karena hanya membaca disk lokal). Waktu habis di 15 putaran model: setiap tool call adalah satu round trip ke Bedrock, sekitar 4-5 detik, termasuk thinking. Effort tidak di-set (`AGENT_EFFORT` kosong), jadi model memakai default-nya dan masih berpikir di beberapa putaran. Jalur paling pendek (path → Grep → Read → URL → jawaban) kira-kira 5 putaran, sekitar 30 detik. Selisihnya datang dari Glob yang menebak-nebak, karena system prompt hanya bilang "relevant subdirectories" tanpa peta folder.
 
 Hubungkan dengan Learn:
 
