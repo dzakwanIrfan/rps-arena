@@ -468,6 +468,7 @@ Deskripsi ini untuk reviewer tim, jadi ditulis dalam English dan tidak menyebut 
 | Link PR | https://bitbucket.org/accelbyte/ags-assistant/pull-requests/316 |
 | Commit di PR | `adcee718` test(promptfoo): add ags-docs-search grounded answer eval (DOCS-01); `3633012c` feat(skills): add-promptfoo-eval for writing eval cases |
 | Status (open / approved / merged) | open (2026-12-08) |
+| Review AI-reviewer (2026-12-08 09:16 UTC, push #1) | 1 MEDIUM + 3 LOW, tidak ada yang memblokir merge. Diperbaiki di `ce8ca5c6`: commit sumber docs dipin (`697f2aecb`) + perintah cek ulang, assertion `verbatim_quote` (tiga run sebelumnya sudah memuat kalimatnya), komentar sinkron allowlist, pointer README ke skill. `policy_denials` tetap informasional (rentang 25–58% dari tiga run, ambang 50% akan menggagalkan run yang jawabannya benar) |
 
 ---
 
