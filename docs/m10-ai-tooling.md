@@ -41,7 +41,7 @@ Materi Learn (2026-12-07): satu pelajaran per sub-poin program, enam halaman dal
 | M10.6d | the NDA rule | "Configuration stop point" konsol di konten plugin + keputusan C# SDK platform NDA | siap (koreksi: tidak ada dokumen bernama itu) |
 | M10.6e | usage telemetry | PostHog di AGS API MCP | siap |
 | M10.6f | Bedrock comparison | tabel harga/skor; A/B Sonnet 5.0 medium $1.89 vs $5.22 | siap |
-| Do | Do | | belum |
+| Do | ags-assistant lokal + 1 eval case + 1 skill | `ags-docs-search` via Bedrock profile `code-reviewer-agent-dev`; eval DOCS-01 (Cloud Save 1 MB, branch lokal `nojira_eval-ags-docs-search`); skill `ags-error-triage` | panduan siap (2026-12-08): [`m10-do.md`](m10-do.md). Belum dijalankan |
 | Prove | Prove | | belum |
 | Meet | Meet | | belum |
 
