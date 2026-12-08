@@ -41,8 +41,8 @@ Materi Learn (2026-12-07): satu pelajaran per sub-poin program, enam halaman dal
 | M10.6d | the NDA rule | "Configuration stop point" konsol di konten plugin + keputusan C# SDK platform NDA | siap (koreksi: tidak ada dokumen bernama itu) |
 | M10.6e | usage telemetry | PostHog di AGS API MCP | siap |
 | M10.6f | Bedrock comparison | tabel harga/skor; A/B Sonnet 5.0 medium $1.89 vs $5.22 | siap |
-| Do | ags-assistant lokal + 1 eval case + 1 skill | `ags-docs-search` via Bedrock profile `code-reviewer-agent-dev`; eval DOCS-01 (Cloud Save 1 MB, branch lokal `nojira_eval-ags-docs-search`); skill `ags-error-triage` | panduan siap (2026-12-08): [`m10-do.md`](m10-do.md). Belum dijalankan |
-| Prove | Prove | | belum |
+| Do | ags-assistant lokal + 1 eval case + 1 skill | `ags-docs-search` via Bedrock profile `code-reviewer-agent-dev`; eval DOCS-01 (Cloud Save 1 MB); skill `add-promptfoo-eval`; keduanya satu PR ke ags-assistant dari branch `feat/docs-search-eval-skill` | A selesai 2026-12-08 (session 1/2, 73 s, $0,23). File B dan C disiapkan di branch lokal, belum di-commit. Panduan: [`m10-do.md`](m10-do.md) |
+| Prove | Prove | sketsa hubungan AI tool + skill dan eval dalam PR | belum (PR dari Do D) |
 | Meet | Meet | | belum |
 
 ## Materi
@@ -88,3 +88,4 @@ Confluence: Assistant 4159668340; Teammate on Assistant 00–09 5236424706, 5236
 - Bahasa Support Coordinator dari kode (repo tidak di workspace).
 - Repo Jev, Unity MCP, Unreal MCP, llm-wiki, memory service, Hosted Teammate, dan sumber `ab-external-marketplace`: semua dijelaskan dari spec Confluence.
 - Deployment hosted AGS API MCP memakai `MCP_READ_ONLY=true` atau tidak.
+- IAM errorCode 20022 = `TokenIsNotUserToken` (`core/justice-iam-service/pkg/event/constant.go:2337`), tetapi client RPS Arena menampilkannya sebagai "Your session expired" (`apps/client/src/panels/account.ts:70`). Belum diperbaiki.

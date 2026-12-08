@@ -1,6 +1,8 @@
-# M10 Do · ags-assistant lokal, satu eval case, satu skill
+# M10 Do · ags-assistant lokal, satu eval case, satu skill, satu PR
 
 Tugas Do dari program: *Run ags-assistant locally with one projectconfig project. Write one new eval case for it. Write one Claude Code skill that encodes something you learned in weeks 1–9.*
+
+Prove M10 yang menyusul: *A sketch of how the AI tools connect, and your skill and eval in a PR.* Karena itu eval dan skill di Do ini ditulis untuk repo tim (ags-assistant) dan berakhir di satu PR, bukan latihan di repo pribadi.
 
 ## Kenapa Do ini ada
 
@@ -10,44 +12,58 @@ Goal M10: *know every AI tool we run: how it is built, who uses it, how it fails
 | --- | --- | --- |
 | A · Jalankan ags-assistant | Satu prompt lewat pipeline asli: API → main processor (`query()` Claude Agent SDK) → internal MCP → jawaban + session log + biaya | M10.1a-d, M10.6b, M10.6c |
 | B · Eval case | Satu kasus promptfoo yang gagal kalau agent menjawab dari ingatan, bukan dari file docs | M10.1b, M10.3d (trust), M10.6a |
-| C · Skill | Pengetahuan minggu 1-9 yang sekarang bisa dipakai Claude Code tanpa kamu jelaskan ulang | M10.4e (content tree → skill) |
+| C · Skill | Pelajaran minggu 8 (quality dan evals) plus jebakan yang kamu temui di A dan B, dikemas supaya Claude Code di repo ini menulis eval dengan benar | M8 (evals), M10.4e (content tree → skill) |
+| D · PR | B dan C masuk satu PR ke ags-assistant, siap direview | M6 (how code ships) |
 
-Hasil tiap bagian ditulis di tabel bukti (A7, B6, C5). Tiga tabel itu bahan Prove M10.
+Hasil tiap bagian ditulis di tabel bukti (A7, B5, C4, D3). Empat tabel itu bahan Prove M10.
 
 ## Yang dipilih
 
 - **Project: `ags-docs-search`.** Project ini paling kecil yang tetap memakai pipeline lengkap: hanya main processor, satu internal MCP (`worktree-tools`), tool read-only (`Read`, `Grep`, `Glob`), tanpa Grafana, Jira, atau MCP dari database. Data yang dibacanya (repo docs AccelByte) sudah ada di laptop kamu.
 - **Model: Bedrock lewat profile `code-reviewer-agent-dev`.** Profile IAM Roles Anywhere ini sudah ada di `~/.aws/config`. Role-nya ada di akun yang sama dengan role inference ags-assistant (us-east-2). Panggilan uji "Reply OK" ke `us.anthropic.claude-sonnet-5` sudah berhasil pada 2026-12-08.
-- **Eval: promptfoo, branch lokal, tidak di-push** (keputusan kamu 2026-12-08).
-- **Skill: `ags-error-triage`**, untuk membaca error AGS (401/403/404 dan errorCode IAM) dari kasus nyata minggu 1-9.
+- **Eval: DOCS-01** untuk `ags-docs-search`, dengan jawaban acuan dari file docs.
+- **Skill: `add-promptfoo-eval`** di `.claude/skills/` ags-assistant. Repo itu sudah punya empat skill repo (`run-test-playbook`, `decision-log`, dan dua lainnya), jadi ini mengikuti pola yang ada.
+- **PR: satu PR ke ags-assistant**, branch `feat/docs-search-eval-skill` tanpa tiket, sama seperti `feat/alert-scoring-skill` yang pernah di-merge (keputusan kamu 2026-12-08).
+
+Kenapa skill ini, dan bukan skill tentang error AGS: skill di repo tim dipakai orang yang bekerja di repo itu. Orang yang mengerjakan ags-assistant sering menambah eval (riwayat commit: `test(promptfoo): add sanitize marker opt-out eval`, `test(promptfoo): add ags-support JIRA framing A/B eval`). Padahal `tests/promptfoo/README.md` sudah usang: README itu menyebut `promptfooconfig.yaml`, `projects.yaml`, `incident-scenarios.yaml`, dan `simple-provider`, yang tidak dipakai lagi. Konvensi yang benar tersebar di sembilan config. Ditambah jebakan yang kamu temui sendiri di A6 (ToolSearch selalu pertama, session anak, `dist/` harus di-build), itu pengetahuan yang belum tertulis di satu tempat.
+
+Kenapa PR ini aman untuk repo:
+
+- Isinya aditif: dua file eval, satu baris `package.json`, satu folder skill. Tidak ada yang menyentuh `src/`.
+- Tidak ada CI yang menjalankan promptfoo. Jest hanya mengambil `*.test.ts` (`jest.config.js`), dan image test hanya mengecualikan `tests/promptfoo/output`.
+- Merge butuh review. Sebelum di-merge, PR tidak mengubah apa pun di `main`.
+- Skill hanya dimuat di sesi Claude Code yang dibuka di repo itu. Risiko satu-satunya adalah `description` yang terlalu luas, dan itu diuji di C3.
 
 Jadwal (semua selesai sebelum makan siang):
 
 | WIB | Apa |
 | --- | --- |
-| 08:30-09:30 | Bagian A |
+| 08:30-09:30 | Bagian A (selesai 2026-12-08) |
 | 09:30-10:15 | Bagian B |
-| 10:15-11:00 | Bagian C |
-| 11:00-11:15 | Cleanup, isi tabel bukti |
+| 10:15-10:45 | Bagian C |
+| 10:45-11:15 | Bagian D, cleanup |
 
-Biaya model: satu prompt docs search sekitar beberapa puluh sen dolar di Sonnet 5. Totalnya (A6 + dua run eval) di bawah 2 dolar. Angka sebenarnya kamu baca sendiri dari session dan hasil eval.
+"Selesai hari ini" berarti PR terbuka dengan hasil run di deskripsinya. Merge tergantung reviewer.
+
+Biaya model: satu prompt docs search sekitar $0,23 di Sonnet 5 (A6). Total A6 + tiga run eval di bawah $1,5.
 
 ## Aturan
 
 - Claude tidak membaca atau menulis file `.env` ags-assistant. Kamu yang membuatnya di editor.
 - Password admin lokal dibaca dengan `read -s`, tidak diketik di command line dan tidak masuk history.
-- Tidak ada perintah yang menulis ke AWS, AGS, atau repo remote. Commit di ags-assistant hanya di branch lokal.
-- Isi `~/.aws/config` (path sertifikat) tidak disalin ke catatan bukti.
+- Tidak ada perintah yang menulis ke AWS atau AGS. Satu-satunya tulisan ke remote adalah `git push` branch `feat/docs-search-eval-skill` di Bagian D, yang kamu jalankan sendiri.
+- Isi `~/.aws/config` (path sertifikat) tidak disalin ke catatan bukti atau deskripsi PR.
 
 ## Peta tempat
 
 | Apa | Di mana |
 | --- | --- |
-| ags-assistant | `~/projects/ags-pseudo-monorepo/extend/ags-assistant` (branch `main`, `de73097`) |
+| ags-assistant | `~/projects/ags-pseudo-monorepo/extend/ags-assistant` (`main` = `4fb4b084` saat run) |
 | Repo docs | `~/projects/ags-pseudo-monorepo/ags-docs/accelbyte-documentation` (`697f2aecb`, 5.845 file, ±300 MB) |
-| Folder lokal baru | `~/ags-local/repo` (REPO_BASE_PATH), `~/ags-local/workspaces` (PROJECT_WORKSPACE_PATH) |
+| Folder lokal baru | `~/ags-local/repo` (REPO_BASE_PATH), `~/ags-local/workspaces` (PROJECT_WORKSPACE_PATH), `~/ags-local/attachments` |
 | Server lokal | `http://localhost:3000` (port 3000 kosong; RPS Arena memakai 5173 dan 3001) |
-| Skill | `~/projects/rps-arena/.claude/skills/ags-error-triage/SKILL.md` |
+| Eval | `tests/promptfoo/promptfooconfig-ags-docs-search.yaml`, `tests/promptfoo/test-cases/ags-docs-search.yaml` |
+| Skill | `.claude/skills/add-promptfoo-eval/SKILL.md` (di ags-assistant) |
 
 ---
 
@@ -233,136 +249,64 @@ Hubungkan dengan Learn:
 
 ---
 
-## Bagian B · Satu eval case baru
+## Bagian B · Eval case DOCS-01
 
-### B1 · Branch (1 menit)
+File-file di bagian ini sudah disiapkan Claude pada 2026-12-08 di branch lokal `feat/docs-search-eval-skill`, belum di-commit. Tugasmu: baca, jalankan, buktikan eval-nya bisa gagal, lalu commit.
+
+### B1 · Cek branch dan file (5 menit)
 
 ```bash
 cd ~/projects/ags-pseudo-monorepo/extend/ags-assistant
-git switch -c nojira_eval-ags-docs-search
+git branch --show-current          # feat/docs-search-eval-skill
+git status --short
+git diff package.json
 ```
 
-### B2 · Config promptfoo (5 menit)
+Harapan:
 
-File baru `tests/promptfoo/promptfooconfig-ags-docs-search.yaml`. Polanya sama dengan `promptfooconfig-alert-triage.yaml`: provider `agent-provider.mjs` yang menjalankan class `AI` asli dari `dist/`.
-
-```yaml
-# ags-docs-search: answers come from the docs repo, with file:line and a portal URL
-#
-# USAGE:
-#   npm run build                 # the provider loads dist/service/ai.js
-#   npm run eval:ags-docs-search
-#
-# Needs: REPO_BASE_PATH set to a directory that holds
-# documentation/accelbyte-documentation/master (a checkout of accelbyte-documentation),
-# and model credentials. No MCP client from the database is used.
-
-description: "ags-docs-search - grounded answer with source path and portal URL"
-
-providers:
-  - id: file://providers/agent-provider.mjs
-    config:
-      projectId: ags-docs-search
-
-tests: file://test-cases/ags-docs-search.yaml
-
-defaultTest:
-  options:
-    timeout: 300000  # 5 min; a docs search normally finishes well under 2 min
-
-outputPath: output/results-ags-docs-search.json
-
-evaluateOptions:
-  maxConcurrency: 1
-  showProgressBar: true
+```text
+ M package.json
+?? .claude/skills/add-promptfoo-eval/
+?? tests/promptfoo/promptfooconfig-ags-docs-search.yaml
+?? tests/promptfoo/test-cases/ags-docs-search.yaml
 ```
 
-### B3 · Test case DOCS-01 (10 menit)
-
-File baru `tests/promptfoo/test-cases/ags-docs-search.yaml`:
-
-```yaml
-# ags-docs-search: grounded documentation answers
-#
-# The expected values are read from the docs repo itself, so the case fails if the agent
-# answers from general knowledge instead of the file:
-#   docs/docs-ags/modules/02-online/cloud-save/index.mdx:41
-#   "We recommend limiting the size of each record to 1 MB or less for optimal performance.
-#    If your game requires more, we recommend storing records in Binary Cloud Save instead."
-# If that sentence changes upstream, update the expected values here.
-#
-# Tool order comes from context.providerResponse.metadata.toolCalls, which the provider
-# fills from the session logs.
-
-- description: "DOCS-01: Cloud Save record size limit, with file path and portal URL"
-  vars:
-    prompt: What is the recommended maximum size of one Cloud Save record, and what should a game use if it needs more?
-  assert:
-    - type: regex
-      value: "1\\s?MB"
-    - type: icontains
-      value: "Binary Cloud Save"
-    - type: contains
-      value: "cloud-save/index.mdx"
-    - type: contains
-      value: "https://docs.accelbyte.io/gaming-services/modules/online/cloud-save/"
-    - type: javascript
-      value: |
-        // The project's own steps: get the repo path first, build the portal URL,
-        // and use nothing outside its read-only toolset. ToolSearch is skipped when
-        // checking order: MCP tools are deferred, so the agent loads their schemas first.
-        const calls = context.providerResponse?.metadata?.toolCalls ?? [];
-        const names = calls.map(c => c.name);
-        if (names.length === 0) {
-          return { pass: false, score: 0, reason: 'no tool calls recorded' };
-        }
-        const allowed = new Set(['Read', 'Grep', 'Glob', 'Agent', 'ToolSearch', 'TaskOutput', 'TaskGet', 'SendMessage']);
-        const outside = names.filter(n => !allowed.has(n) && !n.startsWith('mcp__worktree-tools__'));
-        const firstWork = names.find(n => n !== 'ToolSearch');
-        if (firstWork !== 'mcp__worktree-tools__get_doc_repo_path') {
-          return { pass: false, score: 0, reason: `first tool after ToolSearch was ${firstWork}, expected get_doc_repo_path` };
-        }
-        if (!names.includes('mcp__worktree-tools__build_doc_portal_url')) {
-          return { pass: false, score: 0, reason: 'build_doc_portal_url was never called' };
-        }
-        if (outside.length > 0) {
-          return { pass: false, score: 0, reason: `tools outside the project toolset: ${outside.join(', ')}` };
-        }
-        return { pass: true, score: 1, reason: `tool order ok: ${names.join(' > ')}` };
-```
-
-Apa yang dijaga tiap assertion:
-
-| Assertion | Gagal kalau |
-| --- | --- |
-| `regex 1\s?MB` | angkanya salah atau tidak disebut |
-| `icontains Binary Cloud Save` | saran untuk data lebih besar hilang |
-| `contains cloud-save/index.mdx` | jawaban tanpa sumber file (aturan Evidence Block di system prompt) |
-| `contains` URL portal | URL dikarang sendiri, tidak lewat `build_doc_portal_url` |
-| `javascript` | agent melompati `get_doc_repo_path`, tidak membuat URL, atau memakai tool di luar toolset project |
-
-Assertion `javascript` sudah diuji dengan urutan tool asli dari run A6 (lulus) dan tiga urutan buatan: "mulai dari Grep", "ada Bash", dan "tidak ada tool" (ketiganya gagal dengan alasan masing-masing). Versi pertama assertion ini mensyaratkan `names[0]` = `get_doc_repo_path`, dan langsung gagal saat dicoba pada run A6 yang sebenarnya benar, karena tool pertama selalu `ToolSearch`. Pelajarannya: uji assertion terhadap trace asli sebelum mempercayainya.
-
-### B4 · Script npm (2 menit)
-
-Di `package.json`, tambahkan satu baris setelah `eval:ags-support-synthesis`:
-
-Cari:
+`package.json` hanya bertambah satu baris, setelah `eval:loki-refusal`:
 
 ```json
-    "eval:ags-support-synthesis": "cd tests/promptfoo && promptfoo eval -c promptfooconfig-ags-support-synthesis.yaml",
+"eval:ags-docs-search": "npm run build && cd tests/promptfoo && promptfoo eval -c promptfooconfig-ags-docs-search.yaml",
 ```
 
-Ganti dengan:
+Script ini mengikuti pola tiga script eval terbaru (`eval:memory-env`, `eval:env-switch`, `eval:loki-refusal`): build dulu, karena provider memuat `dist/`.
 
-```json
-    "eval:ags-support-synthesis": "cd tests/promptfoo && promptfoo eval -c promptfooconfig-ags-support-synthesis.yaml",
-    "eval:ags-docs-search": "cd tests/promptfoo && promptfoo eval -c promptfooconfig-ags-docs-search.yaml",
-```
+### B2 · Baca config dan case (10 menit)
 
-### B5 · Jalankan, lalu buat gagal sekali (15 menit)
+`tests/promptfoo/promptfooconfig-ags-docs-search.yaml` mengikuti pola config terbaru di repo:
 
-Server dari A5 boleh dimatikan dulu (Ctrl+C). Provider tidak memakai HTTP: ia membuat class `AI` sendiri dengan repository tiruan (`tests/promptfoo/providers/agent-provider.mjs:395-440`) dan membaca `.env` yang sama.
+- Header PURPOSE / USAGE / NEEDS / COST, seperti `promptfooconfig-loki-refusal.yaml`. COST diisi angka run A6 ($0,23, 73 detik), bukan tebakan.
+- Provider `agent-provider.mjs` dengan `projectId: ags-docs-search`. Provider ini membuat class `AI` asli dari `dist/` dengan repository tiruan, jadi tidak butuh server HTTP (`tests/promptfoo/providers/agent-provider.mjs:395-440`).
+- `maxConcurrency: 1`, `timeout: 300000`, `outputPath: output/results-ags-docs-search.json` (`output/` di-ignore).
+- Tidak ada `llm-rubric`. Semua cek deterministik, jadi tidak perlu grader.
+
+`tests/promptfoo/test-cases/ags-docs-search.yaml` berisi satu case, DOCS-01. Header-nya mengutip kalimat acuan beserta file:barisnya. Lima assertion, masing-masing dengan `metric:` supaya tabel hasil menyebut aturan mana yang gagal:
+
+| metric | Assertion | Gagal kalau |
+| --- | --- | --- |
+| `exact_value` | `regex 1\s?MB` | angkanya salah atau tidak disebut |
+| `alternative_named` | `icontains Binary Cloud Save` | saran untuk data lebih besar hilang |
+| `source_path` | `contains cloud-save/index.mdx` | jawaban tanpa sumber file |
+| `portal_url` | `contains` URL portal | URL dikarang sendiri, tidak lewat `build_doc_portal_url` |
+| `tool_order` | `javascript` pada `metadata.toolCalls` | tool pertama setelah ToolSearch bukan `get_doc_repo_path`, URL tidak dibuat, atau ada tool di luar toolset project |
+
+Yang sudah dicek sebelum file ini diserahkan:
+
+- Keempat assertion teks lulus terhadap jawaban A6 (session 1).
+- `tool_order` lulus terhadap trace asli A6, dan gagal untuk empat urutan buatan: "Grep sebelum get_doc_repo_path", "ada Bash", "tanpa build_doc_portal_url", "tanpa tool".
+- Versi pertama `tool_order` mensyaratkan `names[0]` = `get_doc_repo_path`, dan gagal terhadap run A6 yang benar, karena tool pertama selalu `ToolSearch`. Pelajarannya masuk ke skill di Bagian C (langkah 6.2).
+
+### B3 · Jalankan (5 menit)
+
+Server dari A5 boleh dimatikan. Worktree docs dari A3 harus masih ada.
 
 ```bash
 npm run eval:ags-docs-search
@@ -371,130 +315,147 @@ npm run eval:ags-docs-search
 Harapan: `1 passed, 0 failed`. Lihat detailnya:
 
 ```bash
-jq '.results.results[0] | {success, cost: .response.cost, sessionCost: .response.metadata.sessionCost, reasons: [.gradingResult.componentResults[].reason]}' \
+jq '.results.results[0] | {success, sessionCost: .response.metadata.sessionCost, reasons: [.gradingResult.componentResults[] | {metric: .assertion.metric, pass, reason}]}' \
   tests/promptfoo/output/results-ags-docs-search.json
 ```
 
-**Break run.** Eval yang tidak pernah terlihat merah belum terbukti bisa menangkap apa-apa. Ubah sementara `"1\\s?MB"` menjadi `"2\\s?MB"`, jalankan lagi, pastikan hasilnya `0 passed, 1 failed` dengan alasan dari assertion `regex`, lalu kembalikan ke `1`.
+### B4 · Break run, lalu commit (10 menit)
+
+Eval yang belum pernah terlihat merah belum terbukti bisa menangkap apa-apa. Di `tests/promptfoo/test-cases/ags-docs-search.yaml`, ubah sementara `"1\\s?MB"` menjadi `"2\\s?MB"`, lalu:
 
 ```bash
-git diff --stat   # hanya package.json dan dua file baru
-git add package.json tests/promptfoo/promptfooconfig-ags-docs-search.yaml tests/promptfoo/test-cases/ags-docs-search.yaml
-git commit -m "test(eval): ags-docs-search grounded answer case DOCS-01"
-git log --oneline -1
+npm run eval:ags-docs-search      # harus 0 passed, 1 failed, metric exact_value
 ```
 
-Folder `tests/promptfoo/output/` sudah di-ignore, jadi hasil run tidak ikut ter-commit. Branch ini tidak di-push.
+Kembalikan ke `"1\\s?MB"`, jalankan sekali lagi (harus lulus), lalu commit:
 
-### B6 · Tabel bukti B
+```bash
+git diff --stat                   # test-cases kembali tanpa perubahan
+git add package.json tests/promptfoo/promptfooconfig-ags-docs-search.yaml tests/promptfoo/test-cases/ags-docs-search.yaml
+git commit -m "test(promptfoo): add ags-docs-search grounded answer eval (DOCS-01)"
+```
+
+### B5 · Tabel bukti B
 
 | Item | Nilai kamu |
 | --- | --- |
-| Commit (lokal) | |
-| Run 1: pass/fail, biaya | |
-| Break run: assertion yang gagal + reason | |
-| Run 3 (setelah dikembalikan): pass? | |
+| Commit eval | |
+| Run 1: pass/fail, `sessionCost` | |
+| Break run: metric yang gagal + reason | |
+| Run 3: pass? | |
 
 ---
 
-## Bagian C · Skill Claude Code `ags-error-triage`
+## Bagian C · Skill `add-promptfoo-eval`
 
-### C1 · Kenapa topik ini (2 menit)
+### C1 · Baca skill-nya (10 menit)
 
-Selama minggu 1-9 kamu beberapa kali tertipu kode HTTP AGS. Polanya selalu sama: status HTTP-nya menyesatkan, `errorCode`-nya yang benar.
+File: `.claude/skills/add-promptfoo-eval/SKILL.md`. Ditulis dalam English, karena repo dan skill lain di sana juga English. Isinya tujuh langkah, dan setiap langkah merujuk file nyata di repo:
 
-| Kejadian | Status | errorCode sebenarnya | Sumber |
-| --- | --- | --- | --- |
-| `ags iam users get` dengan profile `default` | 404 | 20030 subdomain mismatch | `docs/m3-online-package.md:55` |
-| Probe logout AFT-535 lewat host game | 404 | 20030 | `docs/m8-do.md:242` |
-| Tab Extend Logs di Admin Portal: "No running pods" | 404 | 20030 | `docs/m5-extend.md:97` |
-| `get-information` dengan token admin untuk user1 | 403 | 20013, karena userId di path bukan pemilik token | `docs/m2-identity-request.md:69` |
-| Client config `rps-backend` | 400 | 20002 "Invalid custom permission" | `docs/admin-portal-checklist.md:10` |
+| Langkah | Isi | Asal pelajarannya |
+| --- | --- | --- |
+| 1 | Tulis klaim dalam satu kalimat. Kalau tidak butuh model, pakai Jest guard di `tests/projectconfig/` | M8: eval vs test deterministik |
+| 2 | Nilai acuan dari file sumber dengan path dan baris, bukan dari jawaban agent sebelumnya | M8 + DOCS-01 |
+| 3 | Pilih provider: `agent-provider.mjs`, `mcpClientsFromDb`, atau provider khusus + fake MCP | konfigurasi yang ada di repo |
+| 4 | Header PURPOSE/USAGE/NEEDS/COST, `output/`, `maxConcurrency: 1`, timeout 660000 untuk project dengan sub-agent, script `eval:<name>` | pola config terbaru |
+| 5 | Assertion deterministik dengan `metric:`, `toolCalls`, ToolSearch dilewati, `llm-rubric` lewat `bedrock-grader.mjs`, helper `.cjs` + Jest, fixture produksi tidak di-commit | A6 + config yang ada |
+| 6 | Run hijau, cek assertion terhadap trace asli, break run merah, hijau lagi | M8 + kesalahan versi pertama `tool_order` |
+| 7 | Isi deskripsi PR, laporan di `docs/tests/reports/` untuk run besar | riwayat repo (`AFT-320-JIRA-FRAMING-EVAL-REPORT-...`) |
 
-Satu temuan baru saat menyiapkan Do ini: di `core/justice-iam-service/pkg/event/constant.go:2337`, **20022 = `TokenIsNotUserToken`**: token client (client_credentials) dipakai di endpoint yang hanya menerima token user. Artinya bukan sesi kedaluwarsa. Client RPS Arena sekarang menampilkan 20022 sebagai "Your session expired" (`apps/client/src/panels/account.ts:70`). Skill ini mencatat arti yang benar. Memperbaiki pesan di client tidak termasuk Do ini.
+Skill ini juga mencatat bahwa `tests/promptfoo/README.md` sudah usang. README-nya sendiri tidak diubah di PR ini, supaya PR tetap kecil. Sebut saja di deskripsi PR sebagai catatan.
 
-### C2 · Tulis skill (15 menit)
+### C2 · Uji: skill terpicu (10 menit)
 
-Buat `~/projects/rps-arena/.claude/skills/ags-error-triage/SKILL.md`:
+Buka sesi Claude Code **baru** dengan folder `~/projects/ags-pseudo-monorepo/extend/ags-assistant` (skill dibaca saat sesi mulai). Ketik:
 
-```markdown
----
-name: ags-error-triage
-description: Diagnose a failed AccelByte Gaming Services (AGS) call from its HTTP status and IAM errorCode. Use when an AGS REST call, the ags CLI, the AccelByte SDK or the Admin Portal returns 401, 403 or 404, or shows an errorCode such as 20001, 20002, 20013, 20022 or 20030, or "subdomain mismatch", "insufficient permissions", "No running pods available".
----
+> Plan a promptfoo eval case for the ags-private-docs-search project that checks the answer quotes its source file. Only describe the plan, do not write any files.
 
-# AGS error triage
+Lulus kalau Claude memuat skill `add-promptfoo-eval` (terlihat di transcript) dan rencananya menyebut nilai acuan dari file:baris, `agent-provider.mjs`, script `eval:<name>`, dan break run.
 
-An AGS status code is not the diagnosis. Read the `errorCode` in the response body first, then follow the row.
-
-## 1. Get the errorCode without printing secrets
-
-- REST as the backend: `node scripts/ags-call.mjs GET <path> --as server` (token is never printed).
-- REST as a test user: `node scripts/ags-call.mjs GET <path> --as user:<n>`.
-- CLI: `ags <service> <resource> <method> --namespace "$AGS_NAMESPACE" --format json --no-input`.
-- Browser: DevTools, Network, the failed request, Response tab. Copy the body only, never the `Authorization` header or cookies.
-
-## 2. Read the code
-
-| errorCode | Name in IAM | What it really means | Check |
-| --- | --- | --- | --- |
-| 20030 | SubdomainMismatch (404) | The host's first label is not the token's `namespace` claim. The resource may exist. | Game-namespace services (social, leaderboard, achievement, session) use the game host and the `default` ags profile. IAM admin reads use the studio host and `--profile studio`. Each profile has its own token. |
-| 20013 | InsufficientPermissions (403) | The token lacks the permission, or a public endpoint's `{userId}` is not the token's user. | Compare the path userId with the token owner first. Then add one specific permission to the IAM client (no wildcard) and record it. |
-| 20022 | TokenIsNotUserToken | A client_credentials token hit a user-only endpoint (for example `/users/me`). Not an expired session. | Use a player token, or the admin variant of the endpoint. |
-| 20001 | UnauthorizedAccess (401) | Token missing, invalid, expired or revoked. | Refresh or log in again. For the ags CLI, "No client_secret configured" means that profile has no user token: log in, do not add a secret. |
-| 20002 | ValidationError (400) | The request body does not match the namespace config. | Read `errorMessage`; namespace settings decide required fields (for example `uniqueDisplayName`). |
-| 20007 | TooManyRequests | Rate limited. | Back off and retry later. |
-
-A 404 with no `errorCode` in an IAM-style body usually comes from the gateway or a wrong path: check the base URL and the service prefix.
-
-## 3. Report
-
-State the status, the errorCode, the endpoint (method + path with `{namespace}` and `{userId}` placeholders), the identity used (server, user n, ags profile), the cause from the table, and the one fix. Never include token values.
-
-Source: `core/justice-iam-service/pkg/event/constant.go:2320-2342`; subdomain check in `pkg/apicommon/authfilter.go` (`validateSubdomainAgainstNamespace`).
-```
-
-Skill ini ditulis dalam English, sama dengan konten plugin AccelByte yang kamu pelajari di M10.4e: satu file, `description` yang menyebut kapan dipakai, isi yang bisa langsung dijalankan.
-
-### C3 · Uji: skill terpicu (10 menit)
-
-Buka sesi Claude Code **baru** di `~/projects/rps-arena` (skill dibaca saat sesi mulai). Ketik:
-
-> `ags iam users get` balas 404 dengan errorCode 20030, kenapa?
-
-Lulus kalau Claude memuat skill `ags-error-triage` (terlihat sebagai pemanggilan skill di transcript) dan jawabannya menyebut host studio + `--profile studio`.
-
-Prompt kedua:
-
-> Endpoint `/iam/v3/public/users/me` balas errorCode 20022 waktu dipanggil dari backend, artinya apa?
-
-Lulus kalau jawabannya "token client dipakai di endpoint user", bukan "sesi kedaluwarsa".
-
-### C4 · Uji: skill tidak terpicu (3 menit)
+### C3 · Uji: skill tidak terpicu (3 menit)
 
 Di sesi yang sama:
 
-> Jelaskan bedanya Vitest `describe` dan `it`.
+> Why would tests/metering/pipeline-run-budget.test.ts fail? Only explain, do not change files.
 
-Lulus kalau skill **tidak** dimuat. Skill yang terpicu untuk semua hal membuang context.
+Lulus kalau skill **tidak** dimuat. Ini Jest test, dan `description` skill sengaja menulis "Not for Jest unit tests".
 
 Lalu commit:
 
 ```bash
-cd ~/projects/rps-arena
-pnpm scan:secrets
-git add .claude/skills/ags-error-triage/SKILL.md
-git commit -m "feat(skills): ags-error-triage from week 1-9 cases"
+git add .claude/skills/add-promptfoo-eval/SKILL.md
+git commit -m "feat(skills): add-promptfoo-eval for writing eval cases"
 ```
 
-### C5 · Tabel bukti C
+### C4 · Tabel bukti C
 
 | Item | Nilai kamu |
 | --- | --- |
-| Commit | |
-| Prompt 20030: skill terpicu? jawaban menyebut profile studio? | |
-| Prompt 20022: arti benar? | |
-| Prompt non-AGS: skill tidak terpicu? | |
+| Commit skill | |
+| Prompt pemicu: skill dimuat? isi rencana sesuai? | |
+| Prompt non-pemicu: skill tidak dimuat? | |
+
+---
+
+## Bagian D · PR ke ags-assistant
+
+### D1 · Push (2 menit)
+
+```bash
+git log --oneline main..HEAD      # dua commit: test(promptfoo)... dan feat(skills)...
+git push -u origin feat/docs-search-eval-skill
+```
+
+Output push dari Bitbucket memuat link "Create pull request". Buka link itu. Target branch `main`, reviewer mengikuti default reviewers repo.
+
+### D2 · Judul dan deskripsi (5 menit)
+
+Judul:
+
+```text
+Add ags-docs-search grounded-answer eval and add-promptfoo-eval skill
+```
+
+Deskripsi (siap tempel, isi `<...>` dari tabel B5 dan C4):
+
+```markdown
+## What
+
+- `tests/promptfoo/promptfooconfig-ags-docs-search.yaml` + `test-cases/ags-docs-search.yaml`: one live case, DOCS-01. ags-docs-search must answer the Cloud Save record limit from `docs/docs-ags/modules/02-online/cloud-save/index.mdx:41`, with the file path and the portal URL, and follow its own steps (get_doc_repo_path first after ToolSearch, build_doc_portal_url, read-only tools only).
+- `package.json`: `eval:ags-docs-search`, same shape as the other `eval:` scripts.
+- `.claude/skills/add-promptfoo-eval/SKILL.md`: how to write an eval case in this repo (expected values from source, provider choice, config conventions, toolCalls and the ToolSearch quirk, llm-rubric via bedrock-grader, break run).
+
+## Why
+
+There was no eval for ags-docs-search, which other projects call for doc lookups. Writing evals here depends on conventions spread over nine configs, and `tests/promptfoo/README.md` still describes an older layout (`promptfooconfig.yaml`, `projects.yaml`, `simple-provider`).
+
+## How to run
+
+    npm run eval:ags-docs-search
+
+Needs `REPO_BASE_PATH` with `documentation/accelbyte-documentation/master` (a worktree, not a symlink: the readPaths check compares real paths).
+
+## Results (local, Sonnet 5 on Bedrock)
+
+- Run: <1 passed>, sessionCost $<...>
+- Break run (`1\s?MB` changed to `2\s?MB`): <failed on exact_value>
+- Re-run after revert: <passed>
+- Skill: loaded for "plan a promptfoo eval case for ags-private-docs-search", not loaded for a Jest question.
+
+## Risk
+
+Additive only, nothing under `src/`. No CI job runs promptfoo, and Jest only collects `*.test.ts`.
+```
+
+Deskripsi ini untuk reviewer tim, jadi ditulis dalam English dan tidak menyebut program onboarding.
+
+### D3 · Tabel bukti D
+
+| Item | Nilai kamu |
+| --- | --- |
+| Link PR | |
+| Commit di PR | |
+| Status (open / approved / merged) | |
 
 ---
 
@@ -508,48 +469,54 @@ git -C ~/projects/ags-pseudo-monorepo/ags-docs/accelbyte-documentation \
 git -C ~/projects/ags-pseudo-monorepo/extend/ags-assistant switch main
 ```
 
-`node_modules`, `dist`, `data/` dan `.env` di ags-assistant di-ignore git dan boleh dibiarkan. Branch `nojira_eval-ags-docs-search` tetap ada sebagai bukti. Kalau mau mengulang eval nanti, worktree perlu dibuat lagi (A3).
+Hapus worktree baru setelah PR selesai direview. Kalau reviewer minta perubahan, kamu masih perlu menjalankan eval lagi. `node_modules`, `dist`, `data/` dan `.env` di ags-assistant di-ignore git dan boleh dibiarkan.
 
 ## Kalau macet
 
 | Gejala | Penyebab | Langkah |
 | --- | --- | --- |
 | Startup `fatal` "one of AWS_BEARER_TOKEN_BEDROCK, AWS_PROFILE..." | `CLAUDE_CODE_USE_BEDROCK=1` tanpa `AWS_PROFILE` | Cek baris `AWS_PROFILE` di `.env` |
+| Startup `fatal` "AGS_IAM_ENCRYPTION_KEY is not set" | Key enkripsi field belum ada | Jalankan perintah `node -e ... >> .env` di A4 |
 | Startup `fatal` "unable to resolve AWS credentials for profile" | `credential_process` gagal dalam 5 detik | Jalankan lagi A1. Kalau A1 juga gagal, sertifikat Roles Anywhere bermasalah |
-| `PROJECT_WORKSPACE_PATH` error saat startup | Variabel kosong | Isi path absolut |
+| `curl` mencetak `000` | Server tidak menyala | Lihat terminal 1, jalankan `npm run dev` lagi, `curl` di tab lain |
+| Semua `curl` dengan password gagal walau password benar | Blok berisi `read -s` ditempel sekaligus, sehingga baris berikutnya terbaca sebagai password | Jalankan `read` sendirian dulu |
+| Perintah urutan tool di A6 tidak mencetak apa pun | Membaca log session induk | Pakai session main (`MAIN`) |
 | Jawaban "No documentation found for: ..." | Folder di A3 kosong atau `REPO_BASE_PATH` salah | `ls $REPO_BASE_PATH/documentation/accelbyte-documentation/master/docs` |
 | Tool `Read` ditolak di session log | Path yang dibaca ada di luar `readPaths.allow` | Pastikan A3 memakai worktree, bukan symlink |
 | 400 dari Bedrock soal model | `ANTHROPIC_MODEL` tanpa prefix `us.anthropic.` | Pakai `us.anthropic.claude-sonnet-5` |
-| Eval: `Failed to initialize agent provider` | `dist/` belum ada atau basi | `npm run build` |
+| Eval: `Failed to initialize agent provider` | `dist/` gagal di-build | Jalankan `npm run build` dan baca error-nya |
 | Eval: `no tool calls recorded` | Agent menjawab tanpa tool, atau run error | Buka `output/results-ags-docs-search.json`, baca `response.error` |
 
 ## Selesai kalau
 
-**Bagian A**
+**Bagian A** (selesai 2026-12-08)
 
-- [ ] `aws_credential_check_ok` dan `API server running` di log.
-- [ ] Satu session `ags-docs-search` dengan jawaban 1 MB + path + URL portal.
-- [ ] Urutan tool dari session log tercatat di A7.
+- [x] `aws_credential_check_ok` dan `boot_complete` di log.
+- [x] Satu session `ags-docs-search` dengan jawaban 1 MB + path + URL portal.
+- [x] Urutan tool, durasi, dan biaya tercatat di A7.
 
 **Bagian B**
 
-- [ ] DOCS-01 lulus, break run gagal karena alasan yang benar, lalu lulus lagi.
-- [ ] Commit lokal di `nojira_eval-ags-docs-search`, tidak di-push.
+- [ ] DOCS-01 lulus, break run gagal di `exact_value`, lalu lulus lagi.
+- [ ] Commit `test(promptfoo): ...` di `feat/docs-search-eval-skill`.
 
 **Bagian C**
 
-- [ ] `SKILL.md` ter-commit di rps-arena.
-- [ ] Dua prompt AGS memicu skill dengan jawaban benar, satu prompt non-AGS tidak.
+- [ ] Prompt pemicu memuat skill, prompt Jest tidak.
+- [ ] Commit `feat(skills): ...` di branch yang sama.
 
-Tabel A7, B6, dan C5 adalah bahan Prove M10.
+**Bagian D**
+
+- [ ] PR terbuka ke `main` dengan deskripsi berisi hasil run, break run, dan biaya.
+
+Tabel A7, B5, C4, dan D3 adalah bahan Prove M10. Sketsa hubungan antar AI tool untuk Prove bisa memakai halaman hub Learn M10 sebagai daftar kotaknya.
 
 <details>
 <summary>Sumber</summary>
 
-- `extend/ags-assistant` `de73097`: `projectconfig/ags-docs-search.yaml`; `src/index.ts:41-64`; `src/internaltools/worktree.ts:331-385`; `src/security/readpaths.ts:41,69`; `src/api/server.ts:981-1030,1139-1150`; `src/repository/sql/session.ts:155-171`; `tests/promptfoo/providers/agent-provider.mjs:395-535`; `tests/promptfoo/promptfooconfig-alert-triage.yaml`; `docs/aws-permissions.md` §6; `.env.example:1-39`; `CLAUDE.md` (Commands, Environment Variables).
-- `ags-docs/accelbyte-documentation` `697f2aecb`: `docs/docs-ags/modules/02-online/cloud-save/index.mdx:1-8,41`.
-- `core/justice-iam-service` `ea6a1248e`: `pkg/event/constant.go:2320-2342`.
+- `extend/ags-assistant` `de73097` (riset) dan `4fb4b084` (run): `projectconfig/ags-docs-search.yaml`; `src/index.ts:41-64`; `src/internaltools/worktree.ts:331-385`; `src/security/readpaths.ts:41,69`; `src/api/server.ts:981-1030,1136-1180,2500-2520`; `src/service/project.ts:23-30`; `src/repository/sql/session.ts:155-171,217-221`; `src/util/fieldencryption.ts:30-45`; `tests/promptfoo/providers/agent-provider.mjs:395-535`; `tests/promptfoo/providers/bedrock-grader.mjs`; `tests/promptfoo/promptfooconfig-{alert-triage,sanitize-markers,loki-refusal,env-switch}.yaml`; `tests/promptfoo/README.md`; `tests/projectconfig/alert-triage-checks.test.ts`; `jest.config.js`; `Dockerfile.test.dockerignore`; `.claude/skills/run-test-playbook/SKILL.md`; `docs/aws-permissions.md` §6; `.env.example:1-39,370-399`.
+- `ags-docs/accelbyte-documentation` `697f2aecb`: `docs/docs-ags/modules/02-online/cloud-save/index.mdx:1-8,41,47`.
 - Bedrock: `aws bedrock-runtime converse` dengan profile `code-reviewer-agent-dev` → `OK`, 15 token (2026-12-08).
-- RPS Arena: `apps/client/src/panels/account.ts:69-70`, dan dokumen M2, M3, M5, M8 yang dirujuk di C1.
+- Run A6 2026-12-08: `data/incidents.db` lokal, session 1 dan 2, tabel `logs` dan `costs`.
 
 </details>
