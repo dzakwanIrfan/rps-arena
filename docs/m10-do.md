@@ -465,9 +465,9 @@ Deskripsi ini untuk reviewer tim, jadi ditulis dalam English dan tidak menyebut 
 
 | Item | Nilai kamu |
 | --- | --- |
-| Link PR | |
-| Commit di PR | |
-| Status (open / approved / merged) | |
+| Link PR | https://bitbucket.org/accelbyte/ags-assistant/pull-requests/316 |
+| Commit di PR | `adcee718` test(promptfoo): add ags-docs-search grounded answer eval (DOCS-01); `3633012c` feat(skills): add-promptfoo-eval for writing eval cases |
+| Status (open / approved / merged) | open (2026-12-08) |
 
 ---
 
@@ -510,17 +510,17 @@ Hapus worktree baru setelah PR selesai direview. Kalau reviewer minta perubahan,
 
 **Bagian B**
 
-- [ ] DOCS-01 lulus, break run gagal di `exact_value`, lalu lulus lagi.
-- [ ] Commit `test(promptfoo): ...` di `feat/docs-search-eval-skill`.
+- [x] DOCS-01 lulus, break run gagal di `exact_value`, lalu lulus lagi.
+- [x] Commit `test(promptfoo): ...` di `feat/docs-search-eval-skill`.
 
 **Bagian C**
 
-- [ ] Prompt pemicu memuat skill, prompt Jest tidak.
-- [ ] Commit `feat(skills): ...` di branch yang sama.
+- [x] Prompt pemicu memuat skill, prompt Jest tidak.
+- [x] Commit `feat(skills): ...` di branch yang sama.
 
 **Bagian D**
 
-- [ ] PR terbuka ke `main` dengan deskripsi berisi hasil run, break run, dan biaya.
+- [x] PR terbuka ke `main` dengan deskripsi berisi hasil run, break run, dan biaya.
 
 Tabel A7, B5, C4, dan D3 adalah bahan Prove M10. Sketsa hubungan antar AI tool untuk Prove bisa memakai halaman hub Learn M10 sebagai daftar kotaknya.
 

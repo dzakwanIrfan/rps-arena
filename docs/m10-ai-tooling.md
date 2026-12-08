@@ -41,8 +41,8 @@ Materi Learn (2026-12-07): satu pelajaran per sub-poin program, enam halaman dal
 | M10.6d | the NDA rule | "Configuration stop point" konsol di konten plugin + keputusan C# SDK platform NDA | siap (koreksi: tidak ada dokumen bernama itu) |
 | M10.6e | usage telemetry | PostHog di AGS API MCP | siap |
 | M10.6f | Bedrock comparison | tabel harga/skor; A/B Sonnet 5.0 medium $1.89 vs $5.22 | siap |
-| Do | ags-assistant lokal + 1 eval case + 1 skill | `ags-docs-search` via Bedrock profile `code-reviewer-agent-dev`; eval DOCS-01 (Cloud Save 1 MB); skill `add-promptfoo-eval`; keduanya satu PR ke ags-assistant dari branch `feat/docs-search-eval-skill` | A selesai 2026-12-08 (session 1/2, 73 s, $0,23). File B dan C disiapkan di branch lokal, belum di-commit. Panduan: [`m10-do.md`](m10-do.md) |
-| Prove | Prove | sketsa hubungan AI tool + skill dan eval dalam PR | belum (PR dari Do D) |
+| Do | ags-assistant lokal + 1 eval case + 1 skill | `ags-docs-search` via Bedrock profile `code-reviewer-agent-dev`; eval DOCS-01 (Cloud Save 1 MB); skill `add-promptfoo-eval`; keduanya satu PR ke ags-assistant dari branch `feat/docs-search-eval-skill` | selesai 2026-12-08: A (session 1/2, 73 s, $0,23), B (DOCS-01 lulus, break run gagal di `exact_value`), C (skill dimuat untuk prompt eval, tidak untuk prompt Jest), D (PR #316 open, commit `adcee718` + `3633012c`). Panduan: [`m10-do.md`](m10-do.md) |
+| Prove | Prove | sketsa hubungan AI tool + skill dan eval dalam PR | PR sudah ada: https://bitbucket.org/accelbyte/ags-assistant/pull-requests/316 (open). Sketsa belum |
 | Meet | Meet | | belum |
 
 ## Materi
