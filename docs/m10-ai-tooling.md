@@ -43,7 +43,7 @@ Materi Learn (2026-12-07): satu pelajaran per sub-poin program, enam halaman dal
 | M10.6f | Bedrock comparison | tabel harga/skor; A/B Sonnet 5.0 medium $1.89 vs $5.22 | siap |
 | Do | ags-assistant lokal + 1 eval case + 1 skill | `ags-docs-search` via Bedrock profile `code-reviewer-agent-dev`; eval DOCS-01 (Cloud Save 1 MB); skill `add-promptfoo-eval`; keduanya satu PR ke ags-assistant dari branch `feat/docs-search-eval-skill` | selesai 2026-12-08: A (session 1/2, 73 s, $0,23), B (DOCS-01 lulus, break run gagal di `exact_value`), C (skill dimuat untuk prompt eval, tidak untuk prompt Jest), D (PR #316 open, commit `adcee718` + `3633012c`). Panduan: [`m10-do.md`](m10-do.md) |
 | Prove | Prove | sketsa hubungan AI tool + skill dan eval dalam PR | selesai 2026-12-08: Confluence 5287215107 "10. How Our AI Tools Connect" (sketsa + tabel koneksi + hasil eval) dan PR #316 (open). Sumber: [`m10-prove.md`](m10-prove.md) |
-| Meet | Meet | | belum |
+| Meet | Meet | | dilewati (keputusan user 2026-12-08) |
 
 ## Materi
 
