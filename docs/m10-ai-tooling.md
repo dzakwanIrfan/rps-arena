@@ -89,3 +89,4 @@ Confluence: Assistant 4159668340; Teammate on Assistant 00–09 5236424706, 5236
 - Repo Jev, Unity MCP, Unreal MCP, llm-wiki, memory service, Hosted Teammate, dan sumber `ab-external-marketplace`: semua dijelaskan dari spec Confluence.
 - Deployment hosted AGS API MCP memakai `MCP_READ_ONLY=true` atau tidak.
 - IAM errorCode 20022 = `TokenIsNotUserToken` (`core/justice-iam-service/pkg/event/constant.go:2337`), tetapi client RPS Arena menampilkannya sebagai "Your session expired" (`apps/client/src/panels/account.ts:70`). Belum diperbaiki.
+- ags-assistant `tests/setup.ts` tidak menetralkan `ALLOWED_PROJECT_IDS`, jadi Jest test yang memanggil `ai.prompt()` gagal di mesin yang `.env`-nya mengisi variabel itu. `delete process.env.X` di setup juga tidak melindungi dari `.env`, karena `dotenv.config()` di `src/tracing.ts` mengisinya lagi; yang aman adalah memberi nilai kosong. Calon PR terpisah, tidak masuk PR Do M10.

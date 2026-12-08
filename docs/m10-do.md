@@ -403,7 +403,7 @@ git commit -m "feat(skills): add-promptfoo-eval for writing eval cases"
 | --- | --- |
 | Commit skill | |
 | Prompt pemicu: skill dimuat? isi rencana sesuai? | ya, `Skill(add-promptfoo-eval)` dimuat sebelum membaca file (2026-12-08). Rencana memuat `agent-provider.mjs`, script `eval:ags-private-docs-search`, metric per assertion, ToolSearch dilewati di `tool_order`, `policy_denials`, helper `.cjs` + Jest, break run, biaya dari `sessionCost`. Langkah 2 (nilai acuan file:baris) disesuaikan karena docs privat berada di bawah NDA: tidak ada nilai yang di-hardcode, kutipan dicocokkan dengan hasil Read di run itu sendiri. Tidak ada file yang ditulis |
-| Prompt non-pemicu: skill tidak dimuat? | |
+| Prompt non-pemicu: skill tidak dimuat? | ya, tidak dimuat (2026-12-08, sesi baru). Claude menemukan test itu gagal di lokal karena `ALLOWED_PROJECT_IDS` dari A4 terbaca lewat `.env` |
 
 ---
 
@@ -483,7 +483,7 @@ git -C ~/projects/ags-pseudo-monorepo/ags-docs/accelbyte-documentation \
 git -C ~/projects/ags-pseudo-monorepo/extend/ags-assistant switch main
 ```
 
-Hapus worktree baru setelah PR selesai direview. Kalau reviewer minta perubahan, kamu masih perlu menjalankan eval lagi. `node_modules`, `dist`, `data/` dan `.env` di ags-assistant di-ignore git dan boleh dibiarkan.
+Hapus worktree baru setelah PR selesai direview. Kalau reviewer minta perubahan, kamu masih perlu menjalankan eval lagi. `node_modules`, `dist`, `data/` dan `.env` di ags-assistant di-ignore git dan boleh dibiarkan, kecuali baris `ALLOWED_PROJECT_IDS` di `.env`: hapus sendiri setelah Do selesai, karena baris itu membuat sebagian Jest test gagal di lokal (lihat "Kalau macet").
 
 ## Kalau macet
 
@@ -494,6 +494,7 @@ Hapus worktree baru setelah PR selesai direview. Kalau reviewer minta perubahan,
 | Startup `fatal` "unable to resolve AWS credentials for profile" | `credential_process` gagal dalam 5 detik | Jalankan lagi A1. Kalau A1 juga gagal, sertifikat Roles Anywhere bermasalah |
 | `curl` mencetak `000` | Server tidak menyala | Lihat terminal 1, jalankan `npm run dev` lagi, `curl` di tab lain |
 | Semua `curl` dengan password gagal walau password benar | Blok berisi `read -s` ditempel sekaligus, sehingga baris berikutnya terbaca sebagai password | Jalankan `read` sendirian dulu |
+| Jest test di ags-assistant gagal dengan `project not found` di lokal, hijau di CI | `ALLOWED_PROJECT_IDS` dari A4 masuk ke test lewat `dotenv.config()` di `src/tracing.ts`, lalu `AI.prompt()` menolak project id test (`src/service/ai.ts:321`) | `ALLOWED_PROJECT_IDS= npx jest <file>`, atau hapus baris itu dari `.env` setelah Do selesai |
 | Perintah urutan tool di A6 tidak mencetak apa pun | Membaca log session induk | Pakai session main (`MAIN`) |
 | Jawaban "No documentation found for: ..." | Folder di A3 kosong atau `REPO_BASE_PATH` salah | `ls $REPO_BASE_PATH/documentation/accelbyte-documentation/master/docs` |
 | Tool `Read` ditolak di session log | Path yang dibaca ada di luar `readPaths.allow` | Pastikan A3 memakai worktree, bukan symlink |
