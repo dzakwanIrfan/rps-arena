@@ -208,7 +208,8 @@ Run 2026-12-08 (session 1 → main session 2, 73 detik, $0,2317, Sonnet 5, 152.8
 ```text
 ToolSearch, ToolSearch                      memuat skema tool MCP (deferred) sebelum dipakai
 mcp__worktree-tools__get_doc_repo_path      langkah 1 di system prompt
-Grep, Glob x6, Grep, Grep                   mencari file; model sempat menebak struktur folder
+Grep, Glob x4 di root repo                  DITOLAK tool policy (search_scope)
+Glob, Glob, Grep, Grep di docs/             berhasil setelah menyempit
 Read (02-online/cloud-save/index.mdx)       langkah 4
 mcp__worktree-tools__build_doc_portal_url   langkah terakhir
 ```
@@ -234,11 +235,18 @@ Ke mana 73 detik itu (timestamp tiap baris log session 2):
 | --- | --- | --- |
 | 0,0-7,7 s | 7,6 s | SDK menyalakan subprocess Claude Code dan server MCP `worktree-tools` sampai `system/init` |
 | 7,7-21,7 s | 14 s | thinking, ToolSearch, `get_doc_repo_path`, Grep, Glob pertama |
-| 21,7-51,7 s | 30 s | lima Glob dan dua Grep untuk menebak struktur folder docs |
+| 16,7-51,7 s | 35 s | lima pencarian di root repo ditolak `search_scope`, lalu pencarian di `docs/` berhasil |
 | 51,7-63,9 s | 12 s | Read file Cloud Save, lalu `build_doc_portal_url` |
 | 63,9-73,1 s | 9,2 s | menulis jawaban akhir beserta Evidence Block |
 
-Eksekusi tool sendiri hampir nol (semua di bawah 0,1 s, karena hanya membaca disk lokal). Waktu habis di 15 putaran model: setiap tool call adalah satu round trip ke Bedrock, sekitar 4-5 detik, termasuk thinking. Effort tidak di-set (`AGENT_EFFORT` kosong), jadi model memakai default-nya dan masih berpikir di beberapa putaran. Jalur paling pendek (path → Grep → Read → URL → jawaban) kira-kira 5 putaran, sekitar 30 detik. Selisihnya datang dari Glob yang menebak-nebak, karena system prompt hanya bilang "relevant subdirectories" tanpa peta folder.
+Eksekusi tool sendiri hampir nol (semua di bawah 0,1 s, karena hanya membaca disk lokal). Waktu habis di 15 putaran model: setiap tool call adalah satu round trip ke Bedrock, sekitar 4-5 detik, termasuk thinking. Effort tidak di-set (`AGENT_EFFORT` kosong), jadi model memakai default-nya dan masih berpikir di beberapa putaran. Jalur paling pendek (path → Grep → Read → URL → jawaban) kira-kira 5 putaran, sekitar 30 detik. Selisihnya datang dari penolakan tool policy, bukan dari model yang bingung:
+
+- `get_doc_repo_path` mengembalikan **root** repo docs.
+- Root itu berisi `.mcp.json` dan beberapa `.env.example` / `.env.docker` (di `tests/`, `apps/main-app/`, `apps/typesense/`, `scripts/cli/`).
+- `ReadPathPolicy.validateSearch` (`src/security/readpaths.ts:80-98`) menolak pencarian di folder yang punya turunan bernama `.env*` atau `.mcp.json`, dengan rule `search_scope`.
+- Jadi setiap Grep/Glob di root pasti ditolak, dan agent baru berhasil setelah menyempit ke `docs/`.
+
+Di run eval B3 polanya sama tapi lebih parah: 21 dari 36 tool call ditolak policy (19 `search_scope`, 1 `repeat_refused`, 1 `evaluation_failed`), 182 detik, $0,45. Kode, YAML, dan repo docs-nya sama dengan produksi, jadi besar kemungkinan setiap run `ags-docs-search` di produksi juga membuang putaran yang sama (belum diverifikasi di produksi).
 
 Hubungkan dengan Learn:
 
@@ -297,6 +305,7 @@ Script ini mengikuti pola tiga script eval terbaru (`eval:memory-env`, `eval:env
 | `source_path` | `contains cloud-save/index.mdx` | jawaban tanpa sumber file |
 | `portal_url` | `contains` URL portal | URL dikarang sendiri, tidak lewat `build_doc_portal_url` |
 | `tool_order` | `javascript` pada `metadata.toolCalls` | tool pertama setelah ToolSearch bukan `get_doc_repo_path`, URL tidak dibuat, atau ada tool di luar toolset project |
+| `policy_denials` | `javascript`, selalu lulus | tidak pernah gagal. Reason-nya mencatat berapa tool call yang ditolak tool policy, per rule. Ditambahkan setelah run B3 (keputusan kamu 2026-12-08) |
 
 Yang sudah dicek sebelum file ini diserahkan:
 
@@ -312,7 +321,7 @@ Server dari A5 boleh dimatikan. Worktree docs dari A3 harus masih ada.
 npm run eval:ags-docs-search
 ```
 
-Harapan: `1 passed, 0 failed`. Lihat detailnya:
+Harapan: `1 passed, 0 failed`. Run pertama 2026-12-08: lulus, 182 detik, $0,45, dengan 21 dari 36 tool call ditolak policy (lihat penjelasan di A7). Lihat detailnya:
 
 ```bash
 jq '.results.results[0] | {success, sessionCost: .response.metadata.sessionCost, reasons: [.gradingResult.componentResults[] | {metric: .assertion.metric, pass, reason}]}' \
@@ -340,7 +349,8 @@ git commit -m "test(promptfoo): add ags-docs-search grounded answer eval (DOCS-0
 | Item | Nilai kamu |
 | --- | --- |
 | Commit eval | |
-| Run 1: pass/fail, `sessionCost` | |
+| Run 1: pass/fail, `sessionCost` | lulus, $0,4536, 182 detik (2026-12-08) |
+| Run 1: `policy_denials` | 21 dari 36 (search_scope 19, repeat_refused 1, evaluation_failed 1) |
 | Break run: metric yang gagal + reason | |
 | Run 3: pass? | |
 
@@ -437,10 +447,14 @@ Needs `REPO_BASE_PATH` with `documentation/accelbyte-documentation/master` (a wo
 
 ## Results (local, Sonnet 5 on Bedrock)
 
-- Run: <1 passed>, sessionCost $<...>
+- Run: <1 passed>, sessionCost $<...>, policy_denials <n of m>
 - Break run (`1\s?MB` changed to `2\s?MB`): <failed on exact_value>
 - Re-run after revert: <passed>
 - Skill: loaded for "plan a promptfoo eval case for ags-private-docs-search", not loaded for a Jest question.
+
+## Finding (not fixed here)
+
+`get_doc_repo_path` returns the docs repo root, which holds `.mcp.json` and several `.env.example` / `.env.docker` files. `ReadPathPolicy.validateSearch` (`src/security/readpaths.ts`) refuses any search in a directory with such descendants (`search_scope`), so every root-level Grep/Glob is denied until the agent narrows to `docs/`. Local runs: 5 denials (73 s, $0.23) and 21 of 36 calls denied (182 s, $0.45). The same config runs in production, so it likely wastes turns there too (not checked). Possible fix: point the project's search at `<path>/docs` (system prompt) or have `get_doc_repo_path` return the docs subtree. The new `policy_denials` metric reports the count on every run so the effect of a fix is visible.
 
 ## Risk
 
