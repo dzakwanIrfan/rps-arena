@@ -351,8 +351,8 @@ git commit -m "test(promptfoo): add ags-docs-search grounded answer eval (DOCS-0
 | Commit eval | |
 | Run 1: pass/fail, `sessionCost` | lulus, $0,4536, 182 detik (2026-12-08) |
 | Run 1: `policy_denials` | 21 dari 36 (search_scope 19, repeat_refused 1, evaluation_failed 1) |
-| Break run: metric yang gagal + reason | |
-| Run 3: pass? | |
+| Break run: metric yang gagal + reason | `exact_value`: Expected output to match regex "2\s?MB" (jawaban tetap "1 MB"); 63 detik, $0,12, policy_denials 3 dari 12 |
+| Run 3: pass? | lulus, 93 detik, $0,38, policy_denials 8 dari 19 |
 
 ---
 
@@ -447,14 +447,14 @@ Needs `REPO_BASE_PATH` with `documentation/accelbyte-documentation/master` (a wo
 
 ## Results (local, Sonnet 5 on Bedrock)
 
-- Run: <1 passed>, sessionCost $<...>, policy_denials <n of m>
-- Break run (`1\s?MB` changed to `2\s?MB`): <failed on exact_value>
-- Re-run after revert: <passed>
+- Run: 1 passed, 182 s, sessionCost $0.45, policy_denials 21 of 36
+- Break run (`1\s?MB` changed to `2\s?MB`): failed on exact_value only (the answer still said 1 MB), 63 s, $0.12
+- Re-run after revert: 1 passed, 93 s, $0.38, policy_denials 8 of 19
 - Skill: loaded for "plan a promptfoo eval case for ags-private-docs-search", not loaded for a Jest question.
 
 ## Finding (not fixed here)
 
-`get_doc_repo_path` returns the docs repo root, which holds `.mcp.json` and several `.env.example` / `.env.docker` files. `ReadPathPolicy.validateSearch` (`src/security/readpaths.ts`) refuses any search in a directory with such descendants (`search_scope`), so every root-level Grep/Glob is denied until the agent narrows to `docs/`. Local runs: 5 denials (73 s, $0.23) and 21 of 36 calls denied (182 s, $0.45). The same config runs in production, so it likely wastes turns there too (not checked). Possible fix: point the project's search at `<path>/docs` (system prompt) or have `get_doc_repo_path` return the docs subtree. The new `policy_denials` metric reports the count on every run so the effect of a fix is visible.
+`get_doc_repo_path` returns the docs repo root, which holds `.mcp.json` and several `.env.example` / `.env.docker` files. `ReadPathPolicy.validateSearch` (`src/security/readpaths.ts`) refuses any search in a directory with such descendants (`search_scope`), so every root-level Grep/Glob is denied until the agent narrows to `docs/`. Local runs: 5 denials (73 s, $0.23), then 3 of 12, 8 of 19 and 21 of 36 calls denied (63 s / $0.12, 93 s / $0.38, 182 s / $0.45). The same config runs in production, so it likely wastes turns there too (not checked). Possible fix: point the project's search at `<path>/docs` (system prompt) or have `get_doc_repo_path` return the docs subtree. The new `policy_denials` metric reports the count on every run so the effect of a fix is visible.
 
 ## Risk
 
