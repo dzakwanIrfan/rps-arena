@@ -426,39 +426,37 @@ Judul:
 Add ags-docs-search grounded-answer eval and add-promptfoo-eval skill
 ```
 
-Deskripsi (siap tempel, isi `<...>` dari tabel B5 dan C4):
+Deskripsi (siap tempel, teks polos tanpa Markdown supaya tampil rapi di editor Bitbucket):
 
-```markdown
-## What
+```text
+What
 
-- `tests/promptfoo/promptfooconfig-ags-docs-search.yaml` + `test-cases/ags-docs-search.yaml`: one live case, DOCS-01. ags-docs-search must answer the Cloud Save record limit from `docs/docs-ags/modules/02-online/cloud-save/index.mdx:41`, with the file path and the portal URL, and follow its own steps (get_doc_repo_path first after ToolSearch, build_doc_portal_url, read-only tools only).
-- `package.json`: `eval:ags-docs-search`, same shape as the other `eval:` scripts.
-- `.claude/skills/add-promptfoo-eval/SKILL.md`: how to write an eval case in this repo (expected values from source, provider choice, config conventions, toolCalls and the ToolSearch quirk, llm-rubric via bedrock-grader, break run).
+- tests/promptfoo/promptfooconfig-ags-docs-search.yaml and tests/promptfoo/test-cases/ags-docs-search.yaml: one live case, DOCS-01. ags-docs-search must answer the Cloud Save record limit from docs/docs-ags/modules/02-online/cloud-save/index.mdx line 41, with the file path and the portal URL, and follow its own steps (get_doc_repo_path first after ToolSearch, build_doc_portal_url, read-only tools only).
+- package.json: new script eval:ags-docs-search, same shape as the other eval scripts.
+- .claude/skills/add-promptfoo-eval/SKILL.md: how to write an eval case in this repo (expected values from source, provider choice, config conventions, toolCalls and the ToolSearch quirk, llm-rubric via bedrock-grader, break run).
 
-## Why
+Why
 
-There was no eval for ags-docs-search, which other projects call for doc lookups. Writing evals here depends on conventions spread over nine configs, and `tests/promptfoo/README.md` still describes an older layout (`promptfooconfig.yaml`, `projects.yaml`, `simple-provider`).
+There was no eval for ags-docs-search, which other projects call for doc lookups. Writing evals here depends on conventions spread over nine configs, and tests/promptfoo/README.md still describes an older layout (promptfooconfig.yaml, projects.yaml, simple-provider).
 
-## How to run
+How to run
 
-    npm run eval:ags-docs-search
+Run "npm run eval:ags-docs-search". It needs REPO_BASE_PATH with documentation/accelbyte-documentation/master (a worktree, not a symlink: the readPaths check compares real paths).
 
-Needs `REPO_BASE_PATH` with `documentation/accelbyte-documentation/master` (a worktree, not a symlink: the readPaths check compares real paths).
+Results (local, Sonnet 5 on Bedrock)
 
-## Results (local, Sonnet 5 on Bedrock)
-
-- Run: 1 passed, 182 s, sessionCost $0.45, policy_denials 21 of 36
-- Break run (`1\s?MB` changed to `2\s?MB`): failed on exact_value only (the answer still said 1 MB), 63 s, $0.12
-- Re-run after revert: 1 passed, 93 s, $0.38, policy_denials 8 of 19
+- Run: 1 passed, 182 s, sessionCost $0.45, policy_denials 21 of 36.
+- Break run (regex 1\s?MB changed to 2\s?MB): failed on exact_value only (the answer still said 1 MB), 63 s, $0.12.
+- Re-run after revert: 1 passed, 93 s, $0.38, policy_denials 8 of 19.
 - Skill: loaded for "plan a promptfoo eval case for ags-private-docs-search", not loaded for a Jest question.
 
-## Finding (not fixed here)
+Finding (not fixed here)
 
-`get_doc_repo_path` returns the docs repo root, which holds `.mcp.json` and several `.env.example` / `.env.docker` files. `ReadPathPolicy.validateSearch` (`src/security/readpaths.ts`) refuses any search in a directory with such descendants (`search_scope`), so every root-level Grep/Glob is denied until the agent narrows to `docs/`. Local runs: 5 denials (73 s, $0.23), then 3 of 12, 8 of 19 and 21 of 36 calls denied (63 s / $0.12, 93 s / $0.38, 182 s / $0.45). The same config runs in production, so it likely wastes turns there too (not checked). Possible fix: point the project's search at `<path>/docs` (system prompt) or have `get_doc_repo_path` return the docs subtree. The new `policy_denials` metric reports the count on every run so the effect of a fix is visible.
+get_doc_repo_path returns the docs repo root, which holds .mcp.json and several .env.example / .env.docker files. ReadPathPolicy.validateSearch (src/security/readpaths.ts) refuses any search in a directory with such descendants (rule search_scope), so every root-level Grep/Glob is denied until the agent narrows to docs/. Local runs: 5 denials (73 s, $0.23), then 3 of 12, 8 of 19 and 21 of 36 calls denied (63 s / $0.12, 93 s / $0.38, 182 s / $0.45). The same config runs in production, so it likely wastes turns there too (not checked). Possible fix: point the project's search at <path>/docs in the system prompt, or have get_doc_repo_path return the docs subtree. The new policy_denials metric reports the count on every run so the effect of a fix is visible.
 
-## Risk
+Risk
 
-Additive only, nothing under `src/`. No CI job runs promptfoo, and Jest only collects `*.test.ts`.
+Additive only, nothing under src/. No CI job runs promptfoo, and Jest only collects *.test.ts.
 ```
 
 Deskripsi ini untuk reviewer tim, jadi ditulis dalam English dan tidak menyebut program onboarding.
