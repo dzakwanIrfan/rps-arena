@@ -4,7 +4,7 @@ This week I went through the AI tools we run. This page is my sketch of how they
 
 ![How our AI tools connect](m10-prove/ai-tools-map.png)
 
-*Teal numbers mark the two things my PR adds. Counts are from ags-assistant `4fb4b084`.*
+*Teal numbers mark what my PR adds, and a lock marks read-only access. Counts are from ags-assistant `4fb4b084`.*
 
 ## How each connection works
 

@@ -1,177 +1,167 @@
 <!doctype html>
-<!-- Source of ai-tools-map.png. Follows the AccelByte Brand Guidelines, Visual Design System
-     (Confluence MKT page 2853339461): Blinker for the title, Red Hat Text for labels, Red Hat Mono for
-     code names; navy/vulcan for structure, porcelain for the one box the page is about, mercury for rules,
-     teal only for the two "my PR" markers; radius 4px.
-     Every box and arrow comes from the M10 learning notes and their sources (see the table on the page).
-     Dashed = built and tested, not deployed (Teammate path).
-     Render: 760 CSS px wide at device scale 2 (1520 px PNG), shown at 760 px in Confluence. -->
+<!-- Source of ai-tools-map.png. Follows the AccelByte Visual Design System (Confluence MKT 2853339461):
+     Blinker Semibold title, Red Hat Text labels, Red Hat Mono figures; navy/blue for structure and icons,
+     neutrals for surfaces, teal only for the "my PR" markers; Phosphor regular icons (inlined below);
+     radius 8/12, spacing on 4px steps. One filled element: AGS Assistant, the tool most paths lead to.
+     Facts: 30 projects (ags-assistant 4fb4b084 projectconfig/), 18 internal MCP servers (internalmcp.ts),
+     3,930 reviews in 30 days (code-reviewer-agent, Sept 2026), 5 harnesses (AI Plugins compiler).
+     Render: 760 CSS px wide at device scale 2 (1520 px PNG). Icons are generated into <defs>. -->
 <html lang="en"><head><meta charset="utf-8"><title>How our AI tools connect</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Blinker:wght@600&family=Red+Hat+Mono:wght@400;600&family=Red+Hat+Text:wght@400;500;700&display=block" rel="stylesheet">
 <style>
-  :root {
-    --navy: #042455; --vulcan: #15181d; --teal: #007c85;
-    --white: #ffffff; --porcelain: #f5f6f8; --mercury: #e1e4e9; --slate: #5b6575;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--white); }
-  .fig { width: 760px; padding: 40px; background: var(--white); color: var(--vulcan);
-         font: 400 14px/20px "Red Hat Text", sans-serif; }
-  .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24px; }
-  h1 { font: 600 24px/32px Blinker, sans-serif; color: var(--navy); margin: 0; }
-  .legend { display: flex; gap: 16px; font-size: 13px; align-items: center; }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .m { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
-       border-radius: 10px; background: var(--teal); color: var(--white);
-       font: 600 12px/1 "Red Hat Mono", monospace; flex: none; }
-  svg { display: block; }
-  svg text { font-family: "Red Hat Text", sans-serif; font-size: 12px; fill: var(--vulcan); }
-  svg text.h { font-size: 13px; font-weight: 700; fill: var(--navy); }
-  svg text.col { font-size: 13px; font-weight: 500; fill: var(--slate); }
-  svg text.c { font-family: "Red Hat Mono", monospace; font-size: 11.5px; }
-  svg text.lbl { font-size: 11.5px; fill: var(--slate); }
-  svg text.mk { font-family: "Red Hat Mono", monospace; font-size: 11px; font-weight: 600; fill: var(--white); }
-  .box { fill: var(--white); stroke: var(--navy); stroke-width: 1.25; }
-  .box.main { fill: var(--porcelain); stroke-width: 2; }
-  .box.dash { stroke-dasharray: 5 4; }
-  .chip { fill: var(--white); stroke: var(--mercury); stroke-width: 1; }
-  .ln { fill: none; stroke: var(--navy); stroke-width: 1.25; marker-end: url(#a); }
-  .ln.dash { stroke-dasharray: 5 4; }
-  .rule { stroke: var(--mercury); stroke-width: 1; }
-  .notes { margin-top: 20px; border-top: 1px solid var(--mercury); padding-top: 12px; font-size: 13px; }
-  .notes p { margin: 0 0 6px; display: flex; gap: 8px; align-items: flex-start; }
-  code { font: 400 12.5px/20px "Red Hat Mono", monospace; }
+  :root { --blue:#0b6cff; --navy:#042455; --vulcan:#15181d; --teal:#007c85;
+          --white:#fff; --porcelain:#f5f6f8; --mercury:#e1e4e9; --muted:#5d6675; }
+  body { margin:0; background:var(--white); }
+  .fig { width:760px; padding:40px; box-sizing:border-box; background:var(--white); }
+  h1 { font:600 24px/32px Blinker, sans-serif; color:var(--navy); margin:0 0 28px; }
+  svg { display:block; overflow:visible; }
+  text { font-family:"Red Hat Text", sans-serif; fill:var(--vulcan); }
+  .name { font-size:14px; font-weight:500; fill:var(--navy); }
+  .who  { font-size:14px; font-weight:500; fill:var(--vulcan); }
+  .stat { font-family:"Red Hat Mono", monospace; font-size:12px; fill:var(--muted); }
+  .edge { font-size:12px; fill:var(--muted); }
+  .hub .name { fill:var(--white); font-size:16px; }
+  .hub .stat { fill:#b9c6dc; }
+  .tool { fill:var(--white); stroke:var(--mercury); stroke-width:1.5; }
+  .sys  { fill:var(--porcelain); }
+  .ln { fill:none; stroke:var(--navy); stroke-opacity:.55; stroke-width:1.5; marker-end:url(#arw); }
+  .dash { stroke-dasharray:4 4; }
+  .mk { font-family:"Red Hat Mono", monospace; font-size:12px; font-weight:600; fill:var(--white); }
+  .leg { font-size:12px; fill:var(--vulcan); }
+  .legm { font-family:"Red Hat Mono", monospace; font-size:12px; fill:var(--vulcan); }
 </style></head>
 <body><div class="fig" id="fig">
-  <div class="top">
-    <h1>How our AI tools connect</h1>
-    <div class="legend">
-      <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#042455" stroke-width="1.5"/></svg>runs today</span>
-      <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#042455" stroke-width="1.5" stroke-dasharray="5 4"/></svg>built, not deployed</span>
-      <span><span class="m">1</span>my PR</span>
-    </div>
-  </div>
+<h1>How our AI tools connect</h1>
+<svg width="680" height="500" viewBox="0 0 680 500" role="img" aria-label="Map of AccelByte AI tools, who starts them and what they reach">
+  <defs>
+    <!-- Phosphor Icons (MIT), regular weight -->
+    <symbol id="user" viewBox="0 0 256 256"><g fill="currentColor"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></g></symbol>
+    <symbol id="users-three" viewBox="0 0 256 256"><g fill="currentColor"><path d="M244.8,150.4a8,8,0,0,1-11.2-1.6A51.6,51.6,0,0,0,192,128a8,8,0,0,1-7.37-4.89,8,8,0,0,1,0-6.22A8,8,0,0,1,192,112a24,24,0,1,0-23.24-30,8,8,0,1,1-15.5-4A40,40,0,1,1,219,117.51a67.94,67.94,0,0,1,27.43,21.68A8,8,0,0,1,244.8,150.4ZM190.92,212a8,8,0,1,1-13.84,8,57,57,0,0,0-98.16,0,8,8,0,1,1-13.84-8,72.06,72.06,0,0,1,33.74-29.92,48,48,0,1,1,58.36,0A72.06,72.06,0,0,1,190.92,212ZM128,176a32,32,0,1,0-32-32A32,32,0,0,0,128,176ZM72,120a8,8,0,0,0-8-8A24,24,0,1,1,87.24,82a8,8,0,1,0,15.5-4A40,40,0,1,0,37,117.51,67.94,67.94,0,0,0,9.6,139.19a8,8,0,1,0,12.8,9.61A51.6,51.6,0,0,1,64,128,8,8,0,0,0,72,120Z"/></g></symbol>
+    <symbol id="git-pull-request" viewBox="0 0 256 256"><g fill="currentColor"><path d="M104,64A32,32,0,1,0,64,95v66a32,32,0,1,0,16,0V95A32.06,32.06,0,0,0,104,64ZM56,64A16,16,0,1,1,72,80,16,16,0,0,1,56,64ZM88,192a16,16,0,1,1-16-16A16,16,0,0,1,88,192Zm120-31V110.63a23.85,23.85,0,0,0-7-17L163.31,56H192a8,8,0,0,0,0-16H144a8,8,0,0,0-8,8V96a8,8,0,0,0,16,0V67.31L189.66,105a8,8,0,0,1,2.34,5.66V161a32,32,0,1,0,16,0Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,200,208Z"/></g></symbol>
+    <symbol id="terminal-window" viewBox="0 0 256 256"><g fill="currentColor"><path d="M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"/></g></symbol>
+    <symbol id="headset" viewBox="0 0 256 256"><g fill="currentColor"><path d="M201.89,54.66A103.43,103.43,0,0,0,128.79,24H128A104,104,0,0,0,24,128v56a24,24,0,0,0,24,24H64a24,24,0,0,0,24-24V144a24,24,0,0,0-24-24H40.36A88.12,88.12,0,0,1,190.54,65.93,87.39,87.39,0,0,1,215.65,120H192a24,24,0,0,0-24,24v40a24,24,0,0,0,24,24h24a24,24,0,0,1-24,24H136a8,8,0,0,0,0,16h56a40,40,0,0,0,40-40V128A103.41,103.41,0,0,0,201.89,54.66ZM64,136a8,8,0,0,1,8,8v40a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V136Zm128,56a8,8,0,0,1-8-8V144a8,8,0,0,1,8-8h24v56Z"/></g></symbol>
+    <symbol id="stack" viewBox="0 0 256 256"><g fill="currentColor"><path d="M230.91,172A8,8,0,0,1,228,182.91l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,36,169.09l92,53.65,92-53.65A8,8,0,0,1,230.91,172ZM220,121.09l-92,53.65L36,121.09A8,8,0,0,0,28,134.91l96,56a8,8,0,0,0,8.06,0l96-56A8,8,0,1,0,220,121.09ZM24,80a8,8,0,0,1,4-6.91l96-56a8,8,0,0,1,8.06,0l96,56a8,8,0,0,1,0,13.82l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,24,80Zm23.88,0L128,126.74,208.12,80,128,33.26Z"/></g></symbol>
+    <symbol id="magnifying-glass" viewBox="0 0 256 256"><g fill="currentColor"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></g></symbol>
+    <symbol id="puzzle-piece" viewBox="0 0 256 256"><g fill="currentColor"><path d="M220.27,158.54a8,8,0,0,0-7.7-.46,20,20,0,1,1,0-36.16A8,8,0,0,0,224,114.69V72a16,16,0,0,0-16-16H171.78a35.36,35.36,0,0,0,.22-4,36.11,36.11,0,0,0-11.36-26.24,36,36,0,0,0-60.55,23.62,36.56,36.56,0,0,0,.14,6.62H64A16,16,0,0,0,48,72v32.22a35.36,35.36,0,0,0-4-.22,36.12,36.12,0,0,0-26.24,11.36,35.7,35.7,0,0,0-9.69,27,36.08,36.08,0,0,0,33.31,33.6,35.68,35.68,0,0,0,6.62-.14V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V165.31A8,8,0,0,0,220.27,158.54ZM208,208H64V165.31a8,8,0,0,0-11.43-7.23,20,20,0,1,1,0-36.16A8,8,0,0,0,64,114.69V72h46.69a8,8,0,0,0,7.23-11.43,20,20,0,1,1,36.16,0A8,8,0,0,0,161.31,72H208v32.23a35.68,35.68,0,0,0-6.62-.14A36,36,0,0,0,204,176a35.36,35.36,0,0,0,4-.22Z"/></g></symbol>
+    <symbol id="lock-simple" viewBox="0 0 256 256"><g fill="currentColor"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z"/></g></symbol>
+    <symbol id="book-open-text" viewBox="0 0 256 256"><g fill="currentColor"><path d="M232,48H160a40,40,0,0,0-32,16A40,40,0,0,0,96,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H96a24,24,0,0,1,24,24,8,8,0,0,0,16,0,24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56A8,8,0,0,0,232,48ZM96,192H32V64H96a24,24,0,0,1,24,24V200A39.81,39.81,0,0,0,96,192Zm128,0H160a39.81,39.81,0,0,0-24,8V88a24,24,0,0,1,24-24h64ZM160,88h40a8,8,0,0,1,0,16H160a8,8,0,0,1,0-16Zm48,40a8,8,0,0,1-8,8H160a8,8,0,0,1,0-16h40A8,8,0,0,1,208,128Zm0,32a8,8,0,0,1-8,8H160a8,8,0,0,1,0-16h40A8,8,0,0,1,208,160Z"/></g></symbol>
+    <symbol id="ticket" viewBox="0 0 256 256"><g fill="currentColor"><path d="M232,104a8,8,0,0,0,8-8V64a16,16,0,0,0-16-16H32A16,16,0,0,0,16,64V96a8,8,0,0,0,8,8,24,24,0,0,1,0,48,8,8,0,0,0-8,8v32a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V160a8,8,0,0,0-8-8,24,24,0,0,1,0-48ZM32,167.2a40,40,0,0,0,0-78.4V64H88V192H32Zm192,0V192H104V64H224V88.8a40,40,0,0,0,0,78.4Z"/></g></symbol>
+    <symbol id="plug" viewBox="0 0 256 256"><g fill="currentColor"><path d="M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z"/></g></symbol>
+    <symbol id="git-branch" viewBox="0 0 256 256"><g fill="currentColor"><path d="M232,64a32,32,0,1,0-40,31v17a8,8,0,0,1-8,8H96a23.84,23.84,0,0,0-8,1.38V95a32,32,0,1,0-16,0v66a32,32,0,1,0,16,0V144a8,8,0,0,1,8-8h88a24,24,0,0,0,24-24V95A32.06,32.06,0,0,0,232,64ZM64,64A16,16,0,1,1,80,80,16,16,0,0,1,64,64ZM96,192a16,16,0,1,1-16-16A16,16,0,0,1,96,192ZM200,80a16,16,0,1,1,16-16A16,16,0,0,1,200,80Z"/></g></symbol>
+    <symbol id="cloud" viewBox="0 0 256 256"><g fill="currentColor"><path d="M160,40A88.09,88.09,0,0,0,81.29,88.67,64,64,0,1,0,72,216h88a88,88,0,0,0,0-176Zm0,160H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.29.11A88,88,0,0,0,72,128a8,8,0,0,0,16,0,72,72,0,1,1,72,72Z"/></g></symbol>
+    <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#042455" fill-opacity=".55"/>
+    </marker>
+  </defs>
 
-  <svg width="680" height="630" viewBox="0 0 680 630" role="img" aria-label="Map of AccelByte AI tools and how they connect">
-    <defs>
-      <marker id="a" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-        <path d="M0 0 L8 4 L0 8 z" fill="#042455"/>
-      </marker>
-    </defs>
+  <!-- Row 1: who starts it (no boxes) -->
+  <use href="#user" x="0" y="8" width="20" height="20" style="color:#0b6cff"/>
+  <text class="who" x="26" y="23">Customer</text>
+  <use href="#users-three" x="196" y="8" width="20" height="20" style="color:#0b6cff"/>
+  <text class="who" x="222" y="23">Studio team</text>
+  <use href="#git-pull-request" x="404" y="8" width="20" height="20" style="color:#0b6cff"/>
+  <text class="who" x="430" y="23">Pull request</text>
+  <use href="#terminal-window" x="554" y="8" width="20" height="20" style="color:#0b6cff"/>
+  <text class="who" x="580" y="23">Engineer</text>
+  <circle cx="658" cy="18" r="10" fill="#007c85"/><text class="mk" x="654.4" y="22.5">2</text>
 
-    <text class="col" x="0" y="14">Who starts it</text>
-    <text class="col" x="225" y="14">What runs</text>
-    <text class="col" x="510" y="14">What it reaches</text>
+  <!-- Row 1 to row 2 -->
+  <path class="ln" d="M40 36 V139"/>
+  <text class="edge" x="48" y="92">/ask</text>
+  <path class="ln dash" d="M192 18 H128 Q120 18 120 26 V139"/>
+  <text class="edge" x="128" y="84">Teammate,</text>
+  <text class="edge" x="128" y="100">not deployed</text>
+  <path class="ln" d="M440 36 V139"/>
+  <text class="edge" x="448" y="92">Jenkins</text>
+  <path class="ln" d="M500 140 V37"/>
+  <text class="edge" x="508" y="92">comments</text>
+  <path class="ln" d="M590 36 V139"/>
+  <text class="edge" x="598" y="92">install</text>
 
-    <!-- Support -->
-    <rect class="box" x="0.5" y="32" width="170" height="52" rx="4"/>
-    <text class="h" x="12" y="53">Customer</text>
-    <text x="12" y="71">/ask in Slack or Discord</text>
+  <!-- Row 2: the tools -->
+  <rect class="tool" x="0.75" y="140" width="140" height="84" rx="12"/>
+  <use href="#headset" x="14" y="154" width="20" height="20" style="color:#0b6cff"/>
+  <text class="name" x="14" y="198">Support</text>
+  <text class="name" x="14" y="215">Coordinator</text>
 
-    <rect class="box dash" x="0.5" y="96" width="170" height="52" rx="4"/>
-    <text class="h" x="12" y="117">Studio engineer</text>
-    <text x="12" y="135">writes in the studio channel</text>
+  <g class="hub">
+    <rect x="196" y="120" width="184" height="112" rx="12" fill="#042455"/>
+    <use href="#stack" x="212" y="136" width="24" height="24" style="color:#ffffff"/>
+    <text class="name" x="212" y="186">AGS Assistant</text>
+    <text class="stat" x="212" y="206">30 projects</text>
+    <circle cx="358" cy="148" r="10" fill="#007c85"/><text class="mk" x="354.4" y="152.5">1</text>
+  </g>
 
-    <rect class="box" x="225" y="32" width="230" height="116" rx="4"/>
-    <text class="h" x="237" y="53">Support Coordinator</text>
-    <text x="237" y="71">Go service, holds the Slack tokens</text>
-    <text x="237" y="89">routes each question</text>
+  <rect class="tool" x="404.75" y="140" width="126" height="84" rx="12"/>
+  <use href="#magnifying-glass" x="418" y="154" width="20" height="20" style="color:#0b6cff"/>
+  <text class="name" x="418" y="186">Code Reviewer</text>
+  <text class="stat" x="418" y="203">3,930 reviews</text>
+  <text class="stat" x="418" y="219">in 30 days</text>
 
-    <rect class="box" x="510" y="32" width="169.5" height="52" rx="4"/>
-    <text class="h" x="522" y="53">Kapa</text>
-    <text x="522" y="71">answers from public docs</text>
+  <rect class="tool" x="554.75" y="140" width="125" height="84" rx="12"/>
+  <use href="#puzzle-piece" x="568" y="154" width="20" height="20" style="color:#0b6cff"/>
+  <text class="name" x="568" y="186">AI Plugins</text>
+  <text class="stat" x="568" y="203">5 harnesses</text>
 
-    <rect class="box" x="510" y="96" width="169.5" height="52" rx="4"/>
-    <text class="h" x="522" y="117">Jira Support Inbox</text>
-    <text x="522" y="135">one ticket per question</text>
+  <path class="ln" d="M141 176 H195"/>
+  <text class="edge" x="168" y="168" text-anchor="middle">Ask AI</text>
+  <text class="edge" x="168" y="194" text-anchor="middle">staff</text>
 
-    <path class="ln" d="M171 58 H224"/>
-    <path class="ln dash" d="M171 122 H224"/>
-    <path class="ln" d="M455 58 H509"/>
-    <path class="ln" d="M455 122 H509"/>
+  <!-- Row 2 to row 3 -->
+  <path class="ln" d="M32 225 V291"/>
+  <text class="edge" x="38" y="262">docs</text>
+  <path class="ln" d="M108 225 V291"/>
+  <text class="edge" x="114" y="262">ticket</text>
 
-    <path class="ln" d="M300 148 V185"/>
-    <text class="lbl" x="308" y="166">"Ask AI Assistant" button,</text>
-    <text class="lbl" x="308" y="180">staff only</text>
+  <path class="ln" d="M239 233 V291"/>
+  <use href="#lock-simple" x="245" y="248" width="14" height="14" style="color:#042455"/>
+  <text class="edge" x="262" y="260">GET only</text>
+  <path class="ln" d="M337 233 V291"/>
+  <use href="#lock-simple" x="343" y="248" width="14" height="14" style="color:#042455"/>
+  <text class="edge" x="360" y="260">read</text>
 
-    <!-- AGS Assistant -->
-    <rect class="box main" x="225" y="186" width="230" height="174" rx="4"/>
-    <text class="h" x="237" y="208">AGS Assistant</text>
-    <rect class="chip" x="237" y="220" width="60" height="24" rx="4"/>
-    <text x="246" y="236">guard in</text>
-    <rect class="chip" x="309" y="220" width="62" height="24" rx="4"/>
-    <text x="327" y="236">main</text>
-    <rect class="chip" x="383" y="220" width="62" height="24" rx="4"/>
-    <text x="389" y="236">guard out</text>
-    <path class="ln" d="M297 232 H307"/>
-    <path class="ln" d="M371 232 H381"/>
-    <text x="237" y="266">main = Claude Agent SDK query()</text>
-    <text x="237" y="288">30 projects, one YAML file each</text>
-    <text class="c" x="237" y="305">projectconfig/*.yaml</text>
-    <circle cx="247" cy="332" r="10" fill="#007c85"/>
-    <text class="mk" x="243.5" y="336">1</text>
-    <text class="c" x="264" y="336">ags-docs-search</text>
+  <path class="ln" d="M617 225 V291"/>
+  <text class="edge" x="623" y="262">bundles</text>
 
-    <rect class="box" x="510" y="186" width="169.5" height="104" rx="4"/>
-    <text class="h" x="522" y="207">Internal MCP servers</text>
-    <text x="522" y="225">18, rebuilt per request</text>
-    <text class="c" x="522" y="243">worktree-tools</text>
-    <text class="c" x="522" y="260">run_ags_api GET/HEAD</text>
-    <text class="c" x="522" y="277">grafana, tempo, ...</text>
+  <!-- Row 3: what it reaches -->
+  <rect class="sys" x="0" y="292" width="64" height="56" rx="8"/>
+  <use href="#book-open-text" x="12" y="302" width="18" height="18" style="color:#0b6cff"/>
+  <text class="name" x="12" y="338">Kapa</text>
+  <rect class="sys" x="76" y="292" width="64" height="56" rx="8"/>
+  <use href="#ticket" x="88" y="302" width="18" height="18" style="color:#0b6cff"/>
+  <text class="name" x="88" y="338">Jira</text>
 
-    <rect class="box" x="510" y="302" width="169.5" height="58" rx="4"/>
-    <text class="h" x="522" y="323">Repo worktrees</text>
-    <text x="522" y="341">AGS code and docs</text>
+  <rect class="sys" x="196" y="292" width="86" height="56" rx="8"/>
+  <use href="#plug" x="208" y="302" width="18" height="18" style="color:#0b6cff"/>
+  <text class="name" x="208" y="338">MCP <tspan class="stat" dx="2">×18</tspan></text>
+  <rect class="sys" x="294" y="292" width="86" height="56" rx="8"/>
+  <use href="#git-branch" x="306" y="302" width="18" height="18" style="color:#0b6cff"/>
+  <text class="name" x="306" y="338">Repos</text>
 
-    <path class="ln" d="M455 238 H509"/>
-    <path class="ln" d="M455 331 H509"/>
-    <text class="lbl" x="461" y="324">Read</text>
+  <rect class="sys" x="554" y="292" width="126" height="56" rx="8"/>
+  <use href="#plug" x="566" y="296" width="18" height="18" style="color:#0b6cff"/>
+  <text class="name" x="566" y="326">AGS API MCP</text>
+  <text class="stat" x="566" y="341">+ Extend SDK</text>
 
-    <!-- Bedrock, shared -->
-    <rect class="box" x="510" y="384" width="169.5" height="52" rx="4"/>
-    <text class="h" x="522" y="405">Claude on Bedrock</text>
-    <text x="522" y="423">us. inference profiles</text>
-    <path class="ln" d="M420 360 V400 H509"/>
-    <path class="ln" d="M455 480 H482 V420 H509"/>
+  <!-- Foundation: Claude on Bedrock under Assistant and Code Reviewer -->
+  <path class="ln" d="M380 208 H384 Q392 208 392 216 V387"/>
+  <path class="ln" d="M467 225 V387"/>
+  <rect x="196" y="388" width="335" height="44" rx="8" fill="#f5f6f8" stroke="#0b6cff" stroke-width="1.5"/>
+  <use href="#cloud" x="212" y="400" width="20" height="20" style="color:#0b6cff"/>
+  <text class="name" x="240" y="415">Claude on Bedrock</text>
 
-    <!-- Code review -->
-    <rect class="box" x="0.5" y="456" width="170" height="68" rx="4"/>
-    <text class="h" x="12" y="478">Pull request</text>
-    <text x="12" y="496">Bitbucket or GitLab</text>
-
-    <rect class="box" x="225" y="456" width="230" height="68" rx="4"/>
-    <text class="h" x="237" y="478">Code Reviewer Agent</text>
-    <text x="237" y="496">Jenkins job runs <tspan class="c" font-family="Red Hat Mono" font-size="11.5">claude -p</tspan></text>
-    <text x="237" y="513">and posts review comments</text>
-
-    <path class="ln" d="M171 476 H224"/>
-    <path class="ln" d="M225 504 H172"/>
-
-    <!-- Engineers -->
-    <rect class="box" x="0.5" y="556" width="170" height="72" rx="4"/>
-    <text class="h" x="12" y="578">Engineer</text>
-    <text x="12" y="596">Claude Code, Codex,</text>
-    <text x="12" y="612">Cursor, Kiro, opencode</text>
-    <circle cx="150" cy="574" r="10" fill="#007c85"/>
-    <text class="mk" x="146.5" y="578">2</text>
-
-    <rect class="box" x="225" y="556" width="230" height="72" rx="4"/>
-    <text class="h" x="237" y="578">AI Plugins</text>
-    <text x="237" y="596">one content tree, compiled</text>
-    <text x="237" y="612">per harness: skills and MCP config</text>
-
-    <rect class="box" x="510" y="556" width="169.5" height="72" rx="4"/>
-    <text class="h" x="522" y="578">MCP servers</text>
-    <text x="522" y="596">AGS API, Extend SDK</text>
-    <text x="522" y="612">Teammate memory, wiki</text>
-
-    <path class="ln" d="M171 596 H224"/>
-    <path class="ln" d="M455 596 H509"/>
-  </svg>
-
-  <div class="notes">
-    <p><span class="m">1</span><span>Eval DOCS-01 runs <code>ags-docs-search</code> through the same <code>AI</code> class, from promptfoo, and checks the answer and every tool call.</span></p>
-    <p><span class="m">2</span><span>Skill <code>add-promptfoo-eval</code> lives in the ags-assistant repo. Claude Code loads it when an engineer there asks for a new eval.</span></p>
-  </div>
+  <!-- Legend -->
+  <line x1="0" y1="464" x2="680" y2="464" stroke="#e1e4e9"/>
+  <line x1="0" y1="488" x2="24" y2="488" stroke="#042455" stroke-opacity=".55" stroke-width="1.5"/>
+  <text class="leg" x="30" y="492">runs today</text>
+  <line x1="108" y1="488" x2="132" y2="488" stroke="#042455" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <text class="leg" x="138" y="492">not deployed</text>
+  <use href="#lock-simple" x="232" y="481" width="14" height="14" style="color:#042455"/>
+  <text class="leg" x="250" y="492">read-only</text>
+  <circle cx="340" cy="488" r="10" fill="#007c85"/><text class="mk" x="336.4" y="492.5">1</text>
+  <text class="legm" x="356" y="492">eval DOCS-01</text>
+  <circle cx="466" cy="488" r="10" fill="#007c85"/><text class="mk" x="462.4" y="492.5">2</text>
+  <text class="legm" x="482" y="492">skill add-promptfoo-eval</text>
+</svg>
 </div></body></html>
