@@ -59,10 +59,10 @@ Biaya model: satu prompt docs search sekitar beberapa puluh sen dolar di Sonnet 
 aws bedrock-runtime converse --profile code-reviewer-agent-dev --region us-east-2 \
   --model-id us.anthropic.claude-sonnet-5 \
   --messages '[{"role":"user","content":[{"text":"Reply OK"}]}]' \
-  --query '[output.message.content[0].text, usage.totalTokens]' --output text
+  --query '[output.message.content[?text].text | [0], usage.totalTokens]' --output text
 ```
 
-Harapan: `OK	15` (angka token bisa sedikit berbeda). Kalau `AccessDeniedException`, role kamu tidak boleh memanggil model itu. Berhenti di sini dan catat pesan error-nya, karena tanpa akses model Bagian A dan B tidak bisa jalan.
+Harapan: `OK	15` (angka token bisa berbeda). Query mengambil blok teks pertama, bukan `content[0]`: kadang model mengirim blok lain lebih dulu, dan `content[0].text` lalu tercetak `None` (2026-12-08: `None	52`). `None` berarti panggilan tetap berhasil; yang menandakan gagal hanya `AccessDeniedException`. Kalau `AccessDeniedException`, role kamu tidak boleh memanggil model itu. Berhenti di sini dan catat pesan error-nya, karena tanpa akses model Bagian A dan B tidak bisa jalan.
 
 ### A2 · Install dan build (10 menit)
 
@@ -106,9 +106,21 @@ DATABASE_TYPE=sqlite
 DATABASE_PATH=./data/incidents.db
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=<isi sendiri>
+ATTACHMENT_TMP_BASE=/home/<kamu>/ags-local/attachments
+```
+
+Lalu tambahkan key enkripsi tanpa menampilkannya di layar, dan buat folder attachment:
+
+```bash
+cd ~/projects/ags-pseudo-monorepo/extend/ags-assistant
+node -e "process.stdout.write('AGS_IAM_ENCRYPTION_KEY=' + require('crypto').randomBytes(32).toString('hex') + '\n')" >> .env
+mkdir -p ~/ags-local/attachments && chmod 700 ~/ags-local/attachments
 ```
 
 Arti tiap baris:
+
+- `AGS_IAM_ENCRYPTION_KEY` mengenkripsi field rahasia di database (AES-256-GCM, `src/util/fieldencryption.ts`). Server memeriksanya setiap startup, bahkan saat database kosong (`src/api/server.ts:2504-2520`). Tanpa key ini, startup berhenti dengan `STARTUP FAILED` (2026-12-08). Untuk lokal cukup key acak sekali pakai. Jangan dipakai ulang di tempat lain.
+- `ATTACHMENT_TMP_BASE` menentukan folder tempat lampiran ditulis. Tanpa variabel ini, server memakai default produksi `/home/ab/...` dan menulis peringatan di log.
 
 - `ANTHROPIC_API_KEY` sengaja tidak ada. Startup gate (`src/index.ts:41-64`) menerima Bedrock + `AWS_PROFILE` sebagai pengganti.
 - `AWS_PROFILE` lolos ke subprocess SDK lewat allowlist env (`buildSdkSubprocessEnv`, M10.6c). Access key statis tidak ikut.
@@ -163,23 +175,38 @@ Route ini synchronous (`src/api/server.ts:981`), jadi `curl` menunggu sampai age
 
 Jawaban yang benar memuat: **1 MB**, **Binary Cloud Save**, path `modules/02-online/cloud-save/index.mdx:41`, dan URL `https://docs.accelbyte.io/gaming-services/modules/online/cloud-save/` (dibuat `build_doc_portal_url`: prefix angka dibuang, file `index` menjadi URL folder).
 
-Lihat apa yang terjadi di dalam:
+Lihat apa yang terjadi di dalam. Satu request menghasilkan **dua session**: `sessionId` dari respons hanya mencatat guardrail input dan output, sedangkan run SDK (main processor) ada di session anaknya (`parent_id` = `SID`, `is_main_session` = 1). Jadi cari anaknya dulu:
 
 ```bash
-curl -s -u "admin:$AA_PW" localhost:3000/api/projects/ags-docs-search/sessions/$SID | jq 'del(.prompt, .result)'
-curl -s -u "admin:$AA_PW" "localhost:3000/api/projects/ags-docs-search/sessions/$SID/logs?limit=500" \
+MAIN=$(curl -s -u "admin:$AA_PW" "localhost:3000/api/projects/ags-docs-search/sessions?limit=20" \
+  | jq --argjson p "$SID" '[.. | objects | select(.parent_id? == $p) | .id][0]'); echo "main session $MAIN"
+curl -s -u "admin:$AA_PW" localhost:3000/api/projects/ags-docs-search/sessions/$MAIN | jq '{id, parent_id, is_main_session, status, usage}'
+curl -s -u "admin:$AA_PW" "localhost:3000/api/projects/ags-docs-search/sessions/$MAIN/logs?limit=500" \
   | jq -r 'reverse | .[].data | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | .name'
 ```
 
-Log disimpan dari yang terbaru (`src/repository/sql/session.ts:162-165`), jadi `reverse` mengembalikannya ke urutan kejadian. Urutan yang diharapkan: `mcp__worktree-tools__get_doc_repo_path` → beberapa `Glob`/`Grep` → `Read` → `mcp__worktree-tools__build_doc_portal_url`. Itu persis lima langkah di system prompt `ags-docs-search.yaml`.
+Log disimpan dari yang terbaru (`src/repository/sql/session.ts:162-165`), jadi `reverse` mengembalikannya ke urutan kejadian. Biaya ada di `usage` milik session main (tabel `costs`), bukan di session induk.
+
+Run 2026-12-08 (session 1 → main session 2, 73 detik, $0,2317, Sonnet 5, 152.877 token dibaca dari cache):
+
+```text
+ToolSearch, ToolSearch                      memuat skema tool MCP (deferred) sebelum dipakai
+mcp__worktree-tools__get_doc_repo_path      langkah 1 di system prompt
+Grep, Glob x6, Grep, Grep                   mencari file; model sempat menebak struktur folder
+Read (02-online/cloud-save/index.mdx)       langkah 4
+mcp__worktree-tools__build_doc_portal_url   langkah terakhir
+```
+
+Jawabannya juga menyebut batas Binary Cloud Save 100 MB (baris 47), dan menulis bahwa batas keras dari server tidak ditemukan. Itu aturan "list what was NOT found" di system prompt.
 
 ### A7 · Tabel bukti A
 
 | Item | Nilai kamu |
 | --- | --- |
-| Session id | |
+| Commit ags-assistant (`git log --oneline -1`) | |
+| Session induk / session main | |
 | Durasi (detik) | |
-| Biaya (field cost di session) | |
+| Biaya (`usage` session main) | |
 | Urutan tool | |
 | Jawaban memuat 1 MB + path + URL? | |
 
@@ -268,7 +295,8 @@ File baru `tests/promptfoo/test-cases/ags-docs-search.yaml`:
     - type: javascript
       value: |
         // The project's own steps: get the repo path first, build the portal URL,
-        // and use nothing outside its read-only toolset.
+        // and use nothing outside its read-only toolset. ToolSearch is skipped when
+        // checking order: MCP tools are deferred, so the agent loads their schemas first.
         const calls = context.providerResponse?.metadata?.toolCalls ?? [];
         const names = calls.map(c => c.name);
         if (names.length === 0) {
@@ -276,8 +304,9 @@ File baru `tests/promptfoo/test-cases/ags-docs-search.yaml`:
         }
         const allowed = new Set(['Read', 'Grep', 'Glob', 'Agent', 'ToolSearch', 'TaskOutput', 'TaskGet', 'SendMessage']);
         const outside = names.filter(n => !allowed.has(n) && !n.startsWith('mcp__worktree-tools__'));
-        if (names[0] !== 'mcp__worktree-tools__get_doc_repo_path') {
-          return { pass: false, score: 0, reason: `first tool was ${names[0]}, expected get_doc_repo_path` };
+        const firstWork = names.find(n => n !== 'ToolSearch');
+        if (firstWork !== 'mcp__worktree-tools__get_doc_repo_path') {
+          return { pass: false, score: 0, reason: `first tool after ToolSearch was ${firstWork}, expected get_doc_repo_path` };
         }
         if (!names.includes('mcp__worktree-tools__build_doc_portal_url')) {
           return { pass: false, score: 0, reason: 'build_doc_portal_url was never called' };
@@ -298,7 +327,7 @@ Apa yang dijaga tiap assertion:
 | `contains` URL portal | URL dikarang sendiri, tidak lewat `build_doc_portal_url` |
 | `javascript` | agent melompati `get_doc_repo_path`, tidak membuat URL, atau memakai tool di luar toolset project |
 
-Assertion `javascript` sudah diuji di scratchpad dengan empat daftar tool: urutan benar lulus, sedangkan "mulai dari Grep", "ada Bash", dan "tidak ada tool" gagal dengan alasan masing-masing.
+Assertion `javascript` sudah diuji dengan urutan tool asli dari run A6 (lulus) dan tiga urutan buatan: "mulai dari Grep", "ada Bash", dan "tidak ada tool" (ketiganya gagal dengan alasan masing-masing). Versi pertama assertion ini mensyaratkan `names[0]` = `get_doc_repo_path`, dan langsung gagal saat dicoba pada run A6 yang sebenarnya benar, karena tool pertama selalu `ToolSearch`. Pelajarannya: uji assertion terhadap trace asli sebelum mempercayainya.
 
 ### B4 · Script npm (2 menit)
 
