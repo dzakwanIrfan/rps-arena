@@ -384,7 +384,7 @@ Lulus kalau Claude memuat skill `add-promptfoo-eval` (terlihat di transcript) da
 
 ### C3 · Uji: skill tidak terpicu (3 menit)
 
-Di sesi yang sama:
+Tutup sesi C2 (`/exit`), lalu buka sesi **baru** lagi di folder yang sama. Di sesi C2 skill sudah ada di context, jadi Claude tidak perlu memuatnya ulang dan hasil uji ini tidak berarti apa-apa. Ketik:
 
 > Why would tests/metering/pipeline-run-budget.test.ts fail? Only explain, do not change files.
 
@@ -402,7 +402,7 @@ git commit -m "feat(skills): add-promptfoo-eval for writing eval cases"
 | Item | Nilai kamu |
 | --- | --- |
 | Commit skill | |
-| Prompt pemicu: skill dimuat? isi rencana sesuai? | |
+| Prompt pemicu: skill dimuat? isi rencana sesuai? | ya, `Skill(add-promptfoo-eval)` dimuat sebelum membaca file (2026-12-08). Rencana memuat `agent-provider.mjs`, script `eval:ags-private-docs-search`, metric per assertion, ToolSearch dilewati di `tool_order`, `policy_denials`, helper `.cjs` + Jest, break run, biaya dari `sessionCost`. Langkah 2 (nilai acuan file:baris) disesuaikan karena docs privat berada di bawah NDA: tidak ada nilai yang di-hardcode, kutipan dicocokkan dengan hasil Read di run itu sendiri. Tidak ada file yang ditulis |
 | Prompt non-pemicu: skill tidak dimuat? | |
 
 ---
