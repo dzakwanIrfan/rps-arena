@@ -1,0 +1,177 @@
+<!doctype html>
+<!-- Source of ai-tools-map.png. Follows the AccelByte Brand Guidelines, Visual Design System
+     (Confluence MKT page 2853339461): Blinker for the title, Red Hat Text for labels, Red Hat Mono for
+     code names; navy/vulcan for structure, porcelain for the one box the page is about, mercury for rules,
+     teal only for the two "my PR" markers; radius 4px.
+     Every box and arrow comes from the M10 learning notes and their sources (see the table on the page).
+     Dashed = built and tested, not deployed (Teammate path).
+     Render: 760 CSS px wide at device scale 2 (1520 px PNG), shown at 760 px in Confluence. -->
+<html lang="en"><head><meta charset="utf-8"><title>How our AI tools connect</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Blinker:wght@600&family=Red+Hat+Mono:wght@400;600&family=Red+Hat+Text:wght@400;500;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --navy: #042455; --vulcan: #15181d; --teal: #007c85;
+    --white: #ffffff; --porcelain: #f5f6f8; --mercury: #e1e4e9; --slate: #5b6575;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--white); }
+  .fig { width: 760px; padding: 40px; background: var(--white); color: var(--vulcan);
+         font: 400 14px/20px "Red Hat Text", sans-serif; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24px; }
+  h1 { font: 600 24px/32px Blinker, sans-serif; color: var(--navy); margin: 0; }
+  .legend { display: flex; gap: 16px; font-size: 13px; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .m { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+       border-radius: 10px; background: var(--teal); color: var(--white);
+       font: 600 12px/1 "Red Hat Mono", monospace; flex: none; }
+  svg { display: block; }
+  svg text { font-family: "Red Hat Text", sans-serif; font-size: 12px; fill: var(--vulcan); }
+  svg text.h { font-size: 13px; font-weight: 700; fill: var(--navy); }
+  svg text.col { font-size: 13px; font-weight: 500; fill: var(--slate); }
+  svg text.c { font-family: "Red Hat Mono", monospace; font-size: 11.5px; }
+  svg text.lbl { font-size: 11.5px; fill: var(--slate); }
+  svg text.mk { font-family: "Red Hat Mono", monospace; font-size: 11px; font-weight: 600; fill: var(--white); }
+  .box { fill: var(--white); stroke: var(--navy); stroke-width: 1.25; }
+  .box.main { fill: var(--porcelain); stroke-width: 2; }
+  .box.dash { stroke-dasharray: 5 4; }
+  .chip { fill: var(--white); stroke: var(--mercury); stroke-width: 1; }
+  .ln { fill: none; stroke: var(--navy); stroke-width: 1.25; marker-end: url(#a); }
+  .ln.dash { stroke-dasharray: 5 4; }
+  .rule { stroke: var(--mercury); stroke-width: 1; }
+  .notes { margin-top: 20px; border-top: 1px solid var(--mercury); padding-top: 12px; font-size: 13px; }
+  .notes p { margin: 0 0 6px; display: flex; gap: 8px; align-items: flex-start; }
+  code { font: 400 12.5px/20px "Red Hat Mono", monospace; }
+</style></head>
+<body><div class="fig" id="fig">
+  <div class="top">
+    <h1>How our AI tools connect</h1>
+    <div class="legend">
+      <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#042455" stroke-width="1.5"/></svg>runs today</span>
+      <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#042455" stroke-width="1.5" stroke-dasharray="5 4"/></svg>built, not deployed</span>
+      <span><span class="m">1</span>my PR</span>
+    </div>
+  </div>
+
+  <svg width="680" height="630" viewBox="0 0 680 630" role="img" aria-label="Map of AccelByte AI tools and how they connect">
+    <defs>
+      <marker id="a" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 0 L8 4 L0 8 z" fill="#042455"/>
+      </marker>
+    </defs>
+
+    <text class="col" x="0" y="14">Who starts it</text>
+    <text class="col" x="225" y="14">What runs</text>
+    <text class="col" x="510" y="14">What it reaches</text>
+
+    <!-- Support -->
+    <rect class="box" x="0.5" y="32" width="170" height="52" rx="4"/>
+    <text class="h" x="12" y="53">Customer</text>
+    <text x="12" y="71">/ask in Slack or Discord</text>
+
+    <rect class="box dash" x="0.5" y="96" width="170" height="52" rx="4"/>
+    <text class="h" x="12" y="117">Studio engineer</text>
+    <text x="12" y="135">writes in the studio channel</text>
+
+    <rect class="box" x="225" y="32" width="230" height="116" rx="4"/>
+    <text class="h" x="237" y="53">Support Coordinator</text>
+    <text x="237" y="71">Go service, holds the Slack tokens</text>
+    <text x="237" y="89">routes each question</text>
+
+    <rect class="box" x="510" y="32" width="169.5" height="52" rx="4"/>
+    <text class="h" x="522" y="53">Kapa</text>
+    <text x="522" y="71">answers from public docs</text>
+
+    <rect class="box" x="510" y="96" width="169.5" height="52" rx="4"/>
+    <text class="h" x="522" y="117">Jira Support Inbox</text>
+    <text x="522" y="135">one ticket per question</text>
+
+    <path class="ln" d="M171 58 H224"/>
+    <path class="ln dash" d="M171 122 H224"/>
+    <path class="ln" d="M455 58 H509"/>
+    <path class="ln" d="M455 122 H509"/>
+
+    <path class="ln" d="M300 148 V185"/>
+    <text class="lbl" x="308" y="166">"Ask AI Assistant" button,</text>
+    <text class="lbl" x="308" y="180">staff only</text>
+
+    <!-- AGS Assistant -->
+    <rect class="box main" x="225" y="186" width="230" height="174" rx="4"/>
+    <text class="h" x="237" y="208">AGS Assistant</text>
+    <rect class="chip" x="237" y="220" width="60" height="24" rx="4"/>
+    <text x="246" y="236">guard in</text>
+    <rect class="chip" x="309" y="220" width="62" height="24" rx="4"/>
+    <text x="327" y="236">main</text>
+    <rect class="chip" x="383" y="220" width="62" height="24" rx="4"/>
+    <text x="389" y="236">guard out</text>
+    <path class="ln" d="M297 232 H307"/>
+    <path class="ln" d="M371 232 H381"/>
+    <text x="237" y="266">main = Claude Agent SDK query()</text>
+    <text x="237" y="288">30 projects, one YAML file each</text>
+    <text class="c" x="237" y="305">projectconfig/*.yaml</text>
+    <circle cx="247" cy="332" r="10" fill="#007c85"/>
+    <text class="mk" x="243.5" y="336">1</text>
+    <text class="c" x="264" y="336">ags-docs-search</text>
+
+    <rect class="box" x="510" y="186" width="169.5" height="104" rx="4"/>
+    <text class="h" x="522" y="207">Internal MCP servers</text>
+    <text x="522" y="225">18, rebuilt per request</text>
+    <text class="c" x="522" y="243">worktree-tools</text>
+    <text class="c" x="522" y="260">run_ags_api GET/HEAD</text>
+    <text class="c" x="522" y="277">grafana, tempo, ...</text>
+
+    <rect class="box" x="510" y="302" width="169.5" height="58" rx="4"/>
+    <text class="h" x="522" y="323">Repo worktrees</text>
+    <text x="522" y="341">AGS code and docs</text>
+
+    <path class="ln" d="M455 238 H509"/>
+    <path class="ln" d="M455 331 H509"/>
+    <text class="lbl" x="461" y="324">Read</text>
+
+    <!-- Bedrock, shared -->
+    <rect class="box" x="510" y="384" width="169.5" height="52" rx="4"/>
+    <text class="h" x="522" y="405">Claude on Bedrock</text>
+    <text x="522" y="423">us. inference profiles</text>
+    <path class="ln" d="M420 360 V400 H509"/>
+    <path class="ln" d="M455 480 H482 V420 H509"/>
+
+    <!-- Code review -->
+    <rect class="box" x="0.5" y="456" width="170" height="68" rx="4"/>
+    <text class="h" x="12" y="478">Pull request</text>
+    <text x="12" y="496">Bitbucket or GitLab</text>
+
+    <rect class="box" x="225" y="456" width="230" height="68" rx="4"/>
+    <text class="h" x="237" y="478">Code Reviewer Agent</text>
+    <text x="237" y="496">Jenkins job runs <tspan class="c" font-family="Red Hat Mono" font-size="11.5">claude -p</tspan></text>
+    <text x="237" y="513">and posts review comments</text>
+
+    <path class="ln" d="M171 476 H224"/>
+    <path class="ln" d="M225 504 H172"/>
+
+    <!-- Engineers -->
+    <rect class="box" x="0.5" y="556" width="170" height="72" rx="4"/>
+    <text class="h" x="12" y="578">Engineer</text>
+    <text x="12" y="596">Claude Code, Codex,</text>
+    <text x="12" y="612">Cursor, Kiro, opencode</text>
+    <circle cx="150" cy="574" r="10" fill="#007c85"/>
+    <text class="mk" x="146.5" y="578">2</text>
+
+    <rect class="box" x="225" y="556" width="230" height="72" rx="4"/>
+    <text class="h" x="237" y="578">AI Plugins</text>
+    <text x="237" y="596">one content tree, compiled</text>
+    <text x="237" y="612">per harness: skills and MCP config</text>
+
+    <rect class="box" x="510" y="556" width="169.5" height="72" rx="4"/>
+    <text class="h" x="522" y="578">MCP servers</text>
+    <text x="522" y="596">AGS API, Extend SDK</text>
+    <text x="522" y="612">Teammate memory, wiki</text>
+
+    <path class="ln" d="M171 596 H224"/>
+    <path class="ln" d="M455 596 H509"/>
+  </svg>
+
+  <div class="notes">
+    <p><span class="m">1</span><span>Eval DOCS-01 runs <code>ags-docs-search</code> through the same <code>AI</code> class, from promptfoo, and checks the answer and every tool call.</span></p>
+    <p><span class="m">2</span><span>Skill <code>add-promptfoo-eval</code> lives in the ags-assistant repo. Claude Code loads it when an engineer there asks for a new eval.</span></p>
+  </div>
+</div></body></html>
