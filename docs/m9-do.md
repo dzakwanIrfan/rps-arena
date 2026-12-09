@@ -616,10 +616,10 @@ Ketiganya memakai string yang sama, `ADMIN:NAMESPACE:{namespace}:STAT`.
 
 **Bagian A**
 
-- [ ] 204 untuk satu event, T0 tercatat.
-- [ ] Baris connector dengan topic `...dzakwan-rpsarena.GameStandardEvent`, atau temuan tertulis kenapa tidak ada.
-- [ ] `batch enqueued` dan `cycle committed` setelah T0, `topics` dibandingkan dengan siklus sebelumnya, `events_rejected` kosong.
-- [ ] `stg_analytics_lakehouse__events` berstatus OK di run dbt hourly setelah ETL itu, lalu `Completed successfully`.
+- [x] 204 untuk satu event, T0 tercatat.
+- [x] Baris connector dengan topic `...dzakwan-rpsarena.GameStandardEvent`, atau temuan tertulis kenapa tidak ada.
+- [x] `batch enqueued` dan `cycle committed` setelah T0, `topics` dibandingkan dengan siklus sebelumnya, `events_rejected` kosong.
+- [x] `stg_analytics_lakehouse__events` berstatus OK di run dbt hourly setelah ETL itu, lalu `Completed successfully`.
 - [ ] *Opsional, keesokan hari:* `m9do_...` terlihat di `gse/resource/properties`.
 
 **Bagian B**
